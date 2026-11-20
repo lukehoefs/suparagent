@@ -735,10 +735,11 @@ body::before {
    so it holds its first frame while it waits and leaves no transform behind when it ends (a
    lingering transform would trap position: fixed children). Under reduced motion the global rule
    above cuts every animation and transition to nothing, the list stagger to zero, and view
-   transitions to a swap; use the motion-safe: variant as well where a component is new. Nothing
-   uses these yet: pages and panels opt in.
-   - animate-page-in: a page's content arriving (opacity, up 4 px, 160 ms). Key the element by the
-     route so it plays on each page change.
+   transitions to a swap; use the motion-safe: variant as well where a component is new. Pages and
+   panels opt in.
+   - animate-page-in: a page's content arriving (opacity, up 4 px, 160 ms). AppShell's content slot
+     and the Settings page column replay it on each page change without a remount
+     (components/shell/usePageIn.ts); elsewhere, key the element by the route.
    - animate-list-in: a list item arriving (opacity, up 4 px, 160 ms), staggered: set --list-index
      (0, 1, 2 ...) on each item and it waits index x --list-stagger (20 ms), counting at most six
      steps, so a long list never waits more than 120 ms.

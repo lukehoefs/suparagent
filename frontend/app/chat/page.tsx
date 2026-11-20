@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AuthGate } from "@/components/AuthGate";
+import { PageFallback } from "@/components/shell/PageFallback";
 import { ChatApp } from "@/components/chat/ChatApp";
 
 export const metadata = {
@@ -11,8 +12,8 @@ export const metadata = {
 // the Suspense boundary for that.
 export default function ChatPage() {
   return (
-    <Suspense fallback={<p className="p-6 text-center text-sm text-muted">Loading…</p>}>
-      <AuthGate>
+    <Suspense fallback={<PageFallback kind="chat" />}>
+      <AuthGate fallback={<PageFallback kind="chat" />}>
         <ChatApp />
       </AuthGate>
     </Suspense>
