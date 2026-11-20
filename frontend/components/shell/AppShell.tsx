@@ -6,17 +6,18 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { BASE_PATH } from "@/lib/paths";
 import { removeAgentFromClients } from "@/components/agents/agent-clients";
-import { api, ApiError, type Agent, type Thread } from "@/lib/api";
+import { api, type Agent, type Thread } from "@/lib/api";
 import { AGENTS_HREF, editAgentHref, newAgentHref, parseAgentId } from "@/lib/agent-pages";
 import { can } from "@/lib/permissions";
 import { collaboration, type TeamState } from "@/lib/collaboration";
 import type { NeedsYouRow } from "@/lib/needs-you";
+import { useShellAgents, useShellAttention, useShellComputers, useShellTeam, useShellThreads } from "@/lib/shell-data";
 import { currentShellPage, TODAY_HREF } from "@/lib/shell-nav";
 import { SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
 import { useT } from "@/lib/use-i18n";
 import { useSession } from "@/components/AuthGate";
 import { TeamPanel } from "@/components/chat/TeamPanel";
-import { forgetAgentPicture, prunePictures, setPicturesEnabled } from "@/components/ui/AvatarPictures";
+import { forgetAgentPicture, setPicturesEnabled } from "@/components/ui/AvatarPictures";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { MenuGlyph } from "@/components/ui/MenuGlyph";
@@ -113,8 +114,8 @@ function inAppHref(anchor: HTMLAnchorElement): string | null {
   return `${path}${url.search}${url.hash}`;
 }
 
-const THREADS_EVERY_MS = 15_000;
-const ATTENTION_EVERY_MS = 60_000;
+// The agents list of a backend without agents (it answers 404): empty, and the same array every render.
+const NO_AGENTS: Agent[] = [];
 
 // The app frame for the pages outside the chat (design: Main.html): the same sidebar, loaded here,
 // and the page in the content column. Mount it inside AuthGate; the chat page keeps its own frame.
@@ -130,21 +131,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   const mayManageAgents = isAdmin || (session !== null && session.scopes.includes("manage") && can(session.permissions, "agents"));
   const sidebarInline = useMediaQuery(SIDEBAR_INLINE);
 
-  const [agents, setAgents] = useState<Agent[] | null>(null);
-  const [threads, setThreads] = useState<Thread[] | null>(null);
-  const [team, setTeam] = useState<TeamState | null>(null);
-  const [teamStatus, setTeamStatus] = useState<"loading" | "ready" | "failed">("loading");
-  // One GET /team at a time: a refresh asked for while one is in flight runs when it ends, so a
-  // slow answer is never cancelled by the next poll.
-  const teamInFlight = useRef(false);
-  const teamAgain = useRef(false);
-  const [computers, setComputers] = useState<Map<number, string> | null>(null);
-  const [attention, setAttention] = useState<NeedsYouRow[] | null>(null);
   const [showArchived, setShowArchived] = useState(false);
-  const [agentTick, setAgentTick] = useState(0);
-  const [threadTick, setThreadTick] = useState(0);
-  const [teamTick, setTeamTick] = useState(0);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  // The frame's lists come from the shared client cache (lib/shell-data.ts): a page opened later, or
+  // the chat, starts from the last answer and reads again in the background. The conversations are
+  // read every 15 s. The needs-you rows (pages read them through the shell; the waiting counts fall
+  // back on them while the Today brief cannot be read) and the computer badges are owner and admin
+  // only, like their endpoints, read every minute and when the tab shows again.
+  const agentsRead = useShellAgents(session);
+  const threadsRead = useShellThreads(session, showArchived);
+  const teamRead = useShellTeam(session);
+  const computersRead = useShellComputers(session, isAdmin);
+  const attentionRead = useShellAttention(session, isAdmin);
+  // 404 (a backend without agents) is an empty list here. Anything else is said (loadError), never
+  // shown as an empty list.
+  const agents = agentsRead.data === undefined ? null : agentsRead.data ?? NO_AGENTS;
+  const threads: Thread[] | null = threadsRead.data ?? null;
+  // A failed GET /team says "failed" with no team, until a read succeeds again.
+  const team: TeamState | null = teamRead.failed ? null : teamRead.data ?? null;
+  const teamStatus: AppShellData["teamStatus"] = teamRead.failed ? "failed" : teamRead.data !== undefined ? "ready" : "loading";
+  const computers = computersRead.states;
+  const attention: NeedsYouRow[] | null = attentionRead.rows;
+  const loadError = agentsRead.failed ? (agentsRead.error instanceof Error && agentsRead.error.message) || t("shell.loadFailed") : null;
   const [actionError, setActionError] = useState<string | null>(null);
   // The drawer belongs to the address it was opened on, so moving to another page closes it.
   const [drawerAt, setDrawerAt] = useState<string | null>(null);
@@ -212,9 +219,18 @@ export function AppShell({ children }: { children: ReactNode }) {
     };
   }, [unsaved]);
 
-  const refreshAgents = useCallback(() => setAgentTick((n) => n + 1), []);
-  const refreshThreads = useCallback(() => setThreadTick((n) => n + 1), []);
-  const refreshTeam = useCallback(() => setTeamTick((n) => n + 1), []);
+  // After a change: the agents, and with them the team, the computers and what needs you (as before).
+  const { refresh: refreshAgentList } = agentsRead;
+  const { refresh: refreshTeam } = teamRead;
+  const { refresh: refreshComputers } = computersRead;
+  const { refresh: refreshAttention } = attentionRead;
+  const refreshAgents = useCallback(() => {
+    refreshAgentList();
+    refreshTeam();
+    refreshComputers();
+    refreshAttention();
+  }, [refreshAgentList, refreshTeam, refreshComputers, refreshAttention]);
+  const { refresh: refreshThreads } = threadsRead;
 
   const location = `${pathname}?${params.toString()}`;
   useEffect(() => {
@@ -227,71 +243,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     setPicturesEnabled(isAdmin);
   }, [isAdmin]);
-
-  useEffect(() => {
-    let alive = true;
-    api.listAgents(true)
-      .then((list) => { if (alive) { prunePictures(list.map((agent) => ({ id: agent.id, created_at: agent.created_at, has_avatar: agent.has_avatar }))); setAgents(list); setLoadError(null); } })
-      .catch((err: unknown) => {
-        if (!alive) return;
-        // 404: a backend without agents. Anything else is said, never shown as an empty list.
-        if (err instanceof ApiError && err.status === 404) setAgents([]);
-        else setLoadError(err instanceof Error ? err.message : t("shell.loadFailed"));
-      });
-    return () => { alive = false; };
-  }, [agentTick, t]);
-
-  useEffect(() => {
-    let alive = true;
-    const read = () => {
-      if (document.hidden) return;
-      api.listThreads(showArchived).then((list) => { if (alive) setThreads(list); }).catch(() => {});
-    };
-    read();
-    const timer = window.setInterval(read, THREADS_EVERY_MS);
-    return () => { alive = false; window.clearInterval(timer); };
-  }, [showArchived, threadTick]);
-
-  useEffect(() => {
-    const load = () => {
-      if (teamInFlight.current) {
-        teamAgain.current = true;
-        return;
-      }
-      teamInFlight.current = true;
-      collaboration.team()
-        .then((value) => { setTeam(value); setTeamStatus("ready"); })
-        .catch(() => { setTeam(null); setTeamStatus("failed"); })
-        .finally(() => {
-          teamInFlight.current = false;
-          if (teamAgain.current) {
-            teamAgain.current = false;
-            load();
-          }
-        });
-    };
-    load();
-  }, [teamTick, agentTick]);
-
-  // The needs-you rows (pages read them through the shell; the waiting counts fall back on them
-  // while the Today brief cannot be read) and the computer badges: owner and admin only, like their
-  // endpoints.
-  useEffect(() => {
-    if (!isAdmin) return;
-    let alive = true;
-    // Not while the tab is hidden; once it shows again, read at once.
-    const read = () => {
-      if (document.hidden) return;
-      api.peekNeedsYou().then((card) => { if (alive) setAttention(card.items); }).catch(() => { if (alive) setAttention(null); });
-      api.listComputers()
-        .then((list) => { if (alive) setComputers(new Map(list.map((computer) => [computer.agent_id, computer.state]))); })
-        .catch(() => { if (alive) setComputers(null); });
-    };
-    read();
-    const timer = window.setInterval(read, ATTENTION_EVERY_MS);
-    document.addEventListener("visibilitychange", read);
-    return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", read); };
-  }, [isAdmin, agentTick]);
 
   const manage = async (run: () => Promise<unknown>) => {
     setActionError(null);
@@ -345,7 +296,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       onDeleteAgent={agents !== null && isAdmin ? (agent) => setDeleting(agent) : undefined}
       leadAgentId={leadAgentId}
       onChangeLead={isAdmin ? async (agent, remove) => {
-        await manage(async () => { setTeam(await (remove ? collaboration.clearLead(agent.id) : collaboration.lead(agent.id))); });
+        await manage(async () => { teamRead.mutate(await (remove ? collaboration.clearLead(agent.id) : collaboration.lead(agent.id))); });
         refreshAgents();
       } : undefined}
       onOpenWorkflows={isAdmin && agents !== null ? () => go("/chat/?view=workflows") : undefined}

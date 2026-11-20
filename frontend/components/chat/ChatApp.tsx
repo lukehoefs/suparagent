@@ -58,9 +58,10 @@ import { chatHref, parsePanel, type Panel } from "@/lib/panel";
 import { parseSkillCommand, skillErrorText, toggleSkill, learnableTurn, type SkillSummary, type SkillLearnSource } from "@/lib/skills";
 import { RoomView } from "./RoomView";
 import { collaboration, type TeamState } from "@/lib/collaboration";
+import { useShellAgents, useShellAttention, useShellComputers, useShellTeam, useShellThreads } from "@/lib/shell-data";
 import { WorkspaceSwitcher } from "@/components/shell/WorkspaceSwitcher";
 import { useSession } from "@/components/AuthGate";
-import { prunePictures, setPicturesEnabled } from "@/components/ui/AvatarPictures";
+import { setPicturesEnabled } from "@/components/ui/AvatarPictures";
 import { can } from "@/lib/permissions";
 import { onboarding } from "@/lib/onboarding";
 import { TeamPanel } from "./TeamPanel";
@@ -173,7 +174,6 @@ export function ChatApp() {
     if (roomId === null) return;
     setRoomTitle(current => current?.id === roomId && current.name === name ? current : { id: roomId, name });
   }, [roomId]);
-  const [teamState, setTeamState] = useState<TeamState | null>(null);
   const [editAgent, setEditAgent] = useState<Agent | null>(null);
   const { session } = useSession();
   // Notifications, "needs you", setup progress and audio settings belong to the workspace's admins: a member's
@@ -185,9 +185,22 @@ export function ChatApp() {
   const [gate, setGate] = useState<Gate>({ phase: "loading" });
   // Bumped by "Check again": Claude may have been installed or signed in since.
   const [statusTick, setStatusTick] = useState(0);
-  const [threads, setThreads] = useState<Thread[] | null>(null);
+  const [engines, setEngines] = useState<Engine[] | null>(null);
+  // Whether GET /engines has answered (or failed) since the last check: `engines` is null both
+  // before it answers and after it fails.
+  const [enginesAnswered, setEnginesAnswered] = useState(false);
+  // Engine discovery also grants access to history and setup when Claude is
+  // absent. Starting a turn is checked against the selected engine below.
+  const ready = gate.phase === "ready" && (gate.status.available || (gate.status.enabled && engines !== null));
+  // Still finding out: the local status has not answered, or it says only the engine list can tell
+  // and that has not answered yet. The chat's frame (sidebar, header, conversation) shows meanwhile,
+  // from the shared lists; only the message box waits.
+  const pending = gate.phase === "loading" ||
+    (gate.phase === "ready" && !gate.status.available && gate.status.enabled && engines === null && !enginesAnswered);
+  const frameShown = pending || ready;
   const [openedThread, setOpenedThread] = useState<Thread | null>(null);
-  // Bumped to ask for a fresh thread list (after a send, a reset, a poll).
+  // Bumped to read the open conversation again (after a send, a reset, and every 15 s); refreshList
+  // below also reads the conversation list again.
   const [listTick, setListTick] = useState(0);
   // Below the sidebar breakpoint the conversation list is a drawer.
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -245,11 +258,33 @@ export function ChatApp() {
   // The turn Stop was pressed for; cleared by the turn ending, which is what
   // the button waits for.
   const [stoppingTurn, setStoppingTurn] = useState<number | null>(null);
+  // The frame's lists come from the shared client cache (lib/shell-data.ts), under the same keys as
+  // the other pages' frame (AppShell): they show at once from the last answer (also kept in
+  // localStorage for the agents and recent conversations) and are read again in the background, from
+  // the first render on, while the local status is still being asked for.
   // Named agents. null: the backend has none to offer (an older one answers 404),
   // and the page behaves as before.
-  const [agents, setAgents] = useState<Agent[] | null>(null);
+  const agentsRead = useShellAgents(session, frameShown);
+  const agents: Agent[] | null = agentsRead.data ?? null;
+  const threadsRead = useShellThreads(session, showArchived, frameShown);
+  const threads: Thread[] | null = threadsRead.data ?? null;
+  // A failed read keeps the team that is shown; the next refresh tries again.
+  const teamRead = useShellTeam(session, frameShown);
+  const teamState: TeamState | null = teamRead.data ?? null;
+  const { mutate: mutateAgents, refresh: refreshAgentList } = agentsRead;
+  const { mutate: mutateThreads, refresh: refreshThreads } = threadsRead;
+  const { mutate: mutateTeam, refresh: refreshTeam } = teamRead;
+  // After a change to an agent or the team: both lists again.
+  const refreshAgents = useCallback(() => {
+    refreshAgentList();
+    refreshTeam();
+  }, [refreshAgentList, refreshTeam]);
+  // After a send, a reset, a rename: the conversation list and the open conversation again.
+  const refreshList = useCallback(() => {
+    setListTick((n) => n + 1);
+    refreshThreads();
+  }, [refreshThreads]);
   const firstAgentRedirecting = useRef(false);
-  const [agentTick, setAgentTick] = useState(0);
   const [agentsShown, setAgentsShown] = useState(false);
   const agentsOpen = agentsShown || params.get("view") === "agents";
   const setAgentsOpen = useCallback((open: boolean) => {
@@ -294,22 +329,20 @@ export function ChatApp() {
   // The sidebar's "Waiting for you" row and status lines (needs-you approvals and questions), and
   // each agent's computer badge. Owner and admin only, like the endpoints; read again every minute
   // and whenever the conversation list changes. A failed read leaves them unknown, never empty.
-  const [attention, setAttention] = useState<NeedsYouSnapshot["items"] | null>(null);
-  const [computerStates, setComputerStates] = useState<Map<number, string> | null>(null);
+  const attentionRead = useShellAttention(session, fullAccess && frameShown);
+  const attention: NeedsYouSnapshot["items"] | null = attentionRead.rows;
+  const computersRead = useShellComputers(session, fullAccess && frameShown);
+  const computerStates = computersRead.states;
   const threadsVersion = threads?.map((item) => `${item.id}:${item.updated_at}`).join(",") ?? "";
+  const { reload: reloadAttention } = attentionRead;
+  const { reload: reloadComputers } = computersRead;
+  const seenThreadsVersion = useRef(threadsVersion);
   useEffect(() => {
-    if (!fullAccess) return;
-    let alive = true;
-    const read = () => {
-      api.peekNeedsYou().then((card) => { if (alive) setAttention(card.items); }).catch(() => { if (alive) setAttention(null); });
-      api.listComputers()
-        .then((list) => { if (alive) setComputerStates(new Map(list.map((computer) => [computer.agent_id, computer.state]))); })
-        .catch(() => { if (alive) setComputerStates(null); });
-    };
-    read();
-    const timer = window.setInterval(read, 60_000);
-    return () => { alive = false; window.clearInterval(timer); };
-  }, [fullAccess, threadsVersion]);
+    if (seenThreadsVersion.current === threadsVersion) return;
+    seenThreadsVersion.current = threadsVersion;
+    void reloadAttention();
+    void reloadComputers();
+  }, [threadsVersion, reloadAttention, reloadComputers]);
   const [attachNotice, setAttachNotice] = useState<string | null>(null);
   // Skills picked for the next message only, and the text a Save as skill opened the editor with.
   // Both are tied to the agent they were made for, so another agent starts clean.
@@ -342,7 +375,6 @@ export function ChatApp() {
   const [newAgentId, setNewAgentId] = useState<number | null>(() => parseThreadId(params.get("agent")));
   const newAgentIdRef = useRef(newAgentId);
   useLayoutEffect(() => { newAgentIdRef.current = newAgentId; }, [newAgentId]);
-  const [engines, setEngines] = useState<Engine[] | null>(null);
   const cachedPref = readCachedPreference();
   const [newProvider, setNewProvider] = useState(() => params.get("engine") || cachedPref?.provider || "claude");
   const [newProviderOverride, setNewProviderOverride] = useState<string | null>(() => params.get("engine"));
@@ -355,14 +387,21 @@ export function ChatApp() {
   const [modelBusy, setModelBusy] = useState(false);
   const [modelError, setModelError] = useState<string | null>(null);
 
-  // Engine discovery also grants access to history and setup when Claude is
-  // absent. Starting a turn is checked against the selected engine below.
-  const ready = gate.phase === "ready" && (gate.status.available || (gate.status.enabled && engines !== null));
   // Team & rooms left the sidebar's list: the footer menu and the command palette open the team
   // panel through this page while the team is known (AppShell does the same on other pages).
-  useTeamPanelHost(ready && teamState !== null, () => setTeamOpen(true));
-  const stream = useThreadStream(ready ? threadId : null);
+  useTeamPanelHost(frameShown && teamState !== null, () => setTeamOpen(true));
+  const stream = useThreadStream(frameShown ? threadId : null);
   const { transcript } = stream;
+  // A turn starting or ending changes the conversations' order and titles and the agents' and the
+  // team's states: read them again (the first render has just read them).
+  const seenRunningTurn = useRef(transcript.runningTurnId);
+  useEffect(() => {
+    if (seenRunningTurn.current === transcript.runningTurnId) return;
+    seenRunningTurn.current = transcript.runningTurnId;
+    refreshThreads();
+    refreshAgentList();
+    refreshTeam();
+  }, [transcript.runningTurnId, refreshThreads, refreshAgentList, refreshTeam]);
 
   useEffect(() => {
     if (!fullAccess || params.get("onboarding") !== "1" || threadId !== null) return;
@@ -400,6 +439,7 @@ export function ChatApp() {
     api.getEngines().then((items) => {
       if (cancelled) return;
       setEngines(items);
+      setEnginesAnswered(true);
       if (!params.get("engine") && threadId === null && newAgentIdRef.current === null) {
         setNewProvider((current) => {
           const resolved = resolveEngineModel({ provider: current, model: newModel, effort: newEffort }, items);
@@ -412,7 +452,7 @@ export function ChatApp() {
           return resolved.provider;
         });
       }
-    }).catch(() => { if (!cancelled) setEngines(null); });
+    }).catch(() => { if (!cancelled) { setEngines(null); setEnginesAnswered(true); } });
     let attempts = 0;
     const fetchStatus = () => {
       const timeoutPromise = new Promise<never>((_, reject) =>
@@ -471,40 +511,25 @@ export function ChatApp() {
 
   const checkAgain = () => {
     setGate({ phase: "loading" });
+    setEnginesAnswered(false);
     setStatusTick((n) => n + 1);
   };
-
-  // The list is read whenever the tick changes, and again when a turn starts or
-  // ends (that changes the order, the title and the session state).
-  useEffect(() => {
-    if (!ready) return;
-    let cancelled = false;
-    api
-      .listThreads(showArchived)
-      .then((list) => !cancelled && setThreads(list))
-      .catch(() => {
-        // keep what is shown; the next refresh tries again
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, listTick, showArchived, transcript.runningTurnId]);
 
   // A bookmarked archived conversation may be absent from the sidebar. Its
   // engine and model still come from the conversation, never new-chat defaults.
   useEffect(() => {
-    if (!ready || threadId === null) return;
+    if (!frameShown || threadId === null) return;
     let cancelled = false;
     api.getThread(threadId).then((value) => { if (!cancelled) setOpenedThread(value); }).catch((error: unknown) => {
       // A deleted conversation can remain in local state until the next list
       // poll. Clear its cached agent/computer metadata on a definite 404.
       if (!cancelled && error instanceof ApiError && error.status === 404) {
         setOpenedThread((current) => current?.id === threadId ? null : current);
-        setThreads((current) => current?.filter((item) => item.id !== threadId) ?? current);
+        mutateThreads((current) => current?.some((item) => item.id === threadId) ? current.filter((item) => item.id !== threadId) : current);
       }
     });
     return () => { cancelled = true; };
-  }, [ready, threadId, listTick, transcript.runningTurnId]);
+  }, [frameShown, threadId, listTick, transcript.runningTurnId, mutateThreads]);
 
   useEffect(() => {
     const closeModel = () => setModelDraft(null);
@@ -518,25 +543,6 @@ export function ChatApp() {
   }, [fullAccess]);
 
   useEffect(() => {
-    if (!ready) return;
-    let cancelled = false;
-    api
-      .listAgents(true)
-      .then((list) => {
-        if (cancelled) return;
-        prunePictures(list.map((agent) => ({ id: agent.id, created_at: agent.created_at, has_avatar: agent.has_avatar })));
-        setAgents(list);
-      })
-      .catch((err: unknown) => {
-        // 404: an older backend without agents. Anything else: keep what is shown.
-        if (!cancelled && err instanceof ApiError && err.status === 404) setAgents(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [ready, agentTick, transcript.runningTurnId]);
-
-  useEffect(() => {
     if (!fullAccess || !ready || agents === null || agents.length > 0 || firstAgentRedirecting.current) return;
     let cancelled = false;
     onboarding.get().then((progress) => {
@@ -547,13 +553,6 @@ export function ChatApp() {
     }).catch(() => {});
     return () => { cancelled = true; };
   }, [agents, ready, router, fullAccess]);
-
-  useEffect(() => {
-    if (!ready) return;
-    let live = true;
-    collaboration.team().then(value => { if (live) setTeamState(value); }).catch(() => {});
-    return () => { live = false; };
-  }, [ready, agentTick, transcript.runningTurnId]);
 
   useEffect(() => {
     const openAgent = (event: Event) => {
@@ -569,13 +568,14 @@ export function ChatApp() {
     return () => window.removeEventListener("suparagent:open-agent", openAgent);
   }, [agents, router, setAgentsOpen]);
 
+  // The open conversation is read again this often (the list polls itself: lib/shell-data.ts).
   useEffect(() => {
-    if (!ready) return;
+    if (!frameShown) return;
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") setListTick((n) => n + 1);
     }, LIST_REFRESH_MS);
     return () => clearInterval(timer);
-  }, [ready]);
+  }, [frameShown]);
 
   const thread = (openedThread?.id === threadId ? openedThread : null) ?? threads?.find((t) => t.id === threadId) ?? null;
   const threadAgent = thread?.agent_id != null ? (agents?.find((a) => a.id === thread.agent_id) ?? null) : null;
@@ -798,6 +798,7 @@ export function ChatApp() {
   // The block is the engine's own (not signed in, not set up): only then does the box offer sign-in.
   let engineBlocked = false;
   if (stream.connection === "failed") blockedReason = "This conversation cannot be opened.";
+  else if (pending) blockedReason = t("chatFrame.checkingEngines");
   else if (threadId !== null && thread === null) blockedReason = "Loading conversation…";
   else if (thread?.session_state === "broken")
     blockedReason = "Start a new session to continue this conversation.";
@@ -884,7 +885,7 @@ export function ChatApp() {
         setSendError(sendErrorText(err));
       } finally {
         setSending(false);
-        setListTick((n) => n + 1);
+        refreshList();
       }
       return;
     }
@@ -928,7 +929,7 @@ export function ChatApp() {
     } finally {
       audioAbort.current = null;
       setSending(false);
-      setListTick((n) => n + 1);
+      refreshList();
     }
   };
 
@@ -937,7 +938,7 @@ export function ChatApp() {
     if (threadId === null) return false;
     try {
       const branch = await api.branchThread(threadId, turnId, text);
-      setListTick((n) => n + 1);
+      refreshList();
       router.push(`/chat?thread=${branch.id}`);
       return true;
     } catch (err) {
@@ -959,7 +960,7 @@ export function ChatApp() {
       return false;
     } finally {
       setSending(false);
-      setListTick((n) => n + 1);
+      refreshList();
     }
   };
 
@@ -972,7 +973,7 @@ export function ChatApp() {
     try {
       if (target.threadId !== null) {
         const updated = await api.updateThread(target.threadId, { model, effort });
-        setThreads((previous) => previous?.map((item) => item.id === target.threadId ? updated : item) ?? null);
+        mutateThreads((previous) => previous?.map((item) => item.id === target.threadId ? updated : item) ?? previous);
         setOpenedThread((previous) => previous?.id === target.threadId ? updated : previous);
       } else {
         setNewModel(model);
@@ -1016,7 +1017,7 @@ export function ChatApp() {
     } catch (err) {
       setManageError(manageErrorText(err));
     } finally {
-      setListTick((n) => n + 1);
+      refreshList();
     }
   };
 
@@ -1082,7 +1083,7 @@ export function ChatApp() {
       setResetError(err instanceof ApiError ? err.message : "Could not start a new session.");
     } finally {
       setResetting(false);
-      setListTick((n) => n + 1);
+      refreshList();
     }
   };
 
@@ -1219,14 +1220,14 @@ export function ChatApp() {
     if (panel !== null) { setPanel(null); saveLivePanel(true); return; }
     saveLivePanel(!livePanelSaved);
   };
-  const replaceAgent = (next: Agent) => setAgents((list) => list?.map((item) => (item.id === next.id ? next : item)) ?? list);
+  const replaceAgent = (next: Agent) => mutateAgents((list) => list?.map((item) => (item.id === next.id ? next : item)) ?? list);
   // Whether a person holds the agent's cloud computer, as the live panel last heard it: kept on the
   // agent, so the header still says so (with Hand back) once the panel is hidden or never opened.
-  const setRemoteControl = useCallback((agentId: number, held: boolean) => setAgents((list) => list?.map((item) => (
+  const setRemoteControl = useCallback((agentId: number, held: boolean) => mutateAgents((list) => list?.map((item) => (
     item.id === agentId && item.remote_computer && item.remote_computer.human_control !== held
       ? { ...item, remote_computer: { ...item.remote_computer, human_control: held } }
       : item
-  )) ?? list), []);
+  )) ?? list), [mutateAgents]);
   const [handingBack, setHandingBack] = useState(false);
   const heldComputer = remoteAgent?.remote_computer?.human_control ? remoteAgent.remote_computer : null;
   const handBackFromHeader = async () => {
@@ -1328,7 +1329,7 @@ export function ChatApp() {
       agentsHref={agents !== null ? AGENTS_HREF : undefined}
       leadAgentId={teamState?.team?.lead_agent_id ?? null}
       onChangeLead={session?.scopes.includes("admin") ? async (agent, remove) => {
-        try { setTeamState(await (remove ? collaboration.clearLead(agent.id) : collaboration.lead(agent.id))); setAgentTick(value => value + 1); }
+        try { mutateTeam(await (remove ? collaboration.clearLead(agent.id) : collaboration.lead(agent.id))); refreshAgents(); }
         catch (err) { setManageError(err instanceof ApiError ? err.message : "Could not change the lead."); }
       } : undefined}
       onEditAgent={session?.scopes.includes("admin") ? agent => router.push(editAgentHref(agent.id)) : undefined}
@@ -1359,15 +1360,6 @@ export function ChatApp() {
     : null;
   const elsewhereText = elsewhereItem && elsewhereItem.approvalId !== dismissedElsewhere ? elsewhereNote(elsewhereItem) : null;
 
-  if (gate.phase === "loading") {
-    return (
-      <div className="flex h-dvh flex-col">
-        {header}
-        <p className="p-6 text-center text-sm text-muted">Loading…</p>
-      </div>
-    );
-  }
-
   if (gate.phase === "locked") {
     return (
       <div className="flex h-dvh flex-col">
@@ -1393,7 +1385,7 @@ export function ChatApp() {
     );
   }
 
-  if (!ready) {
+  if (gate.phase === "ready" && !frameShown) {
     return (
       <div className="flex h-dvh flex-col">
         {header}
@@ -1434,7 +1426,7 @@ export function ChatApp() {
       body: (
         <ComputerView
           agent={threadAgent}
-          onChanged={() => setAgentTick((n) => n + 1)}
+          onChanged={refreshAgents}
           engineSupportsComputers={engines?.find((engine) => engine.id === threadAgent.provider)?.capabilities.computers}
           engineLabel={engines?.find((engine) => engine.id === threadAgent.provider)?.label ?? threadAgent.provider}
         />
@@ -1450,7 +1442,7 @@ export function ChatApp() {
         {t("shell.skip")}
       </a>
       {/* The palette lists the same waiting rows as the sidebar, so it does not read them again. */}
-      {ready && <CommandPalette agents={agents} threads={threads} attention={attention} onNewChat={startChat} />}
+      {frameShown && <CommandPalette agents={agents} threads={threads} attention={attention} onNewChat={startChat} />}
       {sidebarInline ? (
         <SidebarFrame>{(rail) => renderSidebar(rail)}</SidebarFrame>
       ) : (
@@ -1573,7 +1565,7 @@ export function ChatApp() {
           onClose={() => setApprovalsOpen(false)}
         />
       )}
-      {teamOpen && agents !== null && <TeamPanel agents={agents} onClose={() => setTeamOpen(false)} onChanged={() => setAgentTick(value => value + 1)} />}
+      {teamOpen && agents !== null && <TeamPanel agents={agents} onClose={() => setTeamOpen(false)} onChanged={refreshAgents} />}
       {routinesOpen && agents !== null && (
         <RoutinesPanel key={params.get("routine")} routineId={parseThreadId(params.get("routine"))} agents={agents} onClose={() => setRoutinesOpen(false)} />
       )}
@@ -1587,7 +1579,7 @@ export function ChatApp() {
           startCreating={agentsCreate}
           initialEditAgent={editAgent}
           onSetupChat={id => {
-            setAgentTick(value => value + 1);
+            refreshAgents();
             setAgentsOpen(false); setEditAgent(null); setDeleteAgentTarget(null);
             const target = threads?.find(item => item.agent_id === id && !item.archived_at && item.session_state !== "broken");
             setNewAgentId(id); setNewModel(null); setNewEffort(null); setDraft(t("agentTeam.setupStarter")); setFocusComposer(true);
@@ -1595,7 +1587,7 @@ export function ChatApp() {
           }}
           initialDeleteAgent={deleteAgentTarget}
           onClose={() => { setAgentsOpen(false); setEditAgent(null); setDeleteAgentTarget(null); }}
-          onChanged={() => { setAgentTick((n) => n + 1); setDeleteAgentTarget(null); }}
+          onChanged={() => { refreshAgents(); setDeleteAgentTarget(null); }}
           onCreated={(agent) => { setNewAgentId(agent.id); setNewEffort(null); }}
         />
       )}
