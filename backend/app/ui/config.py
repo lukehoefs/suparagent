@@ -336,9 +336,14 @@ async def restore(db, owner_id: str, revision_id: int | None, *, source: str, ac
 
 
 def revision_out(row: UiRevision) -> dict:
+    """One version for the history list. `theme` is that version's colour overrides per mode
+    (token -> hex; empty where it kept the app's own colours), so a list can show its swatches."""
+    config = row.config or {}
+    theme = config.get("theme") if isinstance(config.get("theme"), dict) else {}
     return {
         "id": row.id, "summary": row.summary, "source": row.source, "actor": row.actor,
         "agent_id": row.agent_id, "restored_from": row.restored_from,
         "created_at": row.created_at.isoformat() if row.created_at else None,
-        "pages": len((row.config or {}).get("pages", [])),
+        "pages": len(config.get("pages", [])),
+        "theme": {mode: dict(theme.get(mode) or {}) for mode in MODES},
     }

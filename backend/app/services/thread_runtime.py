@@ -956,6 +956,7 @@ class ThreadRuntime:
                 origin=team_origin,
                 person_id=person_id,
                 person_label=person_label,
+                internal=internal,
             )
         if chosen_skills:
             async with self.session() as db:

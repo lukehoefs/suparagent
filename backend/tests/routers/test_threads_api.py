@@ -187,6 +187,142 @@ async def test_another_owners_threads_do_not_exist_here(api, sessions):
             await db.commit()
 
 
+# --- each conversation's newest turn, for the list ----------------------------------------------
+
+
+async def turn_in(sessions, thread_id, prompt, *, result=None, status="succeeded", origin="person", internal=False):
+    """A turn stored as a run would store it, without running an engine."""
+    async with sessions() as db:
+        turn = await store.start_turn(db, thread_id, prompt, origin=origin, internal=internal)
+    if status != "running":
+        async with sessions() as db:
+            assert await store.finish_turn(db, turn.id, turn.owner_token, status=status, result=result)
+    return turn
+
+
+async def ping_in(sessions, thread_id):
+    """A cache keep-alive ping as the keep-warm job stores it (internal, restricted origin)."""
+    from app.services.cache_keep_warm import PING_TEXT
+
+    return await turn_in(sessions, thread_id, PING_TEXT, result="ok", origin="restricted", internal=True)
+
+
+def by_id(listed):
+    return {t["id"]: t for t in listed}
+
+
+def latest_of(thread):
+    return thread["last_preview"], thread["last_turn_status"], thread["last_turn_at"]
+
+
+async def test_a_conversation_with_no_turns_lists_with_empty_latest_fields(api):
+    thread = await create(api, title="Empty")
+    assert latest_of(thread) == (None, None, None)  # every route still validates; create fills nothing
+    [listed] = (await api.get("/api/v1/threads")).json()
+    assert listed["id"] == thread["id"] and latest_of(listed) == (None, None, None)
+    detail = (await api.get(f"/api/v1/threads/{thread['id']}")).json()
+    assert latest_of(detail) == (None, None, None)
+
+
+async def test_the_list_previews_the_newest_answer_as_one_plain_line(api, sessions):
+    thread = await create(api, title="Report")
+    await turn_in(sessions, thread["id"], "first question", result="first answer")
+    await turn_in(
+        sessions, thread["id"], "second question",
+        result="## Summary\n\n* **Revenue** is up\n- costs `fell`\n\n```python\nprint(1)\n```\n> quoted   end",
+    )
+    [listed] = (await api.get("/api/v1/threads")).json()
+    assert listed["last_preview"] == "Summary Revenue is up costs fell print(1) quoted end"
+    assert listed["last_turn_status"] == "succeeded" and listed["last_turn_at"]
+    # The single conversation carries the same fields, from the turns it reads anyway.
+    detail = (await api.get(f"/api/v1/threads/{thread['id']}")).json()
+    assert latest_of(detail) == latest_of(listed)
+
+
+async def test_a_long_answer_is_clipped_to_120_characters_with_an_ellipsis(api, sessions):
+    thread = await create(api)
+    await turn_in(sessions, thread["id"], "write a lot", result="word   " * 400)
+    [listed] = (await api.get("/api/v1/threads")).json()
+    preview = listed["last_preview"]
+    assert len(preview) <= store.PREVIEW_MAX_CHARS == 120
+    assert preview.endswith("…") and preview.startswith("word word") and "  " not in preview
+
+
+async def test_a_running_or_failed_turn_gives_its_status_and_falls_back_to_the_prompt(api, sessions):
+    running, failed = await create(api, title="running"), await create(api, title="failed")
+    await turn_in(sessions, failed["id"], "try   this\nplease", status="failed")
+    await turn_in(sessions, running["id"], "still working on it", status="running")
+    listed = by_id((await api.get("/api/v1/threads")).json())
+    assert latest_of(listed[running["id"]])[:2] == ("still working on it", "running")
+    assert latest_of(listed[failed["id"]])[:2] == ("try this please", "failed")
+
+
+async def test_a_keep_alive_ping_is_never_the_preview_or_the_status(api, sessions):
+    from app.services.cache_keep_warm import PING_TEXT
+
+    warmed, only_pings, typed = await create(api, title="warmed"), await create(api, title="pings"), await create(api)
+    real = await turn_in(sessions, warmed["id"], "real question", result="The real answer", status="failed")
+    await ping_in(sessions, warmed["id"])
+    await ping_in(sessions, warmed["id"])
+    await ping_in(sessions, only_pings["id"])
+    # A ping stored before pings were marked has the same prompt and origin, so it is skipped too.
+    await turn_in(sessions, only_pings["id"], PING_TEXT, result="ok", origin="restricted")
+    # The owner typing the very same words is a real message.
+    await turn_in(sessions, typed["id"], PING_TEXT, result="ok")
+
+    listed = by_id((await api.get("/api/v1/threads")).json())
+    assert latest_of(listed[warmed["id"]])[:2] == ("The real answer", "failed")
+    async with sessions() as db:
+        finished_at = (await store.get_turn(db, real.id)).finished_at
+    assert listed[warmed["id"]]["last_turn_at"].startswith(finished_at.strftime("%Y-%m-%dT%H:%M:%S"))
+    assert latest_of(listed[only_pings["id"]]) == (None, None, None)
+    assert latest_of(listed[typed["id"]])[:2] == ("ok", "succeeded")
+    detail = (await api.get(f"/api/v1/threads/{warmed['id']}")).json()
+    assert latest_of(detail) == latest_of(listed[warmed["id"]])
+    assert len(detail["turns"]) == 3  # the pings are still in the conversation itself
+
+
+async def test_the_list_reads_every_newest_turn_in_one_statement(api, sessions):
+    """No query per conversation: listing six conversations costs what listing one does."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    first = await create(api)
+    await turn_in(sessions, first["id"], "q", result="a")
+    statements: list[str] = []
+
+    def count(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    event.listen(Engine, "before_cursor_execute", count)
+    try:
+        await api.get("/api/v1/threads")
+        one = len(statements)
+        for i in range(5):
+            more = await create(api)
+            await turn_in(sessions, more["id"], f"q{i}", result=f"a{i}")
+        statements.clear()
+        listed = (await api.get("/api/v1/threads")).json()
+        six = len(statements)
+    finally:
+        event.remove(Engine, "before_cursor_execute", count)
+    assert len(listed) == 6 and all(t["last_preview"] for t in listed)
+    assert one and six == one
+
+
+def test_make_preview_keeps_plain_text_and_drops_light_markdown():
+    assert store.make_preview(None) is None
+    assert store.make_preview("   \n\t ") is None
+    assert store.make_preview("```\n```") is None
+    assert store.make_preview("# Title") == "Title"
+    assert store.make_preview("> - item one\n+ item two") == "item one item two"
+    assert store.make_preview("Use `pip install x` then **run** it") == "Use pip install x then run it"
+    assert store.make_preview("-5 degrees and 2*3") == "-5 degrees and 2*3"
+    exact = "x" * store.PREVIEW_MAX_CHARS
+    assert store.make_preview(exact) == exact
+    assert store.make_preview(exact + "y") == "x" * (store.PREVIEW_MAX_CHARS - 1) + "…"
+
+
 @pytest.mark.parametrize(
     "method,path,body",
     [(m, p.replace("/1", "/987654"), b) for m, p, b in ROUTES if "/1" in p],

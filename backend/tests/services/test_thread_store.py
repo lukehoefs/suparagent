@@ -179,6 +179,27 @@ async def test_starting_a_turn_stores_it_its_event_and_a_title(sessions, owner):
     assert (event.seq, event.type, event.turn_id, event.data) == (1, "turn.started", turn.id, {"prompt_text": prompt})
 
 
+async def test_only_the_internal_keep_alive_ping_is_marked_as_system(sessions, owner):
+    from app.services.cache_keep_warm import PING_TEXT
+
+    def started_of(events, turn):
+        return next(e.data for e in events if e.type == "turn.started" and e.turn_id == turn.id)
+
+    thread = await new_thread(sessions, owner)
+    ping = await call(sessions, store.start_turn, thread.id, PING_TEXT, internal=True)
+    assert await call(sessions, store.finish_turn, ping.id, ping.owner_token, status="succeeded", result="ok")
+    # Another internal turn (a room, a team job, a notice) is not a ping.
+    other = await call(sessions, store.start_turn, thread.id, "team notice", internal=True)
+    assert await call(sessions, store.finish_turn, other.id, other.owner_token, status="succeeded", result="ok")
+    # A person who types the very same words is not one either.
+    typed = await call(sessions, store.start_turn, thread.id, PING_TEXT)
+
+    events = await events_of(sessions, thread.id)
+    assert started_of(events, ping) == {"prompt_text": PING_TEXT, "system": "cache_keep_warm"}
+    assert started_of(events, other) == {"prompt_text": "team notice"}
+    assert started_of(events, typed) == {"prompt_text": PING_TEXT}
+
+
 async def test_a_title_is_set_once_and_turn_numbers_count_up(sessions, owner):
     thread = await new_thread(sessions, owner)
     first = await call(sessions, store.start_turn, thread.id, "first prompt")

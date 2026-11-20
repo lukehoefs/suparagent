@@ -8,7 +8,7 @@ import type { WorkItem } from "./planner-api";
 import { isAddress, toolArgument } from "./chat-page.ts";
 import { rowAction } from "./needs-you.ts";
 
-// --- what the server sends (GET /today/running, GET /today/brief) -------------------------------
+// --- what the server sends (GET /today/running, GET /today/brief, GET /today/summary) -----------
 
 // A tool call waiting in a running answer: the same fields as GET /threads/{id}/approvals.
 export type RunningApproval = {
@@ -36,7 +36,27 @@ export type RunningTurn = {
   job_id: number | null;
   started_at: string;
   origin: string | null;
+  // Each call's `scopes` are the answers this turn accepts: "once" only in a room, a team job, a
+  // notice, or a turn a person did not start (a routine, a webhook, a restricted device).
   approvals: RunningApproval[];
+  // What the answer is doing now: its latest tool call's one-line summary (else the tool's name),
+  // at most 120 characters; null before its first tool call. Absent from older servers.
+  current_step?: string | null;
+};
+
+// GET /today/summary: what was done since `since` (the start of the person's day). Three separate
+// measures, not parts of one total: a routine run's answer is also counted in `turns`.
+export type TodaySummary = {
+  done_today: {
+    // Answers that finished well (status "succeeded"), cache keep-alive pings left out.
+    turns: number;
+    // Routine runs that completed (a task's own runs are left out: they count under `tasks`).
+    routine_runs: number;
+    // Tasks moved to Done (and still there).
+    tasks: number;
+  };
+  // The start the counts were read from, ISO in UTC.
+  since: string;
 };
 
 // A row of the Today brief, with the agent of its conversation, routine or task when known.

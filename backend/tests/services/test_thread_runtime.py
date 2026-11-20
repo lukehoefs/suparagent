@@ -84,6 +84,27 @@ async def test_chat_only_runs_send_the_prompt_as_plain_text_and_use_no_tools(rt,
     assert cli.log("prompt")[0]["prompt"] == "just talk"
 
 
+async def test_the_keep_alive_ping_is_marked_and_other_turns_are_not(rt, sessions, cli, owner):
+    from app.services import cache_keep_warm
+
+    thread = await new_thread(sessions, owner)
+    cli.script({"type": "chat", "text": "ok"}, {"type": "chat", "text": "Hi"}, {"type": "chat", "text": "Done"})
+    # The real sender the keep-warm job uses: runtime.send_turn(..., internal=True), waiting for the end.
+    await cache_keep_warm.build(rt)._send(thread.id)
+    await finished(sessions, thread.id, 1)
+    await rt.send_turn(thread.id, "hello")
+    await finished(sessions, thread.id, 2)
+    await rt.send_turn(thread.id, "a team notice", internal=True)
+    await finished(sessions, thread.id, 3)
+
+    started = [e.data for e in await events_of(sessions, thread.id) if e.type == "turn.started"]
+    assert started == [
+        {"prompt_text": cache_keep_warm.PING_TEXT, "system": "cache_keep_warm"},
+        {"prompt_text": "hello"},
+        {"prompt_text": "a team notice"},
+    ]
+
+
 async def test_each_message_of_a_turn_is_stored_in_order(rt, sessions, cli, owner):
     thread = await new_thread(sessions, owner)
     cli.script({"type": "two_messages"})

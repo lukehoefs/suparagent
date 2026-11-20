@@ -1,6 +1,7 @@
-"""The Today page's routes: what is running right now (with the calls that wait in it), and the
-whole Today brief with each row's agent. Both only read, need local access and stay admin-only."""
-from datetime import UTC, datetime, timedelta
+"""The Today page's routes: what is running right now (with the calls that wait in it and each
+answer's current step), the whole Today brief with each row's agent, and what was done today. All
+only read, need local access and stay admin-only."""
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import uuid4
 
 import httpx
@@ -10,7 +11,7 @@ from sqlalchemy import delete, select, update
 
 from app.auth import policy
 from app.core.config import settings
-from app.db.models import Agent, Routine, RoutineRun, Turn
+from app.db.models import Agent, Routine, RoutineRun, Turn, WorkBoard, WorkColumn, WorkItem, WorkItemRun
 from app.routers import needs_you as needs_you_router
 from app.routers.threads import get_runtime
 from app.routers import today as today_module
@@ -38,10 +39,15 @@ def local_enabled(monkeypatch, tmp_path):
 async def tidy(sessions, owner):
     yield
     async with sessions() as db:
+        await db.execute(delete(WorkItemRun).where(WorkItemRun.owner_id == owner))
         ids = select(Routine.id).where(Routine.owner_id == owner)
         await db.execute(delete(RoutineRun).where(RoutineRun.routine_id.in_(ids)))
         await db.execute(delete(Routine).where(Routine.owner_id == owner))
         await db.execute(delete(Agent).where(Agent.owner_id == owner))
+        await db.execute(delete(WorkItem).where(WorkItem.owner_id == owner))
+        boards = select(WorkBoard.id).where(WorkBoard.owner_id == owner)
+        await db.execute(delete(WorkColumn).where(WorkColumn.board_id.in_(boards)))
+        await db.execute(delete(WorkBoard).where(WorkBoard.owner_id == owner))
         await db.commit()
 
 
@@ -91,7 +97,7 @@ async def running_turn(sessions, rt, agent, title, *, waiting=(), started=None):
     return thread, turn, approvals
 
 
-ROUTES = [("GET", "/api/v1/today/running"), ("GET", "/api/v1/today/brief")]
+ROUTES = [("GET", "/api/v1/today/running"), ("GET", "/api/v1/today/brief"), ("GET", "/api/v1/today/summary")]
 
 
 @pytest.mark.parametrize("method,path", ROUTES)
@@ -314,3 +320,183 @@ async def test_brief_refresh_is_passed_on(rt):
 
 async def _empty():
     return []
+
+
+# --- honest answers on each waiting call ---------------------------------------------------------
+
+
+async def waiting_turn_in(sessions, owner, *, origin, tool="Bash", **thread):
+    """A running answer started by `origin` in a conversation made with `thread`, and one waiting call."""
+    async with sessions() as db:
+        made = await store.create_thread(db, owner_id=owner, provider="claude", provider_session_id=uuid4().hex,
+                                         title=f"{origin} {thread}", **thread)
+        turn = await store.start_turn(db, made.id, "go", owner_instance="t", origin=origin)
+        approval = await store.create_approval(
+            db, thread_id=made.id, turn_id=turn.id, request_id=uuid4().hex, tool=tool,
+            input={"command": "ls -la"}, summary="ls -la", kind="command", owner_token=turn.owner_token)
+    return made, turn, approval
+
+
+async def test_each_waiting_call_offers_only_the_answers_its_turn_accepts(sessions, rt, owner):
+    own, _, _ = await waiting_turn_in(sessions, owner, origin="person")
+    older, _, _ = await waiting_turn_in(sessions, owner, origin=None)
+    routine, _, _ = await waiting_turn_in(sessions, owner, origin="routine")
+    webhook, _, _ = await waiting_turn_in(sessions, owner, origin="outside")
+    restricted, _, _ = await waiting_turn_in(sessions, owner, origin="restricted")
+    job, _, _ = await waiting_turn_in(sessions, owner, origin="person", job_id=4242)
+    room, _, _ = await waiting_turn_in(sessions, owner, origin="person", kind="room_member", room_id=4343)
+    notices, _, _ = await waiting_turn_in(sessions, owner, origin="person", kind="team_notices")
+
+    async with client_for(app_for(rt)) as client:
+        listed = {row["thread_id"]: row for row in (await client.get("/api/v1/today/running")).json()}
+
+    def scopes(thread):
+        [call] = listed[thread.id]["approvals"]
+        return call["scopes"]
+
+    # A person's own chat, in a turn a person started (or one from before origins were kept).
+    assert scopes(own) == ["once", "hour", "thread"] and scopes(older) == ["once", "hour", "thread"]
+    # Nobody is there for a routine's, a webhook's or a restricted device's turn; a job, a room
+    # and the team's notices are shared. The runtime accepts Allow once only, so only that is offered.
+    for thread in (routine, webhook, restricted, job, room, notices):
+        assert scopes(thread) == ["once"], thread.title
+    # The rest of each call is as before.
+    [call] = listed[routine.id]["approvals"]
+    assert (call["tool"], call["summary"], call["kind"], call["status"]) == ("Bash", "ls -la", "command", "pending")
+    assert "scoped" not in call
+
+
+# --- the current step of each running answer -----------------------------------------------------
+
+
+async def test_each_running_answer_says_its_latest_tool_step(sessions, rt, owner):
+    atlas = await agent_named(sessions, owner, "Atlas")
+    stepping, stepping_turn, _ = await running_turn(sessions, rt, atlas, "Stepping")
+    named, named_turn, _ = await running_turn(sessions, rt, atlas, "Named")
+    long, long_turn, _ = await running_turn(sessions, rt, atlas, "Long")
+    quiet, _, _ = await running_turn(sessions, rt, atlas, "Quiet")
+    async with sessions() as db:
+        for turn, data in [
+            (stepping_turn, {"call_id": "a", "name": "Read", "summary": "notes.txt", "input": {"file_path": "notes.txt"}}),
+            (stepping_turn, {"call_id": "b", "name": "Bash", "summary": "npm test", "input": {"command": "npm test"}}),
+            (named_turn, {"call_id": "c", "name": "mcp__composio__GMAIL_FETCH", "input": {}}),
+            (long_turn, {"call_id": "d", "name": "Bash", "summary": "echo  one\n  two " + "x" * 300, "input": {}}),
+        ]:
+            await store.append_turn_event(db, turn.id, turn.owner_token, "tool.started", data)
+        # A finished call and a message after the latest call leave the step as it is.
+        await store.append_turn_event(db, stepping_turn.id, stepping_turn.owner_token, "tool.completed",
+                                      {"call_id": "b", "ok": True, "output": "ok", "truncated": False})
+        await store.append_turn_event(db, stepping_turn.id, stepping_turn.owner_token, "assistant.message",
+                                      {"text": "Tests pass."})
+
+    async with client_for(app_for(rt)) as client:
+        listed = {row["thread_id"]: row for row in (await client.get("/api/v1/today/running")).json()}
+    assert listed[stepping.id]["current_step"] == "npm test"
+    assert listed[named.id]["current_step"] == "mcp__composio__GMAIL_FETCH"
+    step = listed[long.id]["current_step"]
+    assert step.startswith("echo one two xxx") and step.endswith("…") and len(step) == today_module.STEP_MAX_CHARS
+    assert listed[quiet.id]["current_step"] is None
+
+
+# --- done today -----------------------------------------------------------------------------------
+
+
+async def finished_turn(sessions, thread_id, prompt, *, status="succeeded", at, origin="person", internal=False):
+    async with sessions() as db:
+        turn = await store.start_turn(db, thread_id, prompt, owner_instance="t", origin=origin, internal=internal)
+    async with sessions() as db:
+        assert await store.finish_turn(db, turn.id, turn.owner_token, status=status, result="ok")
+        await db.execute(update(Turn).where(Turn.id == turn.id).values(finished_at=at))
+        await db.commit()
+    return turn
+
+
+async def test_summary_counts_what_was_done_since_the_start_of_the_day(sessions, rt, owner):
+    from app.services import work_planner
+    from app.services.cache_keep_warm import PING_TEXT
+
+    now = datetime.now(UTC)
+    since = now - timedelta(hours=3)
+    before = since - timedelta(minutes=1)
+    atlas = await agent_named(sessions, owner, "Atlas")
+    thread = await rt.create_thread(agent_id=atlas.id, title="Work")
+    await finished_turn(sessions, thread.id, "one", at=now - timedelta(hours=1))
+    await finished_turn(sessions, thread.id, "two", at=since)  # the start itself counts
+    await finished_turn(sessions, thread.id, "yesterday", at=before)
+    await finished_turn(sessions, thread.id, "broke", status="failed", at=now)
+    await finished_turn(sessions, thread.id, "stopped", status="cancelled", at=now)
+    # Keep-alive pings, marked or from before the mark, are not work.
+    await finished_turn(sessions, thread.id, PING_TEXT, at=now, origin="restricted", internal=True)
+    await finished_turn(sessions, thread.id, PING_TEXT, at=now, origin="restricted")
+    running = await rt.create_thread(title="Running")
+    async with sessions() as db:
+        await store.start_turn(db, running.id, "still going", owner_instance="t", origin="person")
+    # Someone else's answers are not counted.
+    async with sessions() as db:
+        other = await store.create_thread(db, owner_id="someone_" + uuid4().hex, provider="claude",
+                                          provider_session_id=uuid4().hex)
+    try:
+        await finished_turn(sessions, other.id, "theirs", at=now)
+
+        async with sessions() as db:
+            board = await work_planner.default_board(db, owner)
+        async with sessions() as db:
+            columns = {c.key: c.id for c in (await db.execute(
+                select(WorkColumn).where(WorkColumn.board_id == board.id))).scalars()}
+            tasks = []
+            for title, column, completed in [("done today", "done", now - timedelta(minutes=5)),
+                                             ("done before", "done", before), ("open", "doing", None)]:
+                task = WorkItem(owner_id=owner, board_id=board.id, column_id=columns[column], title=title,
+                                position=len(tasks), completed_at=completed)
+                db.add(task)
+                tasks.append(task)
+            digest = Routine(owner_id=owner, agent_id=atlas.id, name="Digest", prompt="x",
+                             schedule_kind="interval", schedule_spec={}, next_run_at=now)
+            hand_off = Routine(owner_id=owner, agent_id=atlas.id, name="Task run", prompt="x",
+                               schedule_kind="manual", schedule_spec={}, next_run_at=None)
+            db.add_all([digest, hand_off])
+            await db.flush()
+            db.add_all([
+                RoutineRun(routine_id=digest.id, trigger="schedule", state="completed", finished_at=now, created_at=now),
+                RoutineRun(routine_id=digest.id, trigger="manual", state="completed", finished_at=since, created_at=since),
+                RoutineRun(routine_id=digest.id, trigger="schedule", state="completed", finished_at=before, created_at=before),
+                RoutineRun(routine_id=digest.id, trigger="schedule", state="failed", finished_at=now, created_at=now),
+                RoutineRun(routine_id=digest.id, trigger="schedule", state="running", created_at=now),
+                # A task's own run is the task's, counted once under tasks.
+                RoutineRun(routine_id=hand_off.id, trigger="manual", state="completed", finished_at=now, created_at=now),
+                WorkItemRun(owner_id=owner, work_item_id=tasks[0].id, routine_id=hand_off.id,
+                            idempotency_key=uuid4().hex, attempt=1),
+            ])
+            await db.commit()
+
+        async with client_for(app_for(rt)) as client:
+            response = await client.get("/api/v1/today/summary", params={"since": since.isoformat()})
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["done_today"] == {"turns": 2, "routine_runs": 2, "tasks": 1}
+        assert datetime.fromisoformat(body["since"].replace("Z", "+00:00")) == since
+        assert set(body) == {"done_today", "since"}
+    finally:
+        async with sessions() as db:
+            await store.delete_thread(db, other.id)
+
+
+async def test_summary_reads_a_time_without_a_zone_as_utc_and_an_empty_day_as_zeros(rt):
+    start = (datetime.now(UTC) - timedelta(hours=2)).replace(microsecond=0)
+    async with client_for(app_for(rt)) as client:
+        naive = await client.get("/api/v1/today/summary", params={"since": start.replace(tzinfo=None).isoformat()})
+        zoned = await client.get("/api/v1/today/summary", params={"since": start.astimezone(
+            timezone(timedelta(hours=-8))).isoformat()})
+    assert naive.status_code == 200 and zoned.status_code == 200
+    assert naive.json() == zoned.json()
+    assert naive.json()["done_today"] == {"turns": 0, "routine_runs": 0, "tasks": 0}
+    assert datetime.fromisoformat(naive.json()["since"].replace("Z", "+00:00")) == start
+
+
+async def test_summary_needs_a_start_within_the_last_week(rt):
+    async with client_for(app_for(rt)) as client:
+        assert (await client.get("/api/v1/today/summary")).status_code == 422
+        assert (await client.get("/api/v1/today/summary", params={"since": "yesterday"})).status_code == 422
+        old = datetime.now(UTC) - timedelta(days=today_module.SUMMARY_MAX_DAYS, minutes=1)
+        response = await client.get("/api/v1/today/summary", params={"since": old.isoformat()})
+    assert response.status_code == 422 and response.json()["detail"]["error_code"] == "since_too_old"

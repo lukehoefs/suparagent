@@ -41,6 +41,15 @@ ENGINES = frozenset({"claude", "codex"})
 # The shortest cache lifetime among those engines is about five minutes; stay well inside it.
 CACHE_SECONDS = 300
 PING_TEXT = "Cache keep-alive. Reply with the single word: ok"
+# What a ping's `turn.started` event carries as "system", so a client can tell it from the
+# person's own messages. Pings stored before the mark existed are known by their exact PING_TEXT.
+SYSTEM_MARK = "cache_keep_warm"
+
+
+def is_ping(prompt_text: str | None, *, internal: bool) -> bool:
+    """Whether a turn the app is starting is one of our keep-alive pings: an internal turn (one
+    the app started itself) with exactly PING_TEXT. A person who types the same words is not."""
+    return internal and prompt_text == PING_TEXT
 
 # A change in a chat's last-updated time smaller than this after our own ping is ours, not the person's.
 _SLACK_SECONDS = 2.0

@@ -92,6 +92,14 @@ class ThreadResponse(BaseModel):
     archived_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    # The newest turn (cache keep-alive pings skipped), when there is one; null otherwise and
+    # wherever a route does not fill them. `last_preview` is its answer, else its prompt, as one
+    # plain line of at most 120 characters. `last_turn_status` is the turn's stored status
+    # (running | succeeded | failed | cancelled | interrupted). `last_turn_at` is when it finished,
+    # else when it started.
+    last_preview: str | None = None
+    last_turn_status: str | None = None
+    last_turn_at: datetime | None = None
 
 
 class TurnResponse(BaseModel):

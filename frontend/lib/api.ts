@@ -885,6 +885,14 @@ export type Thread = {
   archived_at: string | null;
   created_at: string;
   updated_at: string;
+  // The newest turn, cache keep-alive pings skipped (GET /threads and GET /threads/{id} fill
+  // these; other routes and older servers leave them out or null). `last_preview` is its answer,
+  // else its prompt, as one plain line of at most 120 characters. `last_turn_status` is its
+  // stored status: running | succeeded | failed | cancelled | interrupted. `last_turn_at` (ISO)
+  // is when it finished, else when it started.
+  last_preview?: string | null;
+  last_turn_status?: string | null;
+  last_turn_at?: string | null;
 };
 
 export type ThreadTurn = {
@@ -1969,7 +1977,8 @@ export const api = {
   usageCsv: (month: string) => requestText(`/usage.csv?month=${encodeURIComponent(month)}`),
 };
 
-export type SearchFilter = { agentId?: number | null; since?: string; until?: string; includeArchived?: boolean; limit?: number };
+// `offset`: where the next page starts (the last response's `next_offset`); the server reads at most 500 hits deep.
+export type SearchFilter = { agentId?: number | null; since?: string; until?: string; includeArchived?: boolean; limit?: number; offset?: number };
 
 export function searchQuery(query: string, filter: SearchFilter = {}): string {
   const params = new URLSearchParams({ q: query });
@@ -1978,6 +1987,7 @@ export function searchQuery(query: string, filter: SearchFilter = {}): string {
   if (filter.until) params.set("until", filter.until);
   if (filter.includeArchived) params.set("include_archived", "true");
   if (filter.limit != null) params.set("limit", String(filter.limit));
+  if (filter.offset) params.set("offset", String(filter.offset));
   return `?${params.toString()}`;
 }
 
@@ -1993,9 +2003,13 @@ export type SearchHit = {
   highlights: number[][];
   seq: number | null;
   turn_id: number | null;
+  // The room the conversation belongs to (a room member's), when it is one; absent from older servers.
+  room_id?: number | null;
 };
 
-export type SearchResponse = { query: string; hits: SearchHit[] };
+// `has_more`: more hits may follow; ask again with `offset: next_offset` (a page can come back empty
+// when the one before was the last). Both absent from older servers.
+export type SearchResponse = { query: string; hits: SearchHit[]; has_more?: boolean; next_offset?: number | null };
 
 export type UploadedAttachment = { id: string; name: string; mime: string; bytes: number; kind: "image" | "text" | "audio" };
 

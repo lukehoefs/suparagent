@@ -103,6 +103,33 @@ async def test_hashed_assets_are_cached_for_good(ui):
         assert "frame-ancestors" not in response.headers.get("content-security-policy", "")
 
 
+async def test_the_web_manifest_and_icons_are_served_with_their_own_types(ui):
+    # What the static export writes for an installable app (app/manifest.ts, app/icon.svg, PNG icons).
+    (ui / "manifest.webmanifest").write_text('{"name": "lukethomas", "start_url": "/"}')
+    (ui / "icon.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+    (ui / "icons").mkdir()
+    (ui / "icons" / "icon-192.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (ui / "apple-icon.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    (ui / "favicon.ico").write_bytes(b"\x00\x00\x01\x00")
+    async with client(ui) as api:
+        manifest = await api.get("/manifest.webmanifest")
+        assert manifest.status_code == 200 and manifest.json()["start_url"] == "/"
+        # A browser only installs the app from a manifest served as one.
+        assert manifest.headers["content-type"].split(";")[0] == "application/manifest+json"
+        assert manifest.headers["x-content-type-options"] == "nosniff"
+        for path, kind in (("/icon.svg", "image/svg+xml"), ("/icons/icon-192.png", "image/png"),
+                           ("/apple-icon.png", "image/png")):
+            response = await api.get(path)
+            assert response.status_code == 200, path
+            assert response.headers["content-type"].split(";")[0] == kind, path
+            assert response.headers["x-content-type-options"] == "nosniff", path
+        favicon = await api.get("/favicon.ico")
+        assert favicon.status_code == 200 and favicon.headers["content-type"].startswith("image/")
+        # Pages keep their own headers alongside.
+        page = await api.get("/")
+        assert page.headers["cache-control"] == "no-cache" and page.headers["x-content-type-options"] == "nosniff"
+
+
 async def test_a_path_outside_the_folder_is_never_served(ui, tmp_path_factory):
     outside = tmp_path_factory.mktemp("outside")
     (outside / "loot.txt").write_text("loot")

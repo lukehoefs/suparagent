@@ -1,6 +1,6 @@
 // Calls for the Today page. Owner and admin only on the backend, like /needs-you.
 import { request, type RoutineRun } from "./api";
-import { runsCoverToday, type RunningTurn, type TodayBrief } from "./today";
+import { runsCoverToday, type RunningTurn, type TodayBrief, type TodaySummary } from "./today";
 
 // The most recent routine runs read at once (the backend's own maximum).
 export const RUN_LIMIT = 500;
@@ -16,6 +16,10 @@ export const todayApi = {
   // The Today brief as the page shows it (the chat's card lists six rows; this lists them all),
   // each row with its agent. `refresh` re-reads connected apps instead of the five-minute snapshot.
   brief: (refresh = false) => request<TodayBrief>(`/today/brief${refresh ? "?refresh=true" : ""}`),
+  // How much was done since `since` (a Date, or an ISO string: the start of today in the person's
+  // time zone). The server refuses a start more than 7 days back (422 since_too_old).
+  summary: (since: Date | string) =>
+    request<TodaySummary>(`/today/summary?since=${encodeURIComponent(typeof since === "string" ? since : since.toISOString())}`),
   // The latest runs of every routine, newest first.
   routineRuns: (limit = RUN_LIMIT) => request<RoutineRun[]>(`/routines/runs?limit=${limit}`),
   // Enough of the latest runs to cover today (`today` in `timeZone`), with the limit they were
