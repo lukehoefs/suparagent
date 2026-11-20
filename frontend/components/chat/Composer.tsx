@@ -7,7 +7,7 @@ import { cn } from "@/lib/cn";
 import { api } from "@/lib/api";
 import { isLongPaste, isSendKey, livePastes, removePaste } from "@/lib/composer";
 import { loadDraft, saveDraft } from "@/lib/drafts";
-import { useMediaQuery } from "@/lib/use-media-query";
+import { PHONE, useMediaQuery } from "@/lib/use-media-query";
 import { useT } from "@/lib/use-i18n";
 import { MAX_SKILLS_PER_MESSAGE, suggestSkills, type SkillSummary } from "@/lib/skills";
 import { optionName, slashOptions, slashQuery, type SlashCommandId, type SlashOption } from "@/lib/slash-commands";
@@ -22,8 +22,6 @@ import { COLUMN_CONTENT } from "./column";
 
 const MAX_HEIGHT_PX = 200;
 
-// Below Tailwind's sm the box is one row (design: MobileChat.html).
-const PHONE = "(max-width: 639px)";
 // The phone's round send and stop: the primary button's gradient, sheen and press, and its grey
 // disabled look (never a fade), as a 44 px disc.
 const PHONE_ROUND = cn(BUTTON_BASE, VARIANTS.primary, "size-11 rounded-full p-0");

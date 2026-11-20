@@ -6,7 +6,7 @@ import type { Agent } from "@/lib/api";
 import { modeSubtitle } from "@/lib/agent-mode";
 import type { ChatState } from "@/lib/chat-state";
 import { cn } from "@/lib/cn";
-import { useMediaQuery } from "@/lib/use-media-query";
+import { PHONE, useMediaQuery } from "@/lib/use-media-query";
 import { useT } from "@/lib/use-i18n";
 import { Avatar } from "@/components/ui/Avatar";
 import { agentThemeStyle } from "@/components/ui/AgentTheme";
@@ -23,8 +23,7 @@ const STATE_PILL = { waiting: "waiting", working: "running", idle: "idle" } as c
 // Below this width the header is one row (design: MobileChat.html): the mode switch, Computer,
 // Skills, Soul and Settings move into the More menu, and the second line keeps only the mode.
 const WIDE = "(min-width: 768px)";
-// Below Tailwind's sm the message box hides its model switch; the More menu offers it instead.
-const PHONE = "(max-width: 639px)";
+// Below PHONE the message box hides its model switch; the More menu offers it instead.
 
 // How much room the bar itself has (beside the sidebar and the right-hand panel, measured): every
 // tool; Skills, Soul and Settings folded into More and Computer as an icon; or the mode switch folded
@@ -156,7 +155,7 @@ export function ChatHeader({
         !bare && "bg-surface",
         tintAgent !== null && "bg-[linear-gradient(var(--agent-accent-soft),var(--agent-accent-soft))] shadow-[inset_0_2px_0_var(--agent-accent)]",
         wide
-          ? "min-h-18 flex-wrap gap-x-3 gap-y-2 px-6 py-3.5 pt-[max(0.875rem,env(safe-area-inset-top))]"
+          ? "min-h-18 flex-wrap gap-x-3 gap-y-2 px-6 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]"
           : "min-h-14 gap-2 px-2 py-1.5 pt-[max(0.375rem,env(safe-area-inset-top))]",
       )}
     >
@@ -183,11 +182,11 @@ export function ChatHeader({
                 onChange={(e) => agentChoice.onChange(e.target.value === "" ? null : Number(e.target.value))}
                 aria-label={t("header.agentForChat")}
                 className="min-w-0 max-w-56"
-                // Wide: a field with the 3:1 edge. Narrow: a quiet title with its chevron, so a new
+                // Wide: a 32 px field with the 3:1 edge (the bar stays 72 px, level with the panel). Narrow: a quiet title with its chevron, so a new
                 // chat's bar reads like a conversation's and keeps its height when the first message
                 // goes out (the agent's role hangs under it inside the bar, not outside a box).
                 triggerClassName={wide
-                  ? "h-control px-2.5 text-body font-semibold touch:h-touch"
+                  ? "h-control-md px-2.5 text-body font-semibold touch:h-touch"
                   : "relative h-6 border-transparent bg-transparent px-1.5 py-0 text-body font-semibold inset-shadow-none after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] hover:border-transparent hover:bg-hover"}
               >
                 <option value="">{t("header.noAgent")}</option>

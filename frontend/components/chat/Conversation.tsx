@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { useT } from "@/lib/use-i18n";
-import { useMediaQuery } from "@/lib/use-media-query";
+import { PHONE, useMediaQuery } from "@/lib/use-media-query";
 import { workingPhase } from "@/lib/working-status";
 import { agentRunStarts, awaitingCalls, dateDividerKeys, usageHomes } from "@/lib/chat-page";
 import { WorkingStatus } from "./WorkingStatus";
@@ -38,7 +38,6 @@ import { RoutineChangeCard } from "./RoutineChangeCard";
 import { DelegationCard, AgentCreatedCard, TeamNoticeCard, TeamSetupCard } from "./TeamCards";
 
 const STICK_DISTANCE_PX = 80;
-const PHONE = "(max-width: 639px)";
 // A touch screen: no hover, so a slip of the thumb lands on a button with nothing to warn it.
 const TOUCH = "(hover: none), (pointer: coarse)";
 // How long a thumb's reply waits on a touch screen before it goes, with Undo in its toast.

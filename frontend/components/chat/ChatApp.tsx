@@ -82,6 +82,8 @@ import { DropOverlay, useFileDrop } from "./FileDrop";
 import { takePrefill } from "@/lib/prefill";
 import { saveDraft } from "@/lib/drafts";
 import { parseSlashCommand, type SlashCommandId } from "@/lib/slash-commands";
+import { lookChangedLive, newLookWatch } from "@/lib/ui-tools";
+import { refreshUiConfig } from "@/lib/use-ui-config";
 import { AGENTS_HREF, editAgentHref, newAgentHref } from "@/lib/agent-pages";
 
 const LIST_REFRESH_MS = 15_000;
@@ -714,6 +716,15 @@ export function ChatApp() {
       }
     }
   }, [transcript.items, notificationPrefs, threadAgent, threadId, router]);
+
+  // The agent changed the app's look (a ui_* tool finished in this conversation while it was open):
+  // read the look again now, so the new theme, sidebar or page shows without a reload.
+  const lookWatch = useRef<{ thread: number | null; watch: ReturnType<typeof newLookWatch> }>({ thread: null, watch: newLookWatch() });
+  useEffect(() => {
+    if (stream.threadId !== threadId) return;
+    if (lookWatch.current.thread !== threadId) lookWatch.current = { thread: threadId, watch: newLookWatch() };
+    if (lookChangedLive(transcript.items, lookWatch.current.watch, stream.openedAt)) void refreshUiConfig();
+  }, [threadId, stream.threadId, stream.openedAt, transcript.items]);
 
   useNotificationAlerts(ready && fullAccess);
 
