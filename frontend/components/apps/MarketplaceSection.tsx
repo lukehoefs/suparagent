@@ -12,7 +12,9 @@ import {
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/use-i18n";
 import { Banner } from "@/components/ui/Banner";
+import { BrandIcon } from "@/components/ui/BrandIcon";
 import { Button } from "@/components/ui/Button";
+import { DotList } from "@/components/ui/DotList";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -51,11 +53,16 @@ function ListingCard({ item, onOpen }: { item: MarketListing; onOpen: () => void
   const t = useT();
   // A server added already, here or under the other section, is never offered as new.
   const badge = listingBadge(item);
+  // Its publisher, never its address (that is under Details in the listing).
+  const facts = [t(item.section === "tested" ? "apps.market.testedShort" : "apps.market.community"), item.listing.publisher];
   return (
     <Card className="flex h-full items-center gap-3 p-3.5">
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer flex-col rounded-field text-left touch:min-h-11">
-        <span className="break-words font-medium text-ink">{item.listing.name}</span>
-        <span className="break-words text-small text-muted">{t("apps.market.mcpCategory", { section: t(sectionKey(item.section)) })}</span>
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-field text-left touch:min-h-11">
+        <BrandIcon app={item.listing.slug} name={item.listing.name} url={item.listing.endpoint} size={32} />
+        <span className="flex min-w-0 flex-col">
+          <span className="break-words text-body font-medium text-ink">{item.listing.name}</span>
+          <DotList items={facts} className="text-small text-muted" itemClassName="max-w-full truncate" />
+        </span>
       </button>
       {badge ? (
         <StatusPill status={badge.status}>{t(badge.key, badge.section ? { section: t(sectionKey(badge.section)) } : undefined)}</StatusPill>

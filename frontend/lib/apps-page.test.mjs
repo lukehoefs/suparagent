@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   ALL_MARKET, AppsError, accountStatus, appStatus, canGrant, canTurnOn, cardNameKey, catalogQuery, checkAll, connectedAppCards,
-  createBody, EMPTY_SERVER_FORM, endpointLabel, errorText, overlappingApp, serverActions, serverLabel, serverQualifiers, exactGrants, formFor, formReady, listingBadge, listingState, marketApps, marketFilterActive,
+  createBody, EMPTY_SERVER_FORM, endpointHost, endpointLabel, errorText, overlappingApp, serverActions, serverLabel, serverQualifiers, exactGrants, formFor, formReady, listingBadge, listingState, marketApps, marketFilterActive,
   marketListings, marketplaceRedirectHref, problemOf, rawStatus, reserveSignInTab, reserveTab, sameSet, serverHintKey, serverStart, serverStatus,
   shownTools, signInFinished, sourceNoticeKey, testedLineKey, testFailed, testFailedHintKey, testPassed, toggleTool,
 } from './apps-page.ts';
@@ -114,6 +114,14 @@ test('a card shows the address without its https:// scheme', () => {
   // Only the leading scheme goes.
   assert.equal(endpointLabel('https://a.example.com/https://b'), 'a.example.com/https://b');
   assert.equal(endpointLabel('search.example.com/mcp'), 'search.example.com/mcp');
+});
+
+test('a card shows only the host of an address; the rest waits behind Details', () => {
+  assert.equal(endpointHost('https://search.lthops.tech/mcp'), 'search.lthops.tech');
+  assert.equal(endpointHost('https://Executor-2.Example.com/mcp/sse?x=1'), 'executor-2.example.com');
+  // Not a URL the browser can read: whatever comes before the path.
+  assert.equal(endpointHost('search.example.com/mcp'), 'search.example.com');
+  assert.equal(endpointHost('https://'), '');
 });
 
 test('a new server sends a secret only when one was typed, and only with its auth method', () => {

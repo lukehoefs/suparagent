@@ -107,13 +107,17 @@ export function endpointLabel(endpoint: string): string {
   return endpoint.replace(/^https:\/\//i, "");
 }
 
-function hostOf(endpoint: string): string {
+// A server's host alone ("search.lthops.tech"), which is all a card shows of its address: the
+// whole address waits behind the card's Details (and is named in a not-reached hint).
+export function endpointHost(endpoint: string): string {
   try {
     return new URL(endpoint).host || endpointLabel(endpoint);
   } catch {
-    return endpointLabel(endpoint);
+    return endpointLabel(endpoint).replace(/[/?#].*$/, "");
   }
 }
+
+const hostOf = endpointHost;
 
 const sameName = (name: string) => name.trim().toLocaleLowerCase();
 

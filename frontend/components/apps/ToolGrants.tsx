@@ -178,7 +178,7 @@ export function ToolGrants({
                   checked={checked.includes(tool.name)}
                   disabled={busy}
                   onChange={(event) => setChecked(toggleTool(checked, tool.name, event.target.checked))}
-                  label={<span className="break-all font-mono text-[12px] text-ink">{tool.name}</span>}
+                  label={<span className="break-all font-mono text-2xs text-ink">{tool.name}</span>}
                   description={tool.description ? <span className="line-clamp-3" title={tool.description}>{tool.description}</span> : undefined}
                 />
               </li>

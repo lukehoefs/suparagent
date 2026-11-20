@@ -6,16 +6,18 @@
 // Edit details beside it (design: States). Everything else (Test again, Turn off, Edit, sign out,
 // the secret and removal) sits in the card's menu. Add a server opens after the cards, as its own
 // block above Marketplace.
-import { Ellipsis, Plus, Server } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleAlert, Ellipsis, Plus, Server } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import {
-  endpointLabel, formFor, problemOf, serverActions, serverHintKey, serverLabel, serverStatus, SERVERS_ANCHOR, testedLineKey,
+  endpointHost, endpointLabel, formFor, problemOf, serverActions, serverHintKey, serverLabel, serverStatus, SERVERS_ANCHOR, testedLineKey,
   type Problem, type ServerAction, type ServerForm as Form,
 } from "@/lib/apps-page";
+import { cn } from "@/lib/cn";
 import { buildUpdate, DIRECT_TOOL_LIMIT, type CustomMcpConnection, type CustomMcpTool } from "@/lib/custom-mcp";
 import { relativeTime } from "@/lib/relative-time";
 import { useT } from "@/lib/use-i18n";
+import { BrandIcon } from "@/components/ui/BrandIcon";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
@@ -29,7 +31,7 @@ import { Switch } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { ServerForm } from "./ServerForm";
 import { ToolGrants, useDiscardGuard } from "./ToolGrants";
-import { ProblemBanner, SectionHeading, SERVER_GRID, useCount, WithValue, type AgentOption } from "./shared";
+import { DetailRows, DetailsToggle, ProblemBanner, SectionHeading, SERVER_GRID, useCount, WithValue, type AgentOption } from "./shared";
 import type { CustomServers as Servers } from "./useServers";
 
 // Where the server's address goes in a hint that names it.
@@ -70,6 +72,8 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
   const t = useT();
   const count = useCount();
   const when = useWhen();
+  const detailsId = useId();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const pill = serverStatus(server);
   const hint = serverHintKey(server);
   const tested = server.last_tested_at ? when(server.last_tested_at) : null;
@@ -79,40 +83,57 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
     tools: server.tool_count === null ? "" : count("apps.servers.tools", server.tool_count),
   });
 
+  const host = endpointHost(server.endpoint);
+  const name = serverLabel(server.name, qualifier);
   const header = (
-    // On a phone the pill takes a line of its own above the name, so the address gets the card's width.
-    <div className="flex items-start justify-between gap-2 max-sm:flex-col-reverse max-sm:items-start">
-      <div className="min-w-0 max-w-full">
-        <h3 className="break-words text-[15px] font-semibold text-ink">
-          {server.name}
-          {qualifier ? <span className="ml-1.5 font-normal text-muted [overflow-wrap:anywhere]">({qualifier})</span> : null}
-        </h3>
-        {/* One line, cut with an ellipsis (whole on hover), never broken mid-hostname. */}
-        <p title={endpointLabel(server.endpoint)} className="truncate font-mono text-small text-muted">{endpointLabel(server.endpoint)}</p>
-      </div>
-      <StatusPill status={pill.status}>{t(pill.key)}</StatusPill>
+    // The logo beside the name, the pill on the name's line, and the host under both, so on a phone
+    // the host gets the card's width (cut with an ellipsis, never broken mid-hostname). The whole
+    // address is under Details.
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3">
+      <BrandIcon name={server.name} url={server.endpoint} size={36} className="row-span-2" />
+      <h3 className="min-w-0 break-words text-title text-ink">
+        {server.name}
+        {qualifier ? <span className="ml-1.5 text-body font-normal text-muted [overflow-wrap:anywhere]">({qualifier})</span> : null}
+      </h3>
+      <StatusPill status={pill.status} className="mt-px">{t(pill.key)}</StatusPill>
+      <p title={host} className="col-span-2 col-start-2 truncate text-small text-muted">{host}</p>
     </div>
   );
   const also = alsoApp ? (
-    <p className="self-start rounded-full bg-warning-bg px-2 py-0.5 text-small font-medium text-warning-on">{t("polishStates.apps.alsoApp", { name: alsoApp })}</p>
+    <p className="self-start rounded-pill bg-warning-bg px-2 py-0.5 text-small font-medium text-warning-on">{t("polishStates.apps.alsoApp", { name: alsoApp })}</p>
   ) : null;
+  const signIn = server.auth_mode === "oauth"
+    ? [t("apps.servers.auth.oauth"), t(server.oauth_signed_in ? "apps.servers.signedIn" : "apps.servers.signedOut")]
+    : server.auth_mode === "none"
+      ? [t("apps.servers.auth.none")]
+      : [t(`apps.servers.auth.${server.auth_mode}`), t(server.credential_configured ? "apps.servers.secret.saved" : "apps.servers.secret.missing")];
+  const detailRows: [string, ReactNode][] = [
+    [t("apps.listing.address"), <span key="a" className="font-mono">{server.endpoint}</span>],
+    [t("apps.listing.auth"), signIn.join(" · ")],
+  ];
+  if (server.server_name) detailRows.push([t("apps.details.reports"), [server.server_name, server.server_version].filter(Boolean).join(" ")]);
+  if (!server.mine && server.added_by) detailRows.push([t("apps.details.addedBy"), server.added_by]);
+  const toggle = <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen(!detailsOpen)} controls={detailsId} label={t("apps.details.for", { name })} />;
+  const menuLabel = t("apps.servers.more", { name });
 
   if (!server.can_manage) {
     // Someone else's private server, shown to the workspace owner so it can be switched off or removed.
     return (
-      <Card className="flex h-full flex-col gap-3">
+      <Card className="flex flex-col gap-3">
         {header}
         {also}
         <p className="text-small text-muted">{t("apps.servers.privateNote", { who: server.added_by ?? t("apps.servers.someone") })}</p>
         {/* Turning it off is the one action here; removing it sits in the menu. */}
         <div className="mt-auto flex flex-wrap items-center gap-1.5">
           {server.enabled && <Button variant="primary" disabled={busy} onClick={() => actions.onToggle(false)}>{t("apps.servers.turnOff")}</Button>}
-          <span className="ml-auto">
-            <Menu trigger={<IconButton label={t("apps.servers.more", { name: serverLabel(server.name, qualifier) })} disabled={busy}><Ellipsis size={18} aria-hidden="true" /></IconButton>}>
+          <span className="ml-auto flex items-center gap-1">
+            {toggle}
+            <Menu trigger={<IconButton label={menuLabel} disabled={busy}><Ellipsis size={18} aria-hidden="true" /></IconButton>}>
               <MenuItem danger onSelect={actions.onRemove}>{t("apps.servers.remove")}</MenuItem>
             </Menu>
           </span>
         </div>
+        {detailsOpen && <DetailRows id={detailsId} rows={detailRows} />}
       </Card>
     );
   }
@@ -154,17 +175,20 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
     );
   };
   return (
-    <Card className="flex h-full flex-col gap-3">
+    <Card className="flex flex-col gap-3">
       {header}
       {also}
       {/* How it signs in lives in Edit; Add secret or Sign in shows when one is missing. */}
       <p className="text-small text-muted">{testedLine}</p>
       {hint && (
-        <p className="text-small text-ink">
-          {/* A test that never reached the server names the address it tried (design: States). */}
-          <WithValue text={t(hint, { endpoint: ADDRESS_MARK })} marker={ADDRESS_MARK}>
-            <span className="break-all font-mono">{endpointLabel(server.endpoint)}</span>
-          </WithValue>
+        <p className="flex gap-2 text-small text-ink">
+          <CircleAlert size={15} aria-hidden="true" className={cn("mt-px shrink-0", pill.status === "waiting" ? "text-warning" : "text-danger")} />
+          <span className="min-w-0">
+            {/* A test that never reached the server names the address it tried (design: States). */}
+            <WithValue text={t(hint, { endpoint: ADDRESS_MARK })} marker={ADDRESS_MARK}>
+              <span className="break-all font-mono">{endpointLabel(server.endpoint)}</span>
+            </WithValue>
+          </span>
         </p>
       )}
       {server.mine ? (
@@ -180,8 +204,9 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
         {secondary && button(secondary, "secondary")}
         {/* A test started from the menu has no button to show it running. */}
         {testing && primary !== "test" && primary !== "retry" && <span role="status" className="text-small text-muted">{t("apps.servers.testing")}</span>}
-        <span className="ml-auto">
-          <Menu trigger={<IconButton label={t("apps.servers.more", { name: serverLabel(server.name, qualifier) })} disabled={busy}><Ellipsis size={18} aria-hidden="true" /></IconButton>}>
+        <span className="ml-auto flex items-center gap-1">
+          {toggle}
+          <Menu trigger={<IconButton label={menuLabel} disabled={busy}><Ellipsis size={18} aria-hidden="true" /></IconButton>}>
             {more.map((action) => <MenuItem key={action} onSelect={run[action]}>{t(labels[action])}</MenuItem>)}
             {more.length > 0 && <MenuSeparator />}
             <MenuItem onSelect={actions.onEdit}>{t("apps.servers.edit")}</MenuItem>
@@ -192,6 +217,13 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
           </Menu>
         </span>
       </div>
+      {detailsOpen && (
+        <DetailRows id={detailsId} rows={detailRows}>
+          <div>
+            <Button size="sm" disabled={busy} onClick={actions.onEdit}>{t("apps.servers.editDetails")}</Button>
+          </div>
+        </DetailRows>
+      )}
     </Card>
   );
 }
@@ -362,7 +394,16 @@ export function CustomServers({ servers, agents, onAdd, qualifiers, alsoApp, add
     content = (
       <div role="status" className={SERVER_GRID}>
         <span className="sr-only">{t("common.loading")}</span>
-        {[0, 1].map((key) => <Card key={key} className="flex flex-col gap-3"><Skeleton className="h-5 w-40" /><Skeleton className="h-4 w-56" /><Skeleton className="h-9 w-48" /></Card>)}
+        {[0, 1].map((key) => (
+          <Card key={key} className="flex flex-col gap-3">
+            <div className="flex items-start gap-3">
+              <Skeleton className="size-9 shrink-0 rounded-field" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5"><Skeleton className="h-5 w-40 max-w-full" /><Skeleton className="h-4 w-28" /></div>
+            </div>
+            <Skeleton className="h-4 w-48 max-w-full" />
+            <Skeleton className="h-9 w-36" />
+          </Card>
+        ))}
       </div>
     );
   } else if (list !== null && list.length === 0) {
