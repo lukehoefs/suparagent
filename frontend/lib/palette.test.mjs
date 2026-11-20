@@ -1,20 +1,29 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  agentStatuses,
   archivedThreads,
   arrangePalette,
+  askTarget,
   isApplePlatform,
   isNewChatKey,
   isPaletteShortcut,
   keysAllowedAt,
+  messageHits,
+  messageQuery,
+  NEW_TASK_HREF,
   nextSequence,
   normalize,
+  PALETTE_GROUPS,
   PALETTE_PAGES,
   palettePages,
   pressedLetter,
   recentThreads,
   scoreEntry,
   SEQUENCE_MS,
+  snippetParts,
+  TASK_TITLE_MAX,
+  taskTitle,
   waitingBrowse,
   waitingEntries,
   wouldAskBeforeLeaving,
@@ -268,4 +277,110 @@ test("G then C starts a new chat; C alone never does (no single-letter shortcut)
   assert.equal(isNewChatKey(1000, "c", 1001 + SEQUENCE_MS), false);
   // No go-to page takes C, so the two never compete.
   assert.equal(palettePages(true).some((page) => page.sequence === "c"), false);
+});
+
+// --- Redesign 6.2: messages, asking, starting -------------------------------------------------
+
+test("message hits are search-only rows: none before typing, one group when a search finds them", () => {
+  const rows = [
+    entry("m1", "messages", "Freight capacity", { browse: false, keywords: ["freight", "trucks booked for November"] }),
+    entry("t1", "recent", "Weekly plan"),
+    entry("new", "actions", "New chat"),
+  ];
+  assert.deepEqual(ids(arrangePalette(rows, "")), ["t1", "new"]);
+  assert.deepEqual(ids(arrangePalette(rows, "trucks")), ["m1"]);
+  // Messages sit after Recent when both match as well (the usual group order breaks ties).
+  const tie = [entry("m1", "messages", "Plan", { browse: false }), entry("t1", "recent", "Plan")];
+  assert.deepEqual(ids(arrangePalette(tie, "plan")), ["t1", "m1"]);
+});
+
+test("the start rows match any search and close the list; they are never in the opening list", () => {
+  const rows = [
+    entry("ask", "start", "Ask Atlas: “quarterly numbers”", { fallback: true }),
+    entry("task", "start", "New task “quarterly numbers”", { fallback: true }),
+    entry("routine", "actions", "New routine"),
+    entry("today", "goto", "Today"),
+    entry("t1", "recent", "Quarterly review"),
+    entry("w1", "waiting", "Answer", { keywords: ["quarterly"] }),
+  ];
+  assert.deepEqual(ids(arrangePalette(rows, "")), ["w1", "t1", "today", "routine"]);
+  // Nothing else matches: the start rows alone, in the order given.
+  assert.deepEqual(ids(arrangePalette(rows, "zzz")), ["ask", "task"]);
+  // Every group that matched comes first, a weak match included; the start rows close the list.
+  assert.deepEqual(ids(arrangePalette(rows, "quarterly")), ["t1", "w1", "ask", "task"]);
+  assert.deepEqual(ids(arrangePalette(rows, "new routine")), ["routine", "ask", "task"]);
+  assert.equal(scoreEntry(rows[0], ""), 0);
+  // The start group is the last group.
+  assert.equal(PALETTE_GROUPS.at(-1), "start");
+});
+
+test("the message search waits for two characters and sends at most 200", () => {
+  assert.equal(messageQuery(""), null);
+  assert.equal(messageQuery(" a "), null);
+  assert.equal(messageQuery("ab"), "ab");
+  assert.equal(messageQuery("  freight   capacity "), "freight capacity");
+  assert.equal(messageQuery("x".repeat(250)).length, 200);
+  // Characters as the server counts them (code points), so an emoji is one.
+  assert.equal([...messageQuery("😀".repeat(250))].length, 200);
+});
+
+test("message hits: one row per conversation, none for a conversation the palette already lists", () => {
+  const hit = (thread_id, kind, snippet) => ({ thread_id, thread_title: `Chat ${thread_id}`, agent_id: 1, archived: false, kind, at: "2026-11-19T10:00:00Z", snippet, highlights: [] });
+  const hits = [hit(5, "assistant", "first"), hit(5, "user", "second"), hit(6, "title", "Chat 6"), hit(7, "title", "Chat 7"), hit(8, "user", "x"), hit(9, "user", "y")];
+  assert.deepEqual(messageHits(hits, new Set([6, 9])).map((row) => [row.thread_id, row.snippet]), [[5, "first"], [7, "Chat 7"], [8, "x"]]);
+  assert.deepEqual(messageHits(null, new Set()), []);
+});
+
+test("a snippet splits into plain and marked parts that join back into it", () => {
+  const text = "Booked 12 trucks for freight in November";
+  const parts = snippetParts(text, [[21, 7], [10, 6]]);
+  assert.deepEqual(parts, [
+    { text: "Booked 12 ", mark: false },
+    { text: "trucks", mark: true },
+    { text: " for ", mark: false },
+    { text: "freight", mark: true },
+    { text: " in November", mark: false },
+  ]);
+  // Overlapping, out of range and empty pairs are clipped or dropped.
+  const odd = snippetParts("abcdef", [[1, 3], [2, 3], [-2, 3], [4, 99], [3, 0], [9, 2]]);
+  assert.equal(odd.map((part) => part.text).join(""), "abcdef");
+  assert.deepEqual(odd.filter((part) => part.mark).map((part) => part.text), ["abcdef"]);
+  assert.deepEqual(snippetParts("plain", null), [{ text: "plain", mark: false }]);
+  assert.deepEqual(snippetParts("", [[0, 2]]), []);
+});
+
+test("an agent waiting on the person outranks the same agent working; others say nothing", () => {
+  const statuses = agentStatuses(
+    [{ agentId: 2 }, { agentId: null }],
+    [{ agent_id: 1 }, { agent_id: 2 }, { agent_id: null }],
+  );
+  assert.deepEqual([...statuses.entries()].sort(), [[1, "working"], [2, "waiting"]]);
+  assert.equal(agentStatuses(null, null).size, 0);
+});
+
+test("Ask goes to the agent named first, else the most recent conversation's agent, else the first", () => {
+  const agents = [{ id: 1, name: "Atlas" }, { id: 2, name: "Nova" }, { id: 3, name: "Atlas Prime" }];
+  assert.deepEqual(askTarget("nova: draft the weekly digest", agents), { agent: agents[1], text: "draft the weekly digest" });
+  assert.deepEqual(askTarget("Atlas Prime, check  invoices", agents), { agent: agents[2], text: "check invoices" });
+  assert.deepEqual(askTarget("atlas check invoices", agents), { agent: agents[0], text: "check invoices" });
+  // The name alone finds the agent; there is nothing to ask.
+  assert.equal(askTarget("atlas", agents), null);
+  assert.equal(askTarget("atlas: x", agents), null);
+  // A name that only starts a longer word is not a name.
+  assert.deepEqual(askTarget("novas are bright", agents, [1]), { agent: agents[0], text: "novas are bright" });
+  // No agent named: the newest conversation's agent (skipping chats without one or a removed one).
+  assert.deepEqual(askTarget("summarize signups", agents, [null, 9, 2, 1]), { agent: agents[1], text: "summarize signups" });
+  assert.deepEqual(askTarget("summarize signups", agents), { agent: agents[0], text: "summarize signups" });
+  // Too short to be a request, or no one to ask.
+  assert.equal(askTarget("s", agents), null);
+  assert.equal(askTarget("summarize", []), null);
+  // The typed case and accents are kept.
+  assert.deepEqual(askTarget("ATLAS: Résumé for Q4", agents), { agent: agents[0], text: "Résumé for Q4" });
+});
+
+test("a new task's title is what was typed, on one line and within the server's limit", () => {
+  assert.equal(taskTitle(" Draft  the PFNZ quote "), "Draft the PFNZ quote");
+  assert.equal(taskTitle("a"), null);
+  assert.equal(taskTitle("y".repeat(300)).length, TASK_TITLE_MAX);
+  assert.equal(NEW_TASK_HREF, "/tasks/?new=1");
 });
