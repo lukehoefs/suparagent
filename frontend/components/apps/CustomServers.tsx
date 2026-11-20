@@ -429,7 +429,7 @@ export function CustomServers({ servers, agents, onAdd, qualifiers, alsoApp, add
 
   return (
     <section aria-labelledby={SERVERS_ANCHOR} className="flex flex-col gap-3">
-      <SectionHeading id={SERVERS_ANCHOR} title={t("apps.servers.title")} />
+      <SectionHeading id={SERVERS_ANCHOR} level={3} title={t("apps.servers.title")} />
       {servers.problem && <ProblemBanner problem={servers.problem} action={<Button onClick={() => void reload().catch(() => undefined)}>{t("apps.retry")}</Button>} />}
       {problem && <ProblemBanner problem={problem} onDismiss={() => setProblem(null)} />}
       {content}

@@ -377,29 +377,25 @@ function curatedRank(slug: string): number {
   return at < 0 ? CURATED_ORDER.length : at;
 }
 
-// The Connected apps cards: the apps with curated agent tools first (Gmail, GitHub, Calendar, as the
-// design orders them), then every other app that has an account here, by name. An account whose
-// app is in no page loaded so far still gets a card, so it can be managed.
+// The apps under Connected: every app with an account here (connected, waiting or failed, so a
+// failed one shows its fix), each once. The apps with curated agent tools come first, in the design's
+// order (Gmail, GitHub, Calendar), then the rest by name. An account whose app is in no page loaded
+// so far still gets a card, so it can be managed. Apps without an account are the marketplace's.
 export function connectedAppCards(home: readonly CatalogApp[], loaded: readonly CatalogApp[], accounts: readonly ComposioAccount[] | null, label: (slug: string) => string): CatalogApp[] {
   const bySlug = new Map<string, CatalogApp>();
   for (const app of [...loaded, ...home]) bySlug.set(app.app, app);
-  const out: CatalogApp[] = [];
-  const seen = new Set<string>();
-  for (const app of home) {
-    if (app.agent_actions !== "curated" || seen.has(app.app)) continue;
-    seen.add(app.app);
-    out.push(app);
-  }
-  // A stable sort: curated apps outside the design's list keep the catalog's order.
-  out.sort((a, b) => curatedRank(a.app) - curatedRank(b.app));
+  const curated: CatalogApp[] = [];
   const others: CatalogApp[] = [];
+  const seen = new Set<string>();
   for (const account of accounts ?? []) {
     if (seen.has(account.toolkit)) continue;
     seen.add(account.toolkit);
-    others.push(bySlug.get(account.toolkit) ?? accountOnlyCard(account.toolkit, label));
+    const app = bySlug.get(account.toolkit) ?? accountOnlyCard(account.toolkit, label);
+    (app.agent_actions === "curated" ? curated : others).push(app);
   }
+  curated.sort((a, b) => curatedRank(a.app) - curatedRank(b.app));
   others.sort((a, b) => a.name.localeCompare(b.name));
-  return [...out, ...others];
+  return [...curated, ...others];
 }
 
 // The design's short names on the Connected apps cards ("Calendar", not "Google Calendar"), so the
@@ -410,10 +406,13 @@ export function cardNameKey(app: Pick<CatalogApp, "app">): string | null {
   return CARD_NAME_KEYS.get(app.app) ?? null;
 }
 
-// The marketplace shows the catalog apps that are not already cards under Connected apps.
+// The marketplace shows the catalog apps that are not already under Connected. The apps with
+// curated agent tools lead, in the design's order; the rest keep the catalog's order.
 export function marketApps(apps: readonly CatalogApp[], shown: readonly CatalogApp[]): CatalogApp[] {
   const taken = new Set(shown.map((app) => app.app));
-  return apps.filter((app) => !taken.has(app.app));
+  const left = apps.filter((app) => !taken.has(app.app));
+  const lead = left.filter((app) => app.agent_actions === "curated").sort((a, b) => curatedRank(a.app) - curatedRank(b.app));
+  return [...lead, ...left.filter((app) => app.agent_actions !== "curated")];
 }
 
 // What an agent may do with the app, in one line.
@@ -519,6 +518,21 @@ export function marketListings(catalog: MarketplaceCatalog | null, connections: 
     }
   }
   return out.filter((item) => listingMatches(item.listing, filter.search));
+}
+
+// The listings added here (each copy once, a withdrawn one included, so it can still be managed):
+// they sit under Connected. The marketplace offers only what was never added under either section.
+export function addedListings(catalog: MarketplaceCatalog | null, connections: readonly MarketplaceConnection[]): MarketListing[] {
+  return marketListings(catalog, connections, ALL_MARKET).filter((item) => item.connection !== null);
+}
+
+export function listingsToAdd(catalog: MarketplaceCatalog | null, connections: readonly MarketplaceConnection[], filter: MarketFilter): MarketListing[] {
+  return marketListings(catalog, connections, filter).filter((item) => item.connection === null && item.elsewhere === null);
+}
+
+// One listing card's identity across both sections and a withdrawn copy.
+export function listingKey(item: Pick<MarketListing, "section" | "listing" | "withdrawn">): string {
+  return `${item.section}:${item.listing.slug}:${item.withdrawn ? "w" : "l"}`;
 }
 
 export function sectionKey(section: MarketplaceSection): string {

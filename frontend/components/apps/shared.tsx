@@ -15,11 +15,12 @@ import { BrandIcon } from "@/components/ui/BrandIcon";
 import { Button } from "@/components/ui/Button";
 
 // Card grids collapse to one column on a phone (390 px) without sideways scroll.
-export const APP_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(260px,100%),1fr))] gap-3";
+export const APP_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(280px,100%),1fr))] gap-3";
 // Server cards keep their own height (items-start): one with a hint or its Details open never
 // stretches the others in its row into empty space.
 export const SERVER_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] items-start gap-4";
-export const MARKET_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(220px,100%),1fr))] gap-3";
+// Wide enough that a name, its one-line subtitle and Connect or a pill sit side by side.
+export const MARKET_GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(280px,100%),1fr))] gap-3";
 
 export type AgentOption = { id: number; name: string };
 
@@ -43,11 +44,14 @@ export function ProblemBanner({ problem, onDismiss, action }: { problem: Problem
 
 // With a line of intro, the action sits on the intro's last line; without one, it is centred on the
 // title, so a 44 px button does not lift above the heading's baseline.
-export function SectionHeading({ id, title, intro, action }: { id?: string; title: string; intro?: string; action?: ReactNode }) {
+// The page's two sections (Connected, Marketplace) are h2 at the h2 step; the groups inside
+// Connected (Apps, Custom MCP servers) are h3 at the title step.
+export function SectionHeading({ id, title, intro, action, level = 2 }: { id?: string; title: string; intro?: string; action?: ReactNode; level?: 2 | 3 }) {
+  const Heading = level === 2 ? "h2" : "h3";
   return (
     <div className={cn("flex flex-wrap justify-between gap-3", intro ? "items-end" : "items-center")}>
       <div className="min-w-0">
-        <h2 id={id} tabIndex={id ? -1 : undefined} className="scroll-mt-4 text-h3 font-semibold text-ink outline-none">{title}</h2>
+        <Heading id={id} tabIndex={id ? -1 : undefined} className={cn("scroll-mt-4 text-ink outline-none", level === 2 ? "text-h2" : "text-title")}>{title}</Heading>
         {intro ? <p className="mt-1 max-w-[70ch] text-body text-muted">{intro}</p> : null}
       </div>
       {action ? <div className="flex flex-wrap items-center gap-2">{action}</div> : null}

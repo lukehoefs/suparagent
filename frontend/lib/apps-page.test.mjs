@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  ALL_MARKET, AppsError, accountStatus, appStatus, canGrant, canTurnOn, cardNameKey, catalogQuery, checkAll, connectedAppCards,
+  ALL_MARKET, AppsError, accountStatus, addedListings, listingKey, listingsToAdd, appStatus, canGrant, canTurnOn, cardNameKey, catalogQuery, checkAll, connectedAppCards,
   createBody, EMPTY_SERVER_FORM, endpointHost, endpointLabel, errorText, overlappingApp, serverActions, serverLabel, serverQualifiers, exactGrants, formFor, formReady, listingBadge, listingState, marketApps, marketFilterActive,
   marketListings, marketplaceRedirectHref, problemOf, rawStatus, reserveSignInTab, reserveTab, sameSet, serverHintKey, serverStart, serverStatus,
   shownTools, signInFinished, sourceNoticeKey, testedLineKey, testFailed, testFailedHintKey, testPassed, toggleTool,
@@ -195,16 +195,25 @@ test('app cards show a status only once there is an account', () => {
   assert.equal(rawStatus('INACTIVE_BY_ADMIN'), 'Inactive by admin');
 });
 
-test('Connected apps: curated apps first, then other apps with an account, each once', () => {
+test('Connected holds only apps with an account: curated first, then the rest by name, each once', () => {
   const home = [app('github', 'curated', 'GitHub'), app('gmail', 'curated', 'Gmail'), app('notion', 'generic', 'Notion')];
   const cards = connectedAppCards(home, [app('slack', 'generic', 'Slack')], [account('slack'), account('github'), account('zeta_app'), account('slack', 'FAILED')], (slug) => `Label ${slug}`);
-  // Curated in the design's order, then the rest by name ("Label zeta_app" sorts before "Slack").
-  assert.deepEqual(cards.map((card) => card.app), ['gmail', 'github', 'zeta_app', 'slack']);
-  // Gmail, GitHub, Calendar whatever order the catalog gives; another curated app follows in catalog order.
-  const curated = [app('newapp', 'curated'), app('googlecalendar', 'curated'), app('other', 'curated'), app('github', 'curated'), app('gmail', 'curated')];
-  assert.deepEqual(connectedAppCards(curated, [], [], (slug) => slug).map((card) => card.app), ['gmail', 'github', 'googlecalendar', 'newapp', 'other']);
+  // Gmail has no account, so it is not here; the rest by name ("Label zeta_app" sorts before "Slack").
+  assert.deepEqual(cards.map((card) => card.app), ['github', 'zeta_app', 'slack']);
   assert.equal(cards.find((card) => card.app === 'zeta_app').name, 'Label zeta_app');
-  assert.deepEqual(marketApps(home, cards).map((item) => item.app), ['notion']);
+  // Curated apps with accounts keep the design's order (Gmail, GitHub, Calendar), whatever order the accounts come in.
+  const curated = [app('newapp', 'curated'), app('googlecalendar', 'curated'), app('github', 'curated'), app('gmail', 'curated')];
+  assert.deepEqual(connectedAppCards(curated, [], [account('newapp'), account('googlecalendar'), account('gmail', 'INITIATED')], (slug) => slug).map((card) => card.app), ['gmail', 'googlecalendar', 'newapp']);
+  // No accounts (or no key yet): nothing is connected.
+  assert.deepEqual(connectedAppCards(curated, [], [], (slug) => slug), []);
+  assert.deepEqual(connectedAppCards(curated, [], null, (slug) => slug), []);
+});
+
+test('the marketplace offers every app not under Connected, the curated ones first in the design order', () => {
+  const catalog = [app('notion', 'generic', 'Notion'), app('github', 'curated', 'GitHub'), app('googlecalendar', 'curated'), app('gmail', 'curated', 'Gmail'), app('asana')];
+  const connected = [app('github', 'curated', 'GitHub')];
+  assert.deepEqual(marketApps(catalog, connected).map((item) => item.app), ['gmail', 'googlecalendar', 'notion', 'asana']);
+  assert.deepEqual(marketApps(catalog, []).map((item) => item.app), ['gmail', 'github', 'googlecalendar', 'notion', 'asana']);
 });
 
 test("a Connected apps card uses the design's short name where it has one", () => {
@@ -257,6 +266,19 @@ test('the marketplace filter keeps MCP listings, withdrawn copies, and the searc
   assert.deepEqual(catalogQuery({ search: ' x ', category: { kind: 'app', name: 'CRM' } }), { search: 'x', category: 'CRM' });
   assert.equal(marketFilterActive(ALL_MARKET), false);
   assert.equal(marketFilterActive({ search: '', category: { kind: 'mcp' } }), true);
+});
+
+test('added listings sit under Connected; the marketplace offers only what was never added', () => {
+  const catalog = { tested: [listing('search', 'd2', 'Web search')], community: [listing('notes', 'd1', 'Notes'), listing('search', 'd1', 'Web search')] };
+  // Web search is added under Community at d1; the Tested listing of it is newer. A withdrawn copy is added too.
+  const connections = [connection('search', 'community', 'd1'), connection('gone', 'community')];
+  const added = addedListings(catalog, connections);
+  assert.deepEqual(added.map(listingKey), ['community:search:l', 'community:gone:w']);
+  // Neither the copy elsewhere nor its update is offered as new; Notes is.
+  assert.deepEqual(listingsToAdd(catalog, connections, ALL_MARKET).map(listingKey), ['community:notes:l']);
+  assert.deepEqual(listingsToAdd(catalog, connections, { search: 'web', category: { kind: 'all' } }), []);
+  assert.deepEqual(listingsToAdd(null, connections, ALL_MARKET), []);
+  assert.deepEqual(addedListings(null, connections), []);
 });
 
 test('the old marketplace address lands on the same place in Apps', () => {
