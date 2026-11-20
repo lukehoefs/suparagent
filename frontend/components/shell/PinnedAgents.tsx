@@ -1,9 +1,9 @@
 "use client";
 
-import { CircleAlert, Clock, Crown, Layers, LoaderCircle, MoreHorizontal, Settings, Trash2, UserMinus, X } from "lucide-react";
+import { ChevronRight, CircleAlert, Clock, LoaderCircle } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
-import type { Agent, Thread } from "@/lib/api";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
+import type { Agent } from "@/lib/api";
 import {
   activityCounts,
   canMessageAll,
@@ -29,18 +29,20 @@ import { agentGroups, runGroupOps } from "@/lib/agent-groups-api";
 import { collaboration } from "@/lib/collaboration";
 import { cn } from "@/lib/cn";
 import { roomHref } from "@/lib/rooms";
-import { agentTarget } from "@/lib/sidebar";
+import type { AgentRow as AgentRowData } from "@/lib/sidebar";
 import { useT } from "@/lib/use-i18n";
 import { Avatar, type AvatarComputer, type AvatarStatus } from "@/components/ui/Avatar";
-import { Menu, MenuItem, MenuSeparator, MenuSub } from "@/components/ui/Menu";
 import { BUTTON_BASE, SELECTED, VARIANTS } from "@/components/ui/control-styles";
+import { StatusText } from "@/components/ui/StatusPill";
+import { useToast } from "@/components/ui/Toast";
+import { AgentRow, UnreadBadge, useRowTime, type AgentRowMenu } from "./AgentRow";
 
 // The groups last read, shared by every sidebar on the page.
 let lastGroups: AgentGroup[] | null = null;
 
 /**
  * The owner's agent groups, read again whenever the agent list changes. `groups` is null while
- * unknown, and stays null on a backend without groups (the grid then shows agents only).
+ * unknown, and stays null on a backend without groups (the list then shows agents only).
  */
 export function useAgentGroups(agents: Agent[] | null): { groups: AgentGroup[] | null; settled: boolean; reload: () => Promise<void> } {
   // The last answer, so a sidebar that mounts again (drawer to inline, another page) starts arranged.
@@ -80,16 +82,26 @@ type TileMenu = {
   onDelete?: (agent: Agent) => void;
 };
 
-// The pinned grid (design: Main.html): pinned agents and group stacks three across (four on the
-// phone menu, design: MobileMenu.html), and the open stack's tray. Grouping: drag an agent onto
-// another agent or a stack, into or out of the tray, or use "Group with…" / "Remove from group" in
-// an agent's menu. `canArrange` false: no grouping offered.
+type Zone = {
+  onDragOver: (event: DragEvent) => void;
+  onDragLeave: (event: DragEvent) => void;
+  onDrop: (event: DragEvent) => void;
+};
+
+/**
+ * The sidebar's agents as a chat list (design: FINAL preview): one row per agent (AgentRow) with its
+ * face and status ring, name, line, time and unread count, and a pinned group as one row that opens
+ * in place to its members, with Message all, Rename and Ungroup. Grouping: drag an agent onto another
+ * agent or a group, or out of an open group; or use "Group with…" / "Remove from group" in its menu.
+ * Each move is confirmed in a toast. `canArrange` false: no grouping offered. `rail`: the 72 px
+ * column's faces only, every one keeping its accessible name.
+ */
 export function PinnedAgents({
   listed,
   tiles,
-  pinned,
+  rows,
+  steps,
   groups,
-  threads,
   rail,
   selectedAgentId,
   leadAgentId,
@@ -105,15 +117,16 @@ export function PinnedAgents({
   menu,
   header,
   footer,
-  columns = 3,
-  highlightSelected = true,
   surface = false,
+  labelledBy,
 }: {
   listed: Agent[];
   tiles: GridTile<Agent>[];
-  pinned: boolean;
+  // Each agent's row (lib/sidebar.ts agentRows), by agent id.
+  rows: ReadonlyMap<number, AgentRowData<Agent, { id: number }>>;
+  // What a working agent's running answer is doing now, by agent id.
+  steps: ReadonlyMap<number, string>;
   groups: AgentGroup[] | null;
-  threads: Thread[] | null;
   rail: boolean;
   selectedAgentId: number | null;
   leadAgentId: number | null;
@@ -130,45 +143,57 @@ export function PinnedAgents({
   menu: TileMenu;
   header?: ReactNode;
   footer?: ReactNode;
-  columns?: 3 | 4;
-  // false: the selected agent keeps aria-current but no fill, because the open conversation's row
-  // in Recent already marks it (design: Chat.html highlights only that row).
-  highlightSelected?: boolean;
-  // On the phone menu sheet instead of the sidebar: the dots' rings take the sheet's colour (its
-  // frosted glass is closest to bg-raised, which is also its solid fallback).
+  // On the phone menu sheet (its fill is closest to bg-raised), so the badges cut out of that.
   surface?: boolean;
+  // The heading that names the list.
+  labelledBy?: string;
 }) {
   const t = useT();
+  const toast = useToast();
   const arranging = canArrange && groups !== null && !rail;
   const [drag, setDrag] = useState<DragItem | null>(null);
   const [over, setOver] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const nameOf = (id: number) => listed.find((agent) => agent.id === id)?.name ?? "";
 
   const openStack = tiles.find((tile): tile is Extract<GridTile<Agent>, { kind: "group" }> => tile.kind === "group" && tile.group.id === openGroupId) ?? null;
 
-  const run = async (ops: GroupOp[]) => {
+  const run = async (ops: GroupOp[], done: string | null) => {
     if (ops.length === 0 || busy) return;
     setBusy(true);
     setError(null);
     let created: AgentGroup | null = null;
+    let ok = false;
     try {
       created = await runGroupOps(ops, t("groups.newName"));
+      ok = true;
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : t("groups.failed"));
     }
-    // Read the groups again first, so the new stack is on screen when its tray opens.
+    // Read the groups again first, so the new group is on screen when it opens.
     await onArranged();
     setBusy(false);
+    if (ok && done) toast(done);
     if (created) {
       // A new group opens with its name ready to change.
       onOpenGroup(created.id);
       setRenaming(created.id);
     }
   };
-  const groupWith = (agentId: number, target: GroupTarget) => void run(planGroupWith(groups, agentId, target));
-  const removeFromGroup = (agentId: number) => void run(planRemove(groups, agentId));
+  // What a move says once it is done: which group the agent went into, or that two agents now make one.
+  const groupWith = (agentId: number, target: GroupTarget) => {
+    const into = target.kind === "group" ? (groups ?? []).find((group) => group.id === target.id) ?? null : groupOf(groups, target.id);
+    const done = into
+      ? t("agentList.movedTo", { name: nameOf(agentId), group: into.name })
+      : target.kind === "agent" ? t("agentList.grouped", { name: nameOf(agentId), other: nameOf(target.id) }) : null;
+    void run(planGroupWith(groups, agentId, target), done);
+  };
+  const removeFromGroup = (agentId: number) => {
+    const from = groupOf(groups, agentId);
+    void run(planRemove(groups, agentId), from ? t("agentList.leftGroup", { name: nameOf(agentId), group: from.name }) : null);
+  };
 
   // Drag and drop. The item is kept here as well as in the transfer, which a page may only read on drop.
   const dragStart = (item: DragItem) => (event: DragEvent) => {
@@ -177,7 +202,7 @@ export function PinnedAgents({
     setDrag(item);
   };
   const dragEnd = () => { setDrag(null); setOver(null); };
-  const dropZone = (key: string, accepts: (item: DragItem) => boolean, onDrop: (item: DragItem) => void) => ({
+  const dropZone = (key: string, accepts: (item: DragItem) => boolean, onDrop: (item: DragItem) => void): Zone => ({
     onDragOver: (event: DragEvent) => {
       if (!drag) return;
       event.stopPropagation();
@@ -198,162 +223,240 @@ export function PinnedAgents({
     },
   });
 
-  const tileFor = (agent: Agent, inTray: AgentGroup | null) => {
+  const rowMenu = (agent: Agent): AgentRowMenu => {
     const own = groupOf(groups, agent.id);
     const choices = arranging ? groupChoices(listed, groups, agent.id) : null;
-    const target = agentTarget(threads, agent.id);
+    const grouping = choices && (choices.groups.length > 0 || choices.agents.length > 0 || own !== null) ? {
+      groups: choices.groups,
+      agents: choices.agents,
+      onGroupWith: (target: GroupTarget) => groupWith(agent.id, target),
+      onRemove: own ? () => removeFromGroup(agent.id) : undefined,
+    } : null;
+    return {
+      onEdit: menu.onEdit ? () => menu.onEdit?.(agent) : undefined,
+      onChangeLead: menu.onChangeLead ? () => menu.onChangeLead?.(agent) : undefined,
+      onDelete: menu.onDelete ? () => menu.onDelete?.(agent) : undefined,
+      grouping,
+    };
+  };
+
+  // `index`: the row's place in the list, for the shared entry motion's stagger (globals.css list-in).
+  const rowFor = (agent: Agent, inGroup: AgentGroup | null, index = 0) => {
+    const row = rows.get(agent.id);
+    const status = activityOf(agent.id);
+    const computer = computerOf(agent.id);
+    const href = row?.thread ? `/chat?thread=${row.thread.id}` : null;
+    if (rail) {
+      return (
+        <RailFace
+          key={agent.id}
+          agent={agent}
+          status={status}
+          computer={computer}
+          isLead={leadAgentId === agent.id}
+          selected={selectedAgentId === agent.id}
+          href={href}
+          onOpenChat={() => onNewChat(agent.id)}
+          onNavigate={onNavigate}
+          index={index}
+        />
+      );
+    }
     return (
-      <AgentTile
+      <AgentRow
         key={agent.id}
         agent={agent}
-        rail={rail}
-        inTray={inTray !== null}
-        surface={surface}
-        selected={selectedAgentId === agent.id}
-        highlight={highlightSelected}
-        activity={activityOf(agent.id)}
-        computer={computerOf(agent.id)}
+        line={row?.line ?? null}
+        step={steps.get(agent.id) ?? null}
+        at={row?.at ?? null}
+        unread={row?.unread ?? 0}
+        status={status}
+        computer={computer}
         isLead={leadAgentId === agent.id}
-        href={target.kind === "thread" ? `/chat?thread=${target.id}` : null}
+        selected={selectedAgentId === agent.id}
+        href={href}
         onOpenChat={() => onNewChat(agent.id)}
         onNavigate={onNavigate}
-        onEdit={menu.onEdit ? () => menu.onEdit?.(agent) : undefined}
-        onChangeLead={menu.onChangeLead ? () => menu.onChangeLead?.(agent) : undefined}
-        onDelete={menu.onDelete ? () => menu.onDelete?.(agent) : undefined}
-        grouping={choices && (choices.groups.length > 0 || choices.agents.length > 0 || own !== null) ? {
-          groups: choices.groups,
-          agents: choices.agents,
-          onGroupWith: (target) => groupWith(agent.id, target),
-          onRemove: own ? () => removeFromGroup(agent.id) : undefined,
-        } : null}
+        surface={surface}
+        inGroup={inGroup !== null}
+        index={index}
+        menu={rowMenu(agent)}
         drag={arranging ? {
-          onDragStart: dragStart({ agentId: agent.id, from: inTray?.id ?? null }),
+          onDragStart: dragStart({ agentId: agent.id, from: inGroup?.id ?? null }),
           onDragEnd: dragEnd,
-          // Onto an agent: a group with it (or its group). Inside the tray, the tray takes the drop.
-          zone: inTray ? null : dropZone(`a${agent.id}`, (item) => item.agentId !== agent.id && planGroupWith(groups, item.agentId, { kind: "agent", id: agent.id }).length > 0, (item) => groupWith(item.agentId, { kind: "agent", id: agent.id })),
+          // Onto an agent: a group with it (or its group). Inside an open group, the group takes the drop.
+          zone: inGroup ? null : dropZone(`a${agent.id}`, (item) => item.agentId !== agent.id && planGroupWith(groups, item.agentId, { kind: "agent", id: agent.id }).length > 0, (item) => groupWith(item.agentId, { kind: "agent", id: agent.id })),
           highlighted: over === `a${agent.id}`,
         } : null}
       />
     );
   };
 
-  const stackFor = (group: AgentGroup, members: Agent[]) => {
-    const activities = members.map((member) => activityOf(member.id));
-    const dot = groupActivity(activities);
-    const counts = activityCounts(activities);
+  const groupRowFor = (group: AgentGroup, members: Agent[], index: number) => {
     const expanded = openGroupId === group.id;
-    const label = [
-      t("groups.stackLabel", { name: group.name, n: members.length }),
-      counts.waiting > 0 ? t("groups.waitingCount", { n: counts.waiting }) : null,
-      counts.working > 0 ? t("groups.workingCount", { n: counts.working }) : null,
-      counts.error > 0 ? t("agentStatus.errorCount", { n: counts.error }) : null,
-    ].filter(Boolean).join(", ");
     const zone = arranging
       ? dropZone(`g${group.id}`, (item) => groupOf(groups, item.agentId)?.id !== group.id, (item) => groupWith(item.agentId, { kind: "group", id: group.id }))
       : null;
+    const activities = members.map((member) => activityOf(member.id));
+    if (rail) {
+      return <RailStack key={`g${group.id}`} group={group} members={members} activities={activities} expanded={expanded} onToggle={() => onOpenGroup(expanded ? null : group.id)} highlighted={over === `g${group.id}`} zone={zone} />;
+    }
+    const memberRows = members.map((member) => rows.get(member.id));
     return (
-      <li key={`g${group.id}`} className="min-w-0" {...zone}>
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-label={label}
-          title={label}
-          onClick={() => onOpenGroup(expanded ? null : group.id)}
-          className={cn(
-            "flex w-full min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-card px-1 py-2.5 text-small font-medium text-ink transition-colors duration-(--dur-fast) hover:bg-hover/60",
-            rail && "py-1.5",
-            over === `g${group.id}` && "ring-2 ring-inset ring-accent",
-          )}
-        >
-          <span className="relative inline-flex">
-            <span
-              aria-hidden="true"
-              className={cn(
-                "grid content-center justify-center gap-0.5 rounded-[14px] border border-line bg-hover",
-                rail ? "size-8 auto-rows-[14px] grid-cols-[repeat(2,14px)]" : "size-12 auto-rows-[20px] grid-cols-[repeat(2,20px)]",
-                expanded && "border-accent ring-1 ring-accent",
-              )}
-            >
-              {members.slice(0, rail ? 2 : STACK_FACES).map((member) => (
-                <Avatar key={member.id} agentId={member.id} name={member.name} size="xs" className={rail ? "size-3.5" : undefined} />
-              ))}
-            </span>
-            {/* What the group is doing, by its shape as well as its colour (a clock while one
-                waits on you, a spinner while one works); the button's name says it in words. */}
-            {dot && dot !== "idle" && (
-              <span aria-hidden="true" className={cn("absolute -bottom-1 -right-1 box-border inline-flex size-4 items-center justify-center rounded-full border-2 text-white", surface ? "border-raised" : "border-app", dot === "working" ? "bg-running" : dot === "error" ? "bg-danger-fill" : "bg-warning-line")}>
-                {dot === "working"
-                  ? <LoaderCircle size={9} strokeWidth={3} className="motion-safe:animate-spin" />
-                  : dot === "error" ? <CircleAlert size={9} strokeWidth={3} /> : <Clock size={9} strokeWidth={3} />}
-              </span>
-            )}
-          </span>
-          {/* The member count sits in the label, quiet; the top-right badge is for unread only. */}
-          {!rail && (
-            <span className="flex max-w-full min-w-0 items-baseline gap-1">
-              <span className="min-w-0 truncate">{group.name}</span>
-              <span aria-hidden="true" className="shrink-0 text-2xs font-normal text-muted tabular-nums">{`· ${members.length}`}</span>
-            </span>
-          )}
-        </button>
-      </li>
+      <GroupRow
+        key={`g${group.id}`}
+        group={group}
+        members={members}
+        activities={activities}
+        unread={memberRows.reduce((sum, row) => sum + (row?.unread ?? 0), 0)}
+        at={memberRows.reduce<string | null>((best, row) => (row?.at && (!best || Date.parse(row.at) > Date.parse(best)) ? row.at : best), null)}
+        expanded={expanded}
+        onToggle={() => onOpenGroup(expanded ? null : group.id)}
+        highlighted={over === `g${group.id}` || over === `t${group.id}`}
+        zone={zone}
+        surface={surface}
+        index={index}
+      >
+        {expanded && (
+          <GroupPanel
+            group={group}
+            members={members}
+            renaming={renaming === group.id}
+            onRenaming={(on) => setRenaming(on ? group.id : null)}
+            canArrange={arranging}
+            busy={busy}
+            error={error}
+            onError={setError}
+            onClose={() => { setRenaming(null); onOpenGroup(null); }}
+            onArranged={onArranged}
+            navigate={navigate}
+            onNavigate={onNavigate}
+            zone={arranging ? dropZone(`t${group.id}`, (item) => item.from !== group.id && groupOf(groups, item.agentId)?.id !== group.id, (item) => groupWith(item.agentId, { kind: "group", id: group.id })) : null}
+          >
+            {members.map((member) => rowFor(member, group))}
+          </GroupPanel>
+        )}
+      </GroupRow>
     );
   };
 
-  // A member dragged out of the tray and let go anywhere else in this section leaves the group.
+  // A member dragged out of an open group and let go anywhere else in this list leaves the group.
   const sectionZone = arranging && openStack
     ? dropZone("out", (item) => item.from !== null && item.from === openStack.group.id, (item) => removeFromGroup(item.agentId))
     : null;
 
   return (
     <section
-      aria-label={pinned ? t("sidebar.pinned") : t("sidebar.agents")}
-      className={cn("flex flex-col gap-1 rounded-card", over === "out" && "bg-hover/40")}
+      aria-labelledby={labelledBy}
+      aria-label={labelledBy ? undefined : t("sidebar.agents")}
+      className={cn("flex flex-col gap-0.5 rounded-card", over === "out" && "bg-hover/40")}
       {...sectionZone}
     >
       {header}
-      <ul className={cn("grid", rail ? "grid-cols-1 gap-0.5" : columns === 4 ? "grid-cols-4 gap-1" : "grid-cols-3 gap-0.5")}>
-        {tiles.map((tile) => (tile.kind === "agent" ? tileFor(tile.agent, null) : stackFor(tile.group, tile.members)))}
+      <ul className={cn("flex flex-col", rail ? "items-center gap-1" : "gap-px")}>
+        {tiles.map((tile, index) => (tile.kind === "agent" ? rowFor(tile.agent, null, index) : groupRowFor(tile.group, tile.members, index)))}
       </ul>
-      {openStack && (rail ? (
-        <ul aria-label={t("groups.members", { name: openStack.group.name })} className="flex flex-col gap-0.5 rounded-card bg-hover py-1">
-          {openStack.members.map((member) => tileFor(member, openStack.group))}
+      {rail && openStack && (
+        <ul aria-label={t("groups.members", { name: openStack.group.name })} className="flex flex-col items-center gap-1 rounded-card bg-hover py-1">
+          {openStack.members.map((member) => rowFor(member, openStack.group))}
         </ul>
-      ) : (
-        <GroupTray
-          group={openStack.group}
-          members={openStack.members}
-          renaming={renaming === openStack.group.id}
-          onRenaming={(on) => setRenaming(on ? openStack.group.id : null)}
-          canArrange={arranging}
-          busy={busy}
-          error={error}
-          onError={setError}
-          onClose={() => { setRenaming(null); onOpenGroup(null); }}
-          onArranged={onArranged}
-          navigate={navigate}
-          onNavigate={onNavigate}
-          highlighted={over === `t${openStack.group.id}`}
-          zone={arranging ? dropZone(`t${openStack.group.id}`, (item) => item.from !== openStack.group.id && groupOf(groups, item.agentId)?.id !== openStack.group.id, (item) => groupWith(item.agentId, { kind: "group", id: openStack.group.id })) : null}
-        >
-          {openStack.members.map((member) => tileFor(member, openStack.group))}
-        </GroupTray>
-      ))}
+      )}
       {error && !openStack && <p role="alert" className="px-2.5 text-small text-danger">{error}</p>}
       {footer}
     </section>
   );
 }
 
-type Zone = {
-  onDragOver: (event: DragEvent) => void;
-  onDragLeave: (event: DragEvent) => void;
-  onDrop: (event: DragEvent) => void;
-};
+// A group in the list: up to three faces overlapping, its name and size, what its members are doing
+// (the most urgent status, counted), when it last moved and the unread total. It opens in place.
+function GroupRow({
+  group,
+  members,
+  activities,
+  unread,
+  at,
+  expanded,
+  onToggle,
+  highlighted,
+  zone,
+  surface,
+  index,
+  children,
+}: {
+  group: AgentGroup;
+  members: Agent[];
+  activities: AvatarStatus[];
+  index: number;
+  unread: number;
+  at: string | null;
+  expanded: boolean;
+  onToggle: () => void;
+  highlighted: boolean;
+  zone: Zone | null;
+  surface: boolean;
+  children: ReactNode;
+}) {
+  const t = useT();
+  const time = useRowTime(at);
+  const shown = groupActivity(activities);
+  const counts = activityCounts(activities);
+  const label = [
+    t("groups.stackLabel", { name: group.name, n: members.length }),
+    counts.waiting > 0 ? t("groups.waitingCount", { n: counts.waiting }) : null,
+    counts.working > 0 ? t("groups.workingCount", { n: counts.working }) : null,
+    counts.error > 0 ? t("agentStatus.errorCount", { n: counts.error }) : null,
+  ].filter(Boolean).join(", ");
+  // The line: the most urgent status with how many members share it, else the members' names.
+  const line = shown === "waiting" ? <StatusText status="waiting" className="font-medium">{t("agentList.groupWaiting", { n: counts.waiting })}</StatusText>
+    : shown === "error" ? <StatusText status="denied" className="font-medium">{t("agentList.groupError", { n: counts.error })}</StatusText>
+      : shown === "working" ? <StatusText status="running" className="font-medium">{t("agentList.groupWorking", { n: counts.working })}</StatusText>
+        : <span className="truncate text-muted">{members.map((member) => member.name).join(", ")}</span>;
+  return (
+    <li className="min-w-0 animate-list-in" style={{ "--list-index": index } as CSSProperties} {...zone}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-label={label}
+        onClick={onToggle}
+        className={cn(
+          "flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-card px-2 py-1.5 text-left transition-colors duration-(--dur-fast) touch:py-2",
+          expanded ? "bg-hover/70" : "hover:bg-hover/60",
+          highlighted && "ring-2 ring-inset ring-accent",
+        )}
+      >
+        {/* Two or three faces in the 32 px square, overlapping, each cut out of the ground. */}
+        <span aria-hidden="true" className="relative inline-flex size-8 shrink-0">
+          {members.slice(0, STACK_FACES).map((member, index) => (
+            <span
+              key={member.id}
+              className={cn("absolute inline-flex rounded-full ring-2", surface ? "ring-raised" : "ring-app", index === 0 ? "left-0 top-0" : index === 1 ? "bottom-0 right-0" : "bottom-0 left-0")}
+              style={{ zIndex: STACK_FACES - index }}
+            >
+              <Avatar agentId={member.id} name={member.name} size="xs" />
+            </span>
+          ))}
+        </span>
+        <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2">
+          <span className="col-start-1 row-start-1 flex min-w-0 items-baseline gap-1">
+            <span className="truncate text-sm font-semibold leading-[18px] text-ink">{group.name}</span>
+            <span className="shrink-0 text-2xs text-faint tabular-nums">{`· ${members.length}`}</span>
+          </span>
+          <span className="col-start-1 row-start-2 flex min-w-0 items-center text-small leading-[18px]">{line}</span>
+          <span className="col-start-2 row-start-1 inline-flex items-center gap-1 justify-self-end">
+            {time && <time dateTime={at ?? undefined} title={time.full} className="text-2xs leading-[18px] text-faint tabular-nums">{time.short}</time>}
+            <ChevronRight size={14} strokeWidth={1.8} aria-hidden="true" className={cn("text-faint transition-transform duration-(--dur-fast)", expanded && "rotate-90")} />
+          </span>
+          <UnreadBadge n={unread} className="col-start-2 row-start-2 justify-self-end" />
+        </span>
+      </button>
+      {children}
+    </li>
+  );
+}
 
-// The open stack (design: Main.html): its name and size, Message all, close; its members; Rename,
-// Ungroup and how grouping works.
-function GroupTray({
+// An open group (in place, under its row): its members' rows, then Message all, Rename and Ungroup,
+// and how grouping works.
+function GroupPanel({
   group,
   members,
   renaming,
@@ -366,7 +469,6 @@ function GroupTray({
   onArranged,
   navigate,
   onNavigate,
-  highlighted,
   zone,
   children,
 }: {
@@ -382,19 +484,20 @@ function GroupTray({
   onArranged: () => Promise<void>;
   navigate: (href: string) => void;
   onNavigate?: () => void;
-  highlighted: boolean;
   zone: Zone | null;
   children: ReactNode;
 }) {
   const t = useT();
+  const toast = useToast();
   const [working, setWorking] = useState(false);
   const memberIds = members.map((member) => member.id);
 
-  const act = async (work: () => Promise<void>, failure: string) => {
+  const act = async (work: () => Promise<void>, failure: string, done?: string) => {
     setWorking(true);
     onError(null);
     try {
       await work();
+      if (done) toast(done);
     } catch (err) {
       onError(err instanceof Error && err.message ? err.message : failure);
     } finally {
@@ -405,14 +508,14 @@ function GroupTray({
   const saveName = (name: string) => {
     onRenaming(false);
     if (name === group.name) return;
-    void act(async () => { await agentGroups.update(group.id, { name }); await onArranged(); }, t("groups.failed"));
+    void act(async () => { await agentGroups.update(group.id, { name }); await onArranged(); }, t("groups.failed"), t("agentList.groupRenamed", { group: name }));
   };
 
   const ungroup = () => void act(async () => {
     await agentGroups.remove(group.id);
     onClose();
     await onArranged();
-  }, t("groups.failed"));
+  }, t("groups.failed"), t("agentList.ungrouped", { group: group.name }));
 
   // An open room with exactly these agents, else a new one named after the group.
   const messageAll = () => void act(async () => {
@@ -428,11 +531,11 @@ function GroupTray({
     <div
       role="region"
       aria-label={t("groups.trayLabel", { name: group.name })}
-      className={cn("mx-0 mb-1 mt-0.5 flex flex-col gap-1.5 rounded-[14px] bg-hover px-1.5 pb-2 pt-2.5", highlighted && "ring-2 ring-inset ring-accent")}
+      className="mb-1 ml-[23px] mt-0.5 flex flex-col gap-1 border-l border-line-strong pl-1"
       {...zone}
     >
-      <div className="flex items-center justify-between gap-1.5 px-1.5">
-        {renaming ? (
+      {renaming && (
+        <div className="flex flex-col gap-1 px-1 pt-1">
           <GroupNameField
             initial={group.name}
             onSave={saveName}
@@ -440,45 +543,25 @@ function GroupTray({
             onInvalid={() => onError(t("groups.badName"))}
             onEdit={() => onError(null)}
           />
-        ) : (
-          <span className="min-w-0 truncate text-label font-semibold">
-            {group.name} <span className="font-normal text-muted">· {members.length}</span>
-          </span>
-        )}
-        <span className="inline-flex shrink-0 items-center gap-0.5">
-          {canArrange && canMessageAll(memberIds) && !renaming && (
-            <button
-              type="button"
-              onClick={messageAll}
-              disabled={disabled}
-              className={cn(BUTTON_BASE, VARIANTS.primary, "h-7 px-2.5 text-small touch:h-touch")}
-            >
+          <p className="text-small text-muted">{t("sidebar.renameHint")}</p>
+        </div>
+      )}
+      <ul aria-label={t("groups.members", { name: group.name })} className="flex flex-col gap-px">
+        {children}
+      </ul>
+      {canArrange && !renaming && (
+        <div className="flex flex-wrap items-center gap-0.5 pb-0.5 pl-1">
+          {canMessageAll(memberIds) && (
+            <button type="button" onClick={messageAll} disabled={disabled} className={cn(BUTTON_BASE, VARIANTS.secondary, "h-7 px-2 text-small touch:h-touch")}>
               {t("groups.messageAll")}
             </button>
           )}
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("groups.close", { name: group.name })}
-            title={t("groups.close", { name: group.name })}
-            className="inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-muted hover:bg-surface/60 hover:text-ink touch:size-touch"
-          >
-            <X size={14} strokeWidth={1.7} aria-hidden="true" />
-          </button>
-        </span>
-      </div>
-      {renaming && <p className="px-1.5 text-small text-muted">{t("sidebar.renameHint")}</p>}
-      <ul aria-label={t("groups.members", { name: group.name })} className="grid grid-cols-3 gap-0.5">
-        {children}
-      </ul>
-      {canArrange && (
-        <div className="flex flex-wrap items-center gap-1 px-0.5">
-          <button type="button" disabled={disabled} onClick={() => onRenaming(true)} className={TRAY_ACTION}>{t("groups.rename")}</button>
-          <button type="button" disabled={disabled} onClick={ungroup} className={TRAY_ACTION}>{t("groups.ungroup")}</button>
+          <button type="button" disabled={disabled} onClick={() => onRenaming(true)} className={GROUP_ACTION}>{t("groups.rename")}</button>
+          <button type="button" disabled={disabled} onClick={ungroup} className={GROUP_ACTION}>{t("groups.ungroup")}</button>
         </div>
       )}
-      {error && <p role="alert" className="px-1.5 text-small text-danger">{error}</p>}
-      {canArrange && <p className="px-1.5 text-2xs text-muted">{t("groups.hint")}</p>}
+      {error && <p role="alert" className="px-1 text-small text-danger">{error}</p>}
+      {canArrange && <p className="px-1 pb-1 text-2xs text-faint">{t("agentList.groupHint")}</p>}
     </div>
   );
 }
@@ -506,210 +589,124 @@ function GroupNameField({
     input.current?.select();
   }, []);
   return (
-    <span className="flex min-w-0 flex-1 flex-col">
-      <input
-        ref={input}
-        value={draft}
-        maxLength={80}
-        aria-label={t("groups.renameLabel")}
-        onChange={(event) => { setDraft(event.target.value); onEdit(); }}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            const name = cleanGroupName(draft);
-            if (name === null) onInvalid();
-            else onSave(name);
-          }
-          if (event.key === "Escape") { event.preventDefault(); onCancel(); }
-        }}
-        onBlur={() => {
+    <input
+      ref={input}
+      value={draft}
+      maxLength={80}
+      aria-label={t("groups.renameLabel")}
+      onChange={(event) => { setDraft(event.target.value); onEdit(); }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
           const name = cleanGroupName(draft);
-          if (name === null) onCancel();
+          if (name === null) onInvalid();
           else onSave(name);
-        }}
-        className="h-7 w-full min-w-0 rounded-field border border-line-strong bg-raised px-2 text-label touch:h-touch"
-      />
-    </span>
+        }
+        if (event.key === "Escape") { event.preventDefault(); onCancel(); }
+      }}
+      onBlur={() => {
+        const name = cleanGroupName(draft);
+        if (name === null) onCancel();
+        else onSave(name);
+      }}
+      className="h-8 w-full min-w-0 rounded-field border border-line-field bg-raised px-2.5 text-label text-ink focus-visible:border-focus focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-(--focus-halo) touch:h-touch"
+    />
   );
 }
 
-const TRAY_ACTION =
-  "inline-flex h-[26px] cursor-pointer items-center rounded-inner px-2 text-small font-medium text-muted not-disabled:hover:bg-surface/60 not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint touch:h-touch";
+const GROUP_ACTION =
+  "inline-flex h-7 cursor-pointer items-center rounded-field px-1.5 text-small font-medium text-muted not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint touch:h-touch";
 
-// One agent in the grid or a tray: its avatar with the activity dot and computer badge, the name
-// under it, and its menu (settings, lead, grouping, delete) on the "…" button or a right-click.
-function AgentTile({
+// One agent on the 72 px rail: its face with the status ring and computer badge, a link (or a new
+// chat) whose name says who it is and what it is doing.
+function RailFace({
   agent,
-  rail,
-  inTray,
-  surface,
-  selected,
-  highlight,
-  activity,
+  status,
   computer,
   isLead,
+  selected,
   href,
   onOpenChat,
   onNavigate,
-  onEdit,
-  onChangeLead,
-  onDelete,
-  grouping,
-  drag,
+  index,
 }: {
   agent: Agent;
-  rail: boolean;
-  inTray: boolean;
-  // On the phone menu sheet (frosted glass, closest to bg-raised), so the avatar's dot and badge take that edge.
-  surface: boolean;
-  selected: boolean;
-  // The selected tile is filled (false: aria-current only).
-  highlight: boolean;
-  activity: AvatarStatus;
+  status: AvatarStatus;
   computer: AvatarComputer;
   isLead: boolean;
+  selected: boolean;
   href: string | null;
   onOpenChat: () => void;
   onNavigate?: () => void;
-  onEdit?: () => void;
-  onChangeLead?: () => void;
-  onDelete?: () => void;
-  grouping: {
-    groups: AgentGroup[];
-    agents: Agent[];
-    onGroupWith: (target: GroupTarget) => void;
-    onRemove?: () => void;
-  } | null;
-  drag: { onDragStart: (event: DragEvent) => void; onDragEnd: () => void; zone: Zone | null; highlighted: boolean } | null;
+  index: number;
 }) {
   const t = useT();
-  const [menuOpen, setMenuOpen] = useState(false);
-  // On a touch screen the menu opens on a long press (450 ms, as the platforms do), so no button
-  // has to sit over the face, where it would take taps meant for the chat. The press that opened
-  // it does not also follow the link.
-  const press = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false });
-  const endPress = () => {
-    if (press.current.timer !== null) window.clearTimeout(press.current.timer);
-    press.current.timer = null;
-  };
-  const startPress = (event: PointerEvent) => {
-    if (event.pointerType !== "touch") return;
-    endPress();
-    press.current.fired = false;
-    press.current.timer = window.setTimeout(() => {
-      press.current.timer = null;
-      press.current.fired = true;
-      setMenuOpen(true);
-    }, 450);
-  };
-  const swallowLongPress = (event: MouseEvent) => {
-    if (!press.current.fired) return;
-    press.current.fired = false;
-    event.preventDefault();
-    event.stopPropagation();
-  };
-  useEffect(() => endPress, []);
-  const offersGroupWith = grouping !== null && (grouping.groups.length > 0 || grouping.agents.length > 0);
-  const hasMenu = Boolean(onEdit || onChangeLead || onDelete || offersGroupWith || grouping?.onRemove);
   const state = [
-    activity === "working" ? t("status.working") : activity === "waiting" ? t("status.waiting") : activity === "error" ? t("agentStatus.error") : null,
+    status === "working" ? t("status.working") : status === "waiting" ? t("status.waiting") : status === "error" ? t("agentStatus.error") : null,
     computer === "on" ? t("sidebar.computerOn") : computer === "off" ? t("sidebar.computerOff") : null,
     isLead ? t("sidebar.lead") : null,
   ].filter(Boolean);
   const label = [t("sidebar.chatWith", { name: agent.name }), ...state].join(", ");
-  const filled = selected && highlight;
-  const cls = cn(
-    "flex w-full min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-card px-1 py-2.5 text-ink transition-colors duration-(--dur-fast)",
-    filled ? (inTray ? "bg-surface/70" : SELECTED) : inTray ? "hover:bg-surface/50" : "hover:bg-hover/60",
-    // A long press opens the menu on a phone; iOS must not open its own link preview over it.
-    "touch:[-webkit-touch-callout:none]",
-    rail && "py-1.5",
-    drag?.highlighted && "ring-2 ring-inset ring-accent",
-  );
-  const body = (
-    <>
-      <Avatar
-        agentId={agent.id}
-        name={agent.name}
-        size={rail ? "md" : "xl"}
-        status={activity}
-        computer={computer}
-        computerLabel={computer === "on" ? t("chatPage.computerOn") : computer === "off" ? t("chatPage.computerOff") : undefined}
-        edge={filled && !inTray ? "selected" : inTray ? "hover" : surface ? "raised" : "app"}
-      />
-      {!rail && <span className="max-w-full truncate text-small font-medium">{agent.name}</span>}
-    </>
-  );
+  const cls = cn("inline-flex size-12 cursor-pointer items-center justify-center rounded-card transition-colors duration-(--dur-fast)", selected ? SELECTED : "hover:bg-hover/60");
+  const face = <Avatar agentId={agent.id} name={agent.name} size="md" status={status} computer={computer} edge={selected ? "selected" : "app"} />;
   return (
-    <li
-      className="group relative min-w-0"
-      draggable={drag !== null}
-      onDragStart={drag?.onDragStart}
-      onDragEnd={drag?.onDragEnd}
-      {...drag?.zone}
-      onContextMenu={hasMenu ? (event) => { event.preventDefault(); setMenuOpen(true); } : undefined}
-      {...(hasMenu && !rail ? { onPointerDown: startPress, onPointerUp: endPress, onPointerCancel: endPress, onPointerLeave: endPress, onClickCapture: swallowLongPress } : {})}
-    >
+    <li className="animate-list-in" style={{ "--list-index": index } as CSSProperties}>
       {href !== null ? (
-        <Link href={href} onClick={onNavigate} draggable={false} aria-label={label} title={label} aria-current={selected ? "true" : undefined} className={cls}>
-          {body}
-        </Link>
+        <Link href={href} onClick={onNavigate} aria-label={label} title={label} aria-current={selected ? "true" : undefined} className={cls}>{face}</Link>
       ) : (
-        <button type="button" onClick={onOpenChat} draggable={false} aria-label={label} title={label} aria-current={selected ? "true" : undefined} className={cls}>
-          {body}
-        </button>
+        <button type="button" onClick={onOpenChat} aria-label={label} title={label} aria-current={selected ? "true" : undefined} className={cls}>{face}</button>
       )}
-      {hasMenu && !rail && (
-        // On touch the button stays laid out (the menu opens from it) but unseen: a long press opens it.
-        <div className={cn("absolute right-0.5 top-0.5 touch:invisible", !menuOpen && "opacity-0 focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100")}>
-          <Menu
-            open={menuOpen}
-            onOpenChange={setMenuOpen}
-            trigger={
-              <button
-                type="button"
-                aria-label={t("sidebar.agentActions", { name: agent.name })}
-                className="inline-flex size-6 cursor-pointer items-center justify-center rounded-inner text-muted hover:bg-hover hover:text-ink touch:size-9"
-              >
-                <MoreHorizontal size={14} strokeWidth={1.7} aria-hidden="true" />
-              </button>
-            }
-          >
-            {onEdit && <MenuItem onSelect={onEdit} icon={<Settings size={14} strokeWidth={1.7} />}>{t("sidebar.agentSettings")}</MenuItem>}
-            {onChangeLead && (
-              <MenuItem onSelect={onChangeLead} icon={<Crown size={14} strokeWidth={1.7} />}>{isLead ? t("sidebar.removeLead") : t("sidebar.makeLead")}</MenuItem>
-            )}
-            {grouping && (offersGroupWith || grouping.onRemove) && (
-              <>
-                {(onEdit || onChangeLead) && <MenuSeparator />}
-                {offersGroupWith && (
-                  <MenuSub label={t("groups.groupWith")} icon={<Layers size={14} strokeWidth={1.7} />}>
-                    {grouping.groups.map((group) => (
-                      <MenuItem key={`g${group.id}`} onSelect={() => grouping.onGroupWith({ kind: "group", id: group.id })} icon={<Layers size={14} strokeWidth={1.7} />}>
-                        <span className="min-w-0 flex-1 truncate">{group.name}</span>
-                        <span className="shrink-0 text-small text-muted">{group.agent_ids.length}</span>
-                      </MenuItem>
-                    ))}
-                    {grouping.groups.length > 0 && grouping.agents.length > 0 && <MenuSeparator />}
-                    {grouping.agents.map((other) => (
-                      <MenuItem key={`a${other.id}`} onSelect={() => grouping.onGroupWith({ kind: "agent", id: other.id })} icon={<Avatar agentId={other.id} name={other.name} size="xs" />}>
-                        <span className="min-w-0 flex-1 truncate">{other.name}</span>
-                      </MenuItem>
-                    ))}
-                  </MenuSub>
-                )}
-                {grouping.onRemove && <MenuItem onSelect={grouping.onRemove} icon={<UserMinus size={14} strokeWidth={1.7} />}>{t("groups.removeFrom")}</MenuItem>}
-              </>
-            )}
-            {onDelete && (
-              <>
-                {(onEdit || onChangeLead || grouping) && <MenuSeparator />}
-                <MenuItem onSelect={onDelete} danger icon={<Trash2 size={14} strokeWidth={1.7} />}>{t("sidebar.deleteAgent")}</MenuItem>
-              </>
-            )}
-          </Menu>
-        </div>
-      )}
+    </li>
+  );
+}
+
+// A group on the rail: two faces in a small square, with the most urgent status as a badge (its
+// icon as well as its colour; the button's name says it in words). It opens its members below.
+function RailStack({
+  group,
+  members,
+  activities,
+  expanded,
+  onToggle,
+  highlighted,
+  zone,
+}: {
+  group: AgentGroup;
+  members: Agent[];
+  activities: AvatarStatus[];
+  expanded: boolean;
+  onToggle: () => void;
+  highlighted: boolean;
+  zone: Zone | null;
+}) {
+  const t = useT();
+  const dot = groupActivity(activities);
+  const counts = activityCounts(activities);
+  const label = [
+    t("groups.stackLabel", { name: group.name, n: members.length }),
+    counts.waiting > 0 ? t("groups.waitingCount", { n: counts.waiting }) : null,
+    counts.working > 0 ? t("groups.workingCount", { n: counts.working }) : null,
+    counts.error > 0 ? t("agentStatus.errorCount", { n: counts.error }) : null,
+  ].filter(Boolean).join(", ");
+  return (
+    <li {...zone}>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        aria-label={label}
+        title={label}
+        onClick={onToggle}
+        className={cn("relative inline-flex size-12 cursor-pointer items-center justify-center rounded-card transition-colors duration-(--dur-fast) hover:bg-hover/60", highlighted && "ring-2 ring-inset ring-accent")}
+      >
+        <span aria-hidden="true" className={cn("grid size-8 auto-rows-[14px] grid-cols-[repeat(2,14px)] content-center justify-center gap-0.5 rounded-field border border-line bg-hover", expanded && "border-accent")}>
+          {members.slice(0, 2).map((member) => <Avatar key={member.id} agentId={member.id} name={member.name} size="xs" className="size-3.5" />)}
+        </span>
+        {dot && dot !== "idle" && (
+          <span aria-hidden="true" className={cn("absolute bottom-1 right-1 box-border inline-flex size-4 items-center justify-center rounded-full border-2 border-app text-white", dot === "working" ? "bg-running" : dot === "error" ? "bg-danger-fill" : "bg-warning-line")}>
+            {dot === "working" ? <LoaderCircle size={9} strokeWidth={3} className="motion-safe:animate-spin" /> : dot === "error" ? <CircleAlert size={9} strokeWidth={3} /> : <Clock size={9} strokeWidth={3} />}
+          </span>
+        )}
+      </button>
     </li>
   );
 }

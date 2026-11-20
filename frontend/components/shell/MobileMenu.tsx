@@ -82,7 +82,7 @@ export function MobileMenu({
           onOpenAutoFocus={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
           onCloseAutoFocus={(event) => { event.preventDefault(); opener.current?.focus(); }}
           ref={sheet}
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-env(safe-area-inset-top)-2.75rem)] animate-sheet-in flex-col rounded-t-[28px] glass-strong glass-solid text-ink outline-none"
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[calc(100dvh-env(safe-area-inset-top)-2.75rem)] animate-sheet-in flex-col rounded-t-panel glass-strong glass-solid text-ink outline-none"
         >
           <RadixDialog.Title className="sr-only">{label}</RadixDialog.Title>
           {/* The grab handle and the strip around it take a downward drag (touch-none, so the page

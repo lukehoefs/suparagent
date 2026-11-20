@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useT } from "@/lib/use-i18n";
 import {
@@ -17,8 +17,14 @@ import {
 
 const KEY_STEP = 16;
 
+// The sidebar inside a frame can fold itself to the rail and back (the collapse key in its header);
+// null outside one (the phone sheet).
+const RailToggle = createContext<(() => void) | null>(null);
+export const useRailToggle = () => useContext(RailToggle);
+
 // The inline sidebar's column: drag its right edge to resize (200 to 420 px), drag below 150 px to
 // snap to the 72 px rail, double-click the edge (or press Enter on it) to toggle. Arrow keys resize.
+// The sidebar's own collapse key (useRailToggle) toggles it too.
 export function SidebarFrame({ children }: { children: (rail: boolean) => ReactNode }) {
   const t = useT();
   // The chat page renders only in the browser (after the sign-in check), so the saved size can be read at once.
@@ -40,7 +46,7 @@ export function SidebarFrame({ children }: { children: (rail: boolean) => ReactN
       style={{ width }}
       className={cn("relative shrink-0 border-r border-line glass-canvas", !dragging && "transition-[width] duration-(--dur-base) ease-(--ease-ui)")}
     >
-      {children(size.rail)}
+      <RailToggle.Provider value={() => update(toggleRail(size))}>{children(size.rail)}</RailToggle.Provider>
       <div
         role="separator"
         aria-orientation="vertical"

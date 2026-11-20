@@ -57,7 +57,7 @@ export function showsUnreadDot(status: RowStatus, unread: boolean): boolean {
 
 // The short default Recent list: the newest `limit` conversations, plus any that need attention
 // (kept by `keep`), in their original order. `showAll` lifts the limit.
-export function recentVisible<T extends { id: number }>(threads: readonly T[], limit: number, keep: (thread: T) => boolean, showAll: boolean): T[] {
+export function recentVisible<T>(threads: readonly T[], limit: number, keep: (thread: T) => boolean, showAll: boolean): T[] {
   if (showAll || threads.length <= limit) return [...threads];
   let plain = 0;
   return threads.filter((thread) => {

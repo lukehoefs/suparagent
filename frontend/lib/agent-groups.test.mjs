@@ -11,6 +11,7 @@ import {
   groupChoices,
   groupOf,
   groupThreads,
+  listTiles,
   pinnedTiles,
   planGroupWith,
   planRemove,
@@ -49,6 +50,20 @@ test("with nothing pinned the grid shows the first agents, at most the limit", (
   assert.deepEqual(kinds(pinnedTiles(listed, null, 2).tiles), ["a1", "a2"]);
   // A pinned group counts as something pinned.
   assert.equal(pinnedTiles(listed, [group(1, "G", [3])]).pinned, true);
+});
+
+test("the agent list: pinned agents, pinned groups, then everyone else newest first", () => {
+  const listed = [agent(1, "Atlas", true), agent(2, "Verde", true), agent(3, "Fleet"), agent(4, "Ledger"), agent(5, "Bea"), agent(6, "Cy"), agent(7, "Dee")];
+  // Verde, Fleet and Ledger are in the pinned Clients group; Bea and Cy in an unpinned one.
+  const groups = [group(9, "Clients", [2, 3, 4]), group(8, "Loose", [5, 6], { pinned: false })];
+  const latest = new Map([[5, 100], [6, 300], [7, Number.NEGATIVE_INFINITY]]);
+  const tiles = listTiles(listed, groups, (id) => latest.get(id) ?? Number.NEGATIVE_INFINITY);
+  assert.deepEqual(kinds(tiles), ["a1", "g9", "a6", "a5", "a7"]);
+  assert.deepEqual(tiles[1].members.map((a) => a.id), [2, 3, 4]);
+  // No groups known: every agent, pinned first; agents with no activity by name.
+  assert.deepEqual(kinds(listTiles([agent(1, "b"), agent(2, "a"), agent(3, "z", true)], null, () => Number.NEGATIVE_INFINITY)), ["a3", "a2", "a1"]);
+  // A pinned group with no live member is not shown.
+  assert.deepEqual(kinds(listTiles([agent(1, "A")], [group(4, "Gone", [99])], () => 0)), ["a1"]);
 });
 
 test("a stack's dot is the most urgent status inside: waiting beats working", () => {

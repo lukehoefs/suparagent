@@ -1,14 +1,15 @@
 "use client";
 
-import { AppWindow, FileText, LayoutGrid, MessageSquare, Monitor, Plus, Repeat, Search, SquareCheck, Sun, Users, type LucideIcon } from "lucide-react";
+import { AppWindow, FileText, LayoutGrid, MessageSquare, Monitor, PanelLeftClose, PanelLeftOpen, Plus, Repeat, Search, SquareCheck, Sun, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import type { Agent, Thread } from "@/lib/api";
-import { groupThreads, pinnedTiles } from "@/lib/agent-groups";
+import { listTiles, type GridTile } from "@/lib/agent-groups";
 import type { TeamState } from "@/lib/collaboration";
 import { cn } from "@/lib/cn";
 import { currentSheetPage, fullRowEntries, sheetPages, shellPages, TODAY_HREF, type SheetPageKey } from "@/lib/shell-nav";
+import { useShellThreads } from "@/lib/shell-data";
 import { arrangeNav, customPageHref, type UiNavKey } from "@/lib/ui-config";
 import { useUiConfig } from "@/lib/use-ui-config";
 import { can } from "@/lib/permissions";
@@ -16,6 +17,7 @@ import { useT } from "@/lib/use-i18n";
 import {
   agentActivities,
   agentComputerBadge,
+  agentRows,
   errorAgentIds,
   hasMoreBelow,
   recentVisible,
@@ -27,15 +29,16 @@ import type { NeedsYouRow } from "@/lib/needs-you";
 import { useSession } from "@/components/AuthGate";
 import { ConversationSearch } from "@/components/chat/ConversationSearch";
 import { type AvatarStatus } from "@/components/ui/Avatar";
-import { useShellThreads } from "@/lib/shell-data";
 import { IconButton } from "@/components/ui/IconButton";
 import { Mark } from "@/components/ui/Logo";
 import { SELECTED } from "@/components/ui/control-styles";
 import { SlidersIcon } from "@/components/ui/SlidersIcon";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { Wordmark } from "@/components/ui/Wordmark";
+import { SectionHeading } from "./AgentRow";
 import { openCommandPalette } from "./CommandPalette";
 import { PinnedAgents, useAgentGroups } from "./PinnedAgents";
+import { useRailToggle } from "./SidebarFrame";
 import { ThreadRow, type RowActions } from "./ThreadRow";
 import { useSignedInPerson } from "./usePerson";
 import { useUnread } from "./useUnread";
@@ -53,6 +56,11 @@ export type SidebarLive = {
 
 // How many conversations Recent lists before "Show all"; anything needing attention is always listed.
 const RECENT_LIMIT = 8;
+// How many agents (or groups) the list shows before "Show all agents"; one that needs attention
+// (working, waiting on you, in error, unread, or the one open) is always listed. The phone sheet
+// shows fewer, so its "Go to" tiles stay within reach.
+const AGENT_LIMIT = 12;
+const SHEET_AGENT_LIMIT = 6;
 
 // The page you are on (design type-and-scales section 5): a raised white pill with step 1's shadow on
 // the light canvas, its icon in accent-text. In dark the raised card colour is too close to the
@@ -60,11 +68,14 @@ const RECENT_LIMIT = 8;
 const NAV_CURRENT = "bg-raised text-ink shadow-1 hover:bg-raised [&_svg]:text-accent-text dark:bg-hover dark:shadow-none dark:hover:bg-hover";
 
 const NAV_ITEM =
-  "flex h-control-md min-w-0 cursor-pointer items-center gap-2 rounded-field px-2 text-label font-medium text-muted transition-colors duration-(--dur-fast) hover:bg-hover/60 hover:text-ink touch:h-touch";
+  "flex h-control-md min-w-0 cursor-pointer items-center gap-2.5 rounded-field px-2.5 text-label font-medium text-muted transition-colors duration-(--dur-fast) hover:bg-hover/60 hover:text-ink touch:h-touch";
 
 // The phone menu's "Go to" tiles (design: MobileMenu.html): filled, 44 px, two across.
 const SHEET_TILE =
   "flex h-touch w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-field bg-inset px-3 text-body font-medium text-ink transition-colors duration-(--dur-fast) hover:bg-hover";
+
+// A notice beside a nav label ("Update"): accent-bg with its word, and the sentence for screen readers.
+const NOTICE = "ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-bg px-1.5 text-[11px] font-semibold leading-[18px] text-accent-text";
 
 // `notice`: a short word shown beside the label (a dot in the rail) and the sentence it stands for.
 // `page:<id>` is a custom page an agent made (lib/ui-config.ts).
@@ -108,13 +119,16 @@ function useMoreBelow(node: HTMLElement | null): boolean {
   return node !== null && more;
 }
 
-// The app's left column (design: Main.html). Wordmark and new chat, search, what waits for you,
-// pinned agents and groups, recent chats, the labelled navigation, and who is signed in with their
-// menu. `rail` is the 72 px collapsed form: avatars and icons only, every control keeping its
-// accessible name. `sheet` is the phone menu (design: MobileMenu.html, inside <MobileMenu>): what
-// waits, the pinned agents four across, the "Go to" tiles, the conversation search and Recent (with
-// each row's menu and the archive toggle), and who is signed in. Workflows, Clients, and Team &
-// rooms are in the footer menu and the command palette.
+// The app's left column (design: the FINAL preview). From the top: the lockup with New chat and the
+// collapse key; the pages, compact and two across (agents' own pages in a group under them); the
+// conversation search; what waits for you; the agents as a chat list (each with its status ring,
+// one line of what it is doing, when it last moved and its unread count; pinned groups open in
+// place); Recent, the chats with no agent (or the archived ones); and who is signed in with their
+// menu. `rail` is the 72 px collapsed form: the mark, faces and icons only, every control keeping
+// its accessible name. `sheet` is the phone menu (inside <MobileMenu>): what waits, the agents as
+// 44 px rows, the "Go to" tiles, the conversation search and Recent (each row with its menu and
+// the archive toggle), and who is signed in. Workflows, Clients, and Team & rooms are in the footer
+// menu and the command palette.
 export function Sidebar({
   agents,
   threads,
@@ -189,7 +203,7 @@ export function Sidebar({
   sheet?: boolean;
   // The nav entry for the page on screen (lib/shell-nav.ts currentShellPage), marked as current.
   current?: string | null;
-  // With it, the Agents entry and "All agents" are links to the agents page instead of onManageAgents.
+  // With it, the Agents entry is a link to the agents page instead of onManageAgents.
   agentsHref?: string;
 }) {
   const t = useT();
@@ -198,8 +212,10 @@ export function Sidebar({
   const { session } = useSession();
   const { updateAvailable, latestVersion } = useVersionUpdate();
   const ownPerson = useSignedInPerson();
+  const toggleRail = useRailToggle();
   // What waits (owner and admin): the list Today shows under "Waiting for you", so the band says
-  // its number; the answers running now give the working dots and the tool an approval waits on.
+  // its number; the answers running now give the working rings, the current steps and the tool an
+  // approval waits on.
   const waiting = useWaiting(admin, attention);
   const running = waiting.running;
   // The conversation list moved (a message, a new chat): what waits may have too.
@@ -208,15 +224,17 @@ export function Sidebar({
     if (admin && threadsVersion) refreshWaiting();
   }, [admin, threadsVersion]);
   const [showAll, setShowAll] = useState(false);
-  const [openGroupId, setOpenGroupId] = useState<number | null>(null);
+  const [showAllAgents, setShowAllAgents] = useState(false);
+  // The group opened or closed by hand; until then (null) the group holding the selected agent is
+  // open, so the agent on screen is always visible in the list.
+  const [chosenGroup, setChosenGroup] = useState<{ id: number | null } | null>(null);
   const [listNode, setListNode] = useState<HTMLDivElement | null>(null);
   const moreBelow = useMoreBelow(listNode);
   const goToId = useId();
   const pagesId = useId();
+  const agentsId = useId();
   const listed = sidebarAgents(agents);
   const { groups, settled: groupsSettled, reload: reloadGroups } = useAgentGroups(agents);
-  // Until the groups are known, an agent in one waits for its stack instead of showing on its own.
-  const grid = pinnedTiles(groupsSettled ? listed : listed.filter((agent) => agent.group_id == null), groups);
   // The agents' state comes from their live conversations, also while Recent shows the archived ones.
   const liveRead = useShellThreads(session, false, showArchived);
   const liveThreads = showArchived ? liveRead.data ?? null : threads;
@@ -245,18 +263,40 @@ export function Sidebar({
     errorAgentIds: errorAgentIds(waiting.rows ?? attention, liveThreads),
     idleAgentIds: running !== null ? listed.map((agent) => agent.id) : null,
   });
+  // Each agent's row: the conversation it opens, its line, time and unread count.
+  const rows = new Map(agentRows(listed, liveThreads, { statuses: activities, waiting: waitingLines, unread }).map((row) => [row.agent.id, row]));
+  // What each working agent is doing now: its newest running answer's step.
+  const steps = new Map<number, string>();
+  for (const turn of [...(running ?? [])].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))) {
+    if (turn.agent_id !== null && turn.current_step && !steps.has(turn.agent_id)) steps.set(turn.agent_id, turn.current_step);
+  }
+  const latest = (agentId: number) => {
+    const at = rows.get(agentId)?.at;
+    const ms = at ? Date.parse(at) : Number.NaN;
+    return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
+  };
+  // Until the groups are known, an agent in one waits for its group instead of showing on its own.
+  const allTiles = listTiles(groupsSettled ? listed : listed.filter((agent) => agent.group_id == null), groups, latest);
+  const selectedGroup = allTiles.find((tile) => tile.kind === "group" && tile.members.some((member) => member.id === selectedAgentId));
+  const openGroupId = chosenGroup ? chosenGroup.id : selectedGroup?.kind === "group" ? selectedGroup.group.id : null;
+  const needsAttention = (agentId: number) => {
+    const row = rows.get(agentId);
+    const status = activities.get(agentId);
+    return agentId === selectedAgentId || (row?.unread ?? 0) > 0 || status === "waiting" || status === "working" || status === "error";
+  };
+  const keepTile = (tile: GridTile<Agent>) =>
+    tile.kind === "agent" ? needsAttention(tile.agent.id) : tile.group.id === openGroupId || tile.members.some((member) => needsAttention(member.id));
+  const agentLimit = sheet ? SHEET_AGENT_LIMIT : AGENT_LIMIT;
+  const tiles = rail ? allTiles : recentVisible(allTiles, agentLimit, keepTile, showAllAgents);
   const push = navigate ?? ((href: string) => router.push(href));
   // Arranging groups is editing agents: the manage scope with the agents permission, or admin.
   const canArrange = session === null || session.scopes.includes("admin") || (session.scopes.includes("manage") && can(session.permissions, "agents"));
 
-  // The open tray belongs to a stack on screen: a group that went (ungrouped, emptied) shows none.
-  // Group ids are never reused, so a stale id cannot open another group's tray later.
-  const openStack = grid.tiles.find((tile) => tile.kind === "group" && tile.group.id === openGroupId);
-  const openGroup = openStack?.kind === "group" ? openStack.group : null;
-
   const names = new Map((agents ?? []).map((agent) => [agent.id, agent.name]));
   const byId = new Map((agents ?? []).map((agent) => [agent.id, agent]));
-  const recentThreads = groupThreads(threads ?? [], openGroup);
+  // Recent: the chats with no agent (each agent's are its row); the archived view lists every
+  // archived conversation, so one can be found and restored whoever it was with.
+  const recentThreads = showArchived ? threads ?? [] : (threads ?? []).filter((thread) => thread.agent_id == null);
   const shownThreads = recentVisible(
     recentThreads,
     RECENT_LIMIT,
@@ -287,7 +327,7 @@ export function Sidebar({
     return line.tool && name ? t("approval.wantsToUse", { name, tool: line.tool }) : line.title;
   };
 
-  // The design's navigation (Main.html), every entry a page: lib/shell-nav.ts lists them in order.
+  // The design's navigation, every entry a page: lib/shell-nav.ts lists them in order.
   const navLabels: Record<SheetPageKey, string> = {
     today: t("sidebar.today"),
     chat: t("sidebarMenu.chat"),
@@ -340,8 +380,8 @@ export function Sidebar({
       <>
         <span
           className={cn(
-            "inline-flex shrink-0 items-center justify-center rounded-full bg-warning-on px-1.5 text-[12px] font-semibold text-surface",
-            sheet ? "h-6 min-w-6" : "h-[22px] min-w-[22px]",
+            "inline-flex shrink-0 items-center justify-center rounded-full bg-warning-on px-1.5 text-2xs font-semibold text-surface tabular-nums",
+            sheet ? "h-6 min-w-6" : "h-5 min-w-5",
           )}
         >
           {waitingCount}
@@ -351,57 +391,54 @@ export function Sidebar({
       </>
     );
     const cls = cn(
-      "flex shrink-0 cursor-pointer items-center gap-2.5 bg-warning-bg font-semibold text-warning-on transition-opacity hover:opacity-90",
-      // The phone sheet's band is the design's larger one (MobileMenu.html: 48 px, 12 px corners).
-      sheet ? "h-12 rounded-[12px] px-3 text-body" : "h-10 rounded-field text-label touch:h-touch",
+      "flex shrink-0 cursor-pointer items-center gap-2.5 bg-warning-bg font-semibold text-warning-on transition-[filter] duration-(--dur-fast) hover:brightness-[0.98] dark:hover:brightness-110",
+      // The phone sheet's band is the larger one (44 px and up, the card's corners).
+      sheet ? "h-12 rounded-card px-3 text-body" : "h-9 rounded-field text-label touch:h-touch",
       !sheet && (rail ? "justify-center px-0" : "px-2.5"),
     );
-    // Review: the Today page, which lists everything waiting with its answers (design: Main.html);
-    // without it, the first conversation that waits.
+    // Review: the Today page, which lists everything waiting with its answers; without it, the
+    // first conversation that waits.
     const href = admin ? TODAY_HREF : firstWaiting !== null ? `/chat?thread=${firstWaiting}` : null;
     return href !== null ? (
       <Link href={href} onClick={onNavigate} aria-label={label} title={rail ? label : undefined} className={cls}>{body}</Link>
     ) : null;
   })();
 
-  const pinnedTitle = grid.pinned ? t("sidebar.pinned") : t("sidebar.agents");
-  // On the phone the "Go to" tiles hold Agents, so the header is the label alone (MobileMenu.html).
-  const pinnedHeader = sheet ? (
-    <span className="pb-2.5 text-small font-medium text-muted">{pinnedTitle}</span>
-  ) : !rail && (
-    <div className="flex items-center justify-between px-2.5 text-small font-medium text-muted">
-      <span>{pinnedTitle}</span>
-      {agentsHref ? (
-        <Link href={agentsHref} onClick={onNavigate} className="cursor-pointer hover:text-ink">
-          {t("sidebar.allAgents")}
-        </Link>
-      ) : onManageAgents && (
-        <button type="button" onClick={go(onManageAgents)} className="cursor-pointer hover:text-ink">
-          {t("sidebar.allAgents")}
-        </button>
-      )}
-    </div>
+  // Text controls at the foot of a list, shown at rest (touch has no hover).
+  const footButton = "inline-flex min-h-8 cursor-pointer items-center rounded-field px-2.5 text-left text-small font-medium text-muted hover:bg-hover/60 hover:text-ink touch:min-h-touch";
+
+  const agentsHeading = !rail && (
+    <SectionHeading
+      id={agentsId}
+      action={onNewAgent && !sheet ? (
+        <IconButton label={t("sidebar.newAgent")} size="sm" onClick={go(onNewAgent)} className="size-7">
+          <Plus size={15} strokeWidth={1.8} />
+        </IconButton>
+      ) : undefined}
+    >
+      {t("sidebar.agents")}
+    </SectionHeading>
   );
 
-  const tiles = agents !== null && grid.tiles.length > 0 ? (
+  const hiddenAgents = allTiles.length - tiles.length;
+  const agentList = agents === null ? (
+    !rail && <SkeletonList rows={3} label={t("sidebar.loading")} className="px-1" />
+  ) : tiles.length > 0 ? (
     <PinnedAgents
       listed={listed}
-      tiles={grid.tiles}
-      pinned={grid.pinned}
+      tiles={tiles}
+      rows={rows}
+      steps={steps}
       groups={groups}
-      threads={threads}
       rail={rail}
-      columns={sheet ? 4 : 3}
       surface={sheet}
+      labelledBy={rail ? undefined : agentsId}
       selectedAgentId={selectedAgentId}
-      // The open conversation's row in Recent marks the selection (design: Chat.html); the tile
-      // is filled only on the agent's own pages, where no conversation is open.
-      highlightSelected={selectedThreadId === null}
       leadAgentId={leadAgentId}
       activityOf={activityOf}
       computerOf={computerOf}
       openGroupId={openGroupId}
-      onOpenGroup={setOpenGroupId}
+      onOpenGroup={(id) => setChosenGroup({ id })}
       canArrange={canArrange}
       onArranged={reloadGroups}
       navigate={push}
@@ -412,37 +449,50 @@ export function Sidebar({
         onChangeLead: onChangeLead ? (agent) => void onChangeLead(agent, leadAgentId === agent.id) : undefined,
         onDelete: onDeleteAgent,
       }}
-      header={pinnedHeader}
+      header={agentsHeading}
+      footer={!rail && (hiddenAgents > 0 || showAllAgents) && allTiles.length > agentLimit ? (
+        <button type="button" aria-expanded={showAllAgents} onClick={() => setShowAllAgents((on) => !on)} className={cn(footButton, "self-start")}>
+          {showAllAgents ? t("sidebar.showFewerAgents") : t("sidebar.showAllAgents", { n: listed.length })}
+        </button>
+      ) : undefined}
     />
-  ) : !rail && agents !== null && listed.length === 0 && onNewAgent ? (
-    <button type="button" onClick={go(onNewAgent)} className="rounded-field px-2.5 py-1.5 text-left text-small text-muted hover:bg-hover/60 hover:text-ink">
-      {t("sidebar.createAgent")}
-    </button>
+  ) : !rail && listed.length === 0 && onNewAgent ? (
+    <div className="flex flex-col gap-0.5">
+      {agentsHeading}
+      <button type="button" onClick={go(onNewAgent)} className={cn(footButton, "self-start")}>
+        {t("sidebar.createAgent")}
+      </button>
+    </div>
   ) : null;
 
-  // Text controls at the foot of Recent, shown at rest (touch has no hover).
-  const footButton = "inline-flex min-h-8 cursor-pointer items-center rounded-field px-2.5 text-left text-small font-medium text-muted hover:bg-hover/60 hover:text-ink touch:min-h-touch";
-  const recentTitle = openGroup ? t("groups.recentIn", { name: openGroup.name }) : t("sidebar.recent");
-  const recent = (
-    <section aria-label={recentTitle} className="flex flex-col gap-0.5 border-t border-line pt-2">
-      <div className="truncate px-2.5 pb-1 text-small font-medium text-muted">{recentTitle}</div>
-      <ul className="flex flex-col gap-0.5">
+  const archiveToggle = (
+    <button type="button" onClick={onToggleArchived} className={footButton}>
+      {showArchived ? t("sidebar.hideArchived") : t("sidebar.showArchived")}
+    </button>
+  );
+  const recentTitle = showArchived ? t("sidebarList.archived") : t("sidebar.recent");
+  // With no chat outside the agents (and the archive closed) Recent is only its archive key.
+  const recent = threads !== null && !showArchived && recentThreads.length === 0 ? (
+    <div className="flex">{archiveToggle}</div>
+  ) : (
+    <section aria-label={recentTitle} className="flex flex-col gap-0.5">
+      <SectionHeading>{recentTitle}</SectionHeading>
+      <ul className="flex flex-col gap-px">
         {threads === null && (
           <li>
-            <SkeletonList rows={4} className="px-1 pt-1" />
+            <SkeletonList rows={3} className="px-1 pt-1" />
           </li>
         )}
         {threads !== null && recentThreads.length === 0 && (
-          <li className="px-2.5 py-2 text-small text-muted">
-            {openGroup ? t("groups.emptyRecent") : showArchived ? t("sidebar.emptyArchived") : t("sidebar.emptyTitle")}
-          </li>
+          <li className="px-2.5 py-2 text-small text-muted">{t("sidebar.emptyArchived")}</li>
         )}
-        {shownThreads.map((thread) => {
+        {shownThreads.map((thread, index) => {
           const open = thread.id === live.threadId;
           return (
             <ThreadRow
               key={thread.id}
               thread={thread}
+              index={index}
               selected={thread.id === selectedThreadId}
               agentName={thread.agent_id != null ? names.get(thread.agent_id) : undefined}
               status={{ working: open ? live.working : working.has(thread.id), waiting: (open && live.waiting) || waitingLines.has(thread.id) }}
@@ -462,9 +512,7 @@ export function Sidebar({
               {showAll ? t("sidebar.showFewer") : t("sidebar.showAll")}
             </button>
           )}
-          <button type="button" onClick={onToggleArchived} className={footButton}>
-            {showArchived ? t("sidebar.hideArchived") : t("sidebar.showArchived")}
-          </button>
+          {archiveToggle}
         </div>
       )}
     </section>
@@ -486,44 +534,46 @@ export function Sidebar({
 
   if (sheet) {
     return (
-      <nav aria-label={t("sidebar.main")} className="flex flex-col gap-3.5 text-ink">
+      <nav aria-label={t("sidebar.main")} className="flex flex-col gap-4 text-ink">
         {waitingRow}
-        {tiles}
-        <div id={goToId} className="text-small font-medium text-muted">{t("sidebarMenu.goTo")}</div>
-        <ul aria-labelledby={goToId} className="grid grid-cols-2 gap-2">
-          {sheetNav.map((entry, index) => {
-            const isCurrent = entry.key === sheetCurrent;
-            // A last tile alone in its row takes the whole row.
-            const wide = sheetNav.length % 2 === 1 && index === sheetNav.length - 1;
-            const notice = entry.notice && (
-              <span title={entry.notice.label} className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-bg px-1.5 text-[11px] font-semibold leading-[18px] text-accent-text">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
-                {entry.notice.word}
-                <span className="sr-only">{`: ${entry.notice.label}`}</span>
-              </span>
-            );
-            const body = (
-              <>
-                {entry.icon}
-                <span className="truncate">{entry.label}</span>
-                {notice}
-              </>
-            );
-            return (
-              <li key={entry.key} className={cn("min-w-0", wide && "col-span-2")}>
-                {entry.href ? (
-                  <Link href={entry.href} onClick={onNavigate} aria-current={isCurrent ? "page" : undefined} className={cn(SHEET_TILE, isCurrent && SELECTED)}>
-                    {body}
-                  </Link>
-                ) : (
-                  <button type="button" onClick={entry.onClick} aria-current={isCurrent ? "page" : undefined} className={cn(SHEET_TILE, isCurrent && SELECTED)}>
-                    {body}
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        {agentList}
+        <div className="flex flex-col gap-2">
+          <div id={goToId} className="pl-0.5 text-2xs font-semibold uppercase tracking-[0.06em] text-faint">{t("sidebarMenu.goTo")}</div>
+          <ul aria-labelledby={goToId} className="grid grid-cols-2 gap-2">
+            {sheetNav.map((entry, index) => {
+              const isCurrent = entry.key === sheetCurrent;
+              // A last tile alone in its row takes the whole row.
+              const wide = sheetNav.length % 2 === 1 && index === sheetNav.length - 1;
+              const notice = entry.notice && (
+                <span title={entry.notice.label} className={NOTICE}>
+                  <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
+                  {entry.notice.word}
+                  <span className="sr-only">{`: ${entry.notice.label}`}</span>
+                </span>
+              );
+              const body = (
+                <>
+                  {entry.icon}
+                  <span className="truncate">{entry.label}</span>
+                  {notice}
+                </>
+              );
+              return (
+                <li key={entry.key} className={cn("min-w-0", wide && "col-span-2")}>
+                  {entry.href ? (
+                    <Link href={entry.href} onClick={onNavigate} aria-current={isCurrent ? "page" : undefined} className={cn(SHEET_TILE, isCurrent && SELECTED)}>
+                      {body}
+                    </Link>
+                  ) : (
+                    <button type="button" onClick={entry.onClick} aria-current={isCurrent ? "page" : undefined} className={cn(SHEET_TILE, isCurrent && SELECTED)}>
+                      {body}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
         {/* The conversations, as in the side column: search over every title and message (archived
             ones too), and Recent with each row's menu (rename, archive, delete) and Show all and
             Show archived at its foot. A phone has no other place for them. Its field is the
@@ -549,6 +599,11 @@ export function Sidebar({
           <div className="mb-1 flex h-9 items-center">
             <Mark size={28} />
           </div>
+          {toggleRail && (
+            <IconButton label={t("sidebarFrame.expand")} onClick={toggleRail}>
+              <PanelLeftOpen size={17} strokeWidth={1.7} />
+            </IconButton>
+          )}
           <IconButton label={t("shell.newChat")} onClick={() => newChat()}>
             <Plus size={18} strokeWidth={1.7} />
           </IconButton>
@@ -557,7 +612,7 @@ export function Sidebar({
           </IconButton>
         </div>
         {waitingRow}
-        <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{tiles}</div>
+        <div className="-mx-2 min-h-0 flex-1 overflow-y-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">{agentList}</div>
         <ul aria-label={t("sidebar.main")} className="flex flex-col items-center gap-0.5 border-t border-line pt-2">
           {nav.map((entry) => {
             const name = entry.notice ? `${entry.label}: ${entry.notice.label}` : entry.label;
@@ -586,33 +641,27 @@ export function Sidebar({
 
   return (
     <nav aria-label={t("shell.conversations")} className="flex h-full min-h-0 flex-col gap-3 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4 text-ink">
-      <div className="flex shrink-0 items-center justify-between pl-2.5 pr-1.5">
+      <div className="flex shrink-0 items-center justify-between gap-1 pl-2 pr-0.5">
         <Wordmark />
-        <IconButton label={t("shell.newChat")} onClick={() => newChat()}>
-          <Plus size={16} strokeWidth={1.7} />
-        </IconButton>
-      </div>
-      {/* The list scrolls under the navigation; while more sits below, its last 24 px fade out, so
-          a row cut at the edge reads as "scroll for more" (the scrollbar is hidden). */}
-      <div className={cn("-mb-3 flex min-h-0 flex-1 flex-col", moreBelow && "[mask-image:linear-gradient(to_bottom,black_calc(100%_-_24px),transparent)]")}>
-        <ConversationSearch agentNames={names} onNavigate={onNavigate} onJump={openCommandPalette}>
-          <div ref={setListNode} className="flex flex-col gap-3">
-            {waitingRow}
-            {tiles}
-            {recent}
-          </div>
-        </ConversationSearch>
+        <span className="inline-flex items-center">
+          <IconButton label={t("shell.newChat")} size="sm" onClick={() => newChat()}>
+            <Plus size={16} strokeWidth={1.7} />
+          </IconButton>
+          {toggleRail && (
+            <IconButton label={t("sidebarFrame.collapse")} size="sm" onClick={toggleRail}>
+              <PanelLeftClose size={16} strokeWidth={1.7} />
+            </IconButton>
+          )}
+        </span>
       </div>
 
-      {error && <p role="alert" className="px-2.5 text-small text-danger">{error}</p>}
-
-      <div className="flex shrink-0 flex-col gap-2 border-t border-line pt-2">
+      {/* The pages, compact, two across (an entry with a notice, or left alone in its row, takes the
+          whole row: lib/shell-nav.ts fullRowEntries); the pages agents made in a list under them. */}
+      <div className="flex shrink-0 flex-col gap-1.5">
         <ul aria-label={t("sidebar.main")} className="grid grid-cols-2 gap-0.5">
           {builtInNav.map((entry, index) => {
-            // The word needs room: an entry with a notice takes the whole row, and so does an entry
-            // that would be left alone in its row (lib/shell-nav.ts fullRowEntries).
             const notice = entry.notice && (
-              <span title={entry.notice.label} className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-bg px-1.5 text-[11px] font-semibold leading-[18px] text-accent-text">
+              <span title={entry.notice.label} className={NOTICE}>
                 <span aria-hidden="true" className="size-1.5 rounded-full bg-accent" />
                 {entry.notice.word}
                 <span className="sr-only">{`: ${entry.notice.label}`}</span>
@@ -641,7 +690,7 @@ export function Sidebar({
             across: a long title is cut with an ellipsis and shown whole on hover. */}
         {customNav.length > 0 && (
           <div className="flex flex-col">
-            <div id={pagesId} className="px-2 pb-0.5 text-small font-medium text-muted">{t("layoutPolish.sidebar.pages")}</div>
+            <div id={pagesId} className="px-2.5 pb-0.5 text-2xs font-semibold uppercase tracking-[0.06em] text-faint">{t("layoutPolish.sidebar.pages")}</div>
             <ul aria-labelledby={pagesId} className="flex flex-col gap-0.5">
               {customNav.map((entry) => (
                 <li key={entry.key} className="min-w-0">
@@ -655,8 +704,24 @@ export function Sidebar({
           </div>
         )}
       </div>
+
+      {/* The search, then the list that scrolls under it: what waits, the agents, Recent. While more
+          sits below, its last 24 px fade out, so a row cut at the edge reads as "scroll for more"
+          (the scrollbar is hidden). */}
+      <div className={cn("-mb-3 flex min-h-0 flex-1 flex-col", moreBelow && "[mask-image:linear-gradient(to_bottom,black_calc(100%_-_24px),transparent)]")}>
+        <ConversationSearch agentNames={names} onNavigate={onNavigate} onJump={openCommandPalette}>
+          <div ref={setListNode} className="flex flex-col gap-3">
+            {waitingRow}
+            {agentList}
+            {recent}
+          </div>
+        </ConversationSearch>
+      </div>
+
+      {error && <p role="alert" className="px-2.5 text-small text-danger">{error}</p>}
+
       {workspaces}
-      {footer}
+      <div className="shrink-0 border-t border-line">{footer}</div>
     </nav>
   );
 }

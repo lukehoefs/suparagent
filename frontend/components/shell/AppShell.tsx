@@ -23,6 +23,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { MenuGlyph } from "@/components/ui/MenuGlyph";
 import { OfflineBanner } from "@/components/ui/OfflineBanner";
+import { useToast } from "@/components/ui/Toast";
 import { Wordmark } from "@/components/ui/Wordmark";
 import { CommandPalette, openCommandPalette } from "./CommandPalette";
 import { MobileMenu } from "./MobileMenu";
@@ -123,6 +124,7 @@ const NO_AGENTS: Agent[] = [];
 // and the page in the content column. Mount it inside AuthGate; the chat page keeps its own frame.
 export function AppShell({ children }: { children: ReactNode }) {
   const t = useT();
+  const toast = useToast();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -246,12 +248,18 @@ export function AppShell({ children }: { children: ReactNode }) {
     setPicturesEnabled(isAdmin);
   }, [isAdmin]);
 
-  const manage = async (run: () => Promise<unknown>) => {
+  // A change made from the sidebar (rename, archive, delete, the lead) says that it is done in a
+  // toast, with Undo where one exists; a failure says why, in a toast too, where it is seen
+  // whatever part of the sidebar is in view.
+  const manage = async (run: () => Promise<unknown>, done?: string, undo?: () => Promise<unknown>) => {
     setActionError(null);
     try {
       await run();
+      if (done) {
+        toast(done, "success", undo ? { action: { label: t("common.undo"), onClick: () => void manage(undo) } } : undefined);
+      }
     } catch (err) {
-      setActionError(err instanceof Error ? err.message : t("shell.actionFailed"));
+      toast(err instanceof Error && err.message ? err.message : t("shell.actionFailed"), "danger");
     } finally {
       refreshThreads();
     }
@@ -286,9 +294,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       showArchived={showArchived}
       onToggleArchived={() => setShowArchived((on) => !on)}
       actions={{
-        onRename: (id, title) => void manage(() => api.updateThread(id, { title })),
-        onArchive: (id, archived) => void manage(() => api.updateThread(id, { archived })),
-        onDelete: (id) => void manage(() => api.deleteThread(id)),
+        onRename: (id, title) => void manage(() => api.updateThread(id, { title }), t("shellToast.renamed")),
+        onArchive: (id, archived) => void manage(
+          () => api.updateThread(id, { archived }),
+          archived ? t("shellToast.archived") : t("shellToast.unarchived"),
+          () => api.updateThread(id, { archived: !archived }),
+        ),
+        onDelete: (id) => void manage(() => api.deleteThread(id), t("shellToast.deleted")),
       }}
       error={actionError}
       onNewChat={onNewChat}
@@ -301,7 +313,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       onDeleteAgent={agents !== null && isAdmin ? (agent) => setDeleting(agent) : undefined}
       leadAgentId={leadAgentId}
       onChangeLead={isAdmin ? async (agent, remove) => {
-        await manage(async () => { teamRead.mutate(await (remove ? collaboration.clearLead(agent.id) : collaboration.lead(agent.id))); });
+        await manage(
+          async () => { teamRead.mutate(await (remove ? collaboration.clearLead(agent.id) : collaboration.lead(agent.id))); },
+          remove ? t("shellToast.leadRemoved", { name: agent.name }) : t("shellToast.leadSet", { name: agent.name }),
+        );
         refreshAgents();
       } : undefined}
       onOpenWorkflows={isAdmin && agents !== null ? () => go("/chat/?view=workflows") : undefined}

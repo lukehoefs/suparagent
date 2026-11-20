@@ -144,12 +144,8 @@ export function WorkspaceMenu({
       {(rooms ?? []).map((room) => (
         <MenuItem key={room.id} onSelect={() => go(roomHref(room.id))} icon={<Hash size={14} strokeWidth={1.7} />}>
           <span className="min-w-0 flex-1 truncate">{room.name}</span>
-          {room.unread > 0 && (
-            <span className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-accent-bg px-1.5 text-[11px] font-semibold text-accent-text">
-              {badgeText(room.unread)}
-              <span className="sr-only">{` ${t("room.unread", { count: room.unread })}`}</span>
-            </span>
-          )}
+          {/* The room has unread messages (the server says whether, not how many): a dot and the word. */}
+          {room.unread && <span role="img" aria-label={t("status.unread")} className="size-2 shrink-0 rounded-full bg-accent" />}
         </MenuItem>
       ))}
       {rooms !== null && rooms.length === 0 && !admin && <MenuLabel>{t("room.noRooms")}</MenuLabel>}

@@ -49,6 +49,35 @@ export function pinnedTiles<A extends AgentLike>(listed: readonly A[], groups: r
   return { tiles: listed.slice(0, limit).map((agent) => ({ kind: "agent" as const, agent })), pinned: false };
 }
 
+/**
+ * The sidebar's agent list (design: the chat list in FINAL preview): every live agent as a row, a
+ * pinned group as one expandable row in place of its members, in this order: pinned agents (as
+ * listed), pinned groups (by position), then everyone else by their latest activity, newest first
+ * (`latest` gives an agent's time in ms, -Infinity without any), name breaking ties. Members of an
+ * unpinned group are listed on their own. `listed` is the sidebar's agent list (live agents,
+ * pinned first, then by name).
+ */
+export function listTiles<A extends AgentLike>(listed: readonly A[], groups: readonly AgentGroup[] | null, latest: (agentId: number) => number): GridTile<A>[] {
+  const byId = new Map(listed.map((agent) => [agent.id, agent]));
+  const stacks = [...(groups ?? [])]
+    .filter((group) => group.pinned)
+    .sort((a, b) => a.position - b.position || a.id - b.id)
+    .map((group) => ({ group, members: group.agent_ids.map((id) => byId.get(id)).filter((agent): agent is A => agent !== undefined) }))
+    .filter((stack) => stack.members.length > 0);
+  const stacked = new Set(stacks.flatMap((stack) => stack.members.map((agent) => agent.id)));
+  const loose = listed.filter((agent) => !stacked.has(agent.id));
+  const rest = loose
+    .filter((agent) => !agent.pinned)
+    .map((agent) => ({ agent, at: latest(agent.id) }))
+    .sort((a, b) => (b.at === a.at ? a.agent.name.localeCompare(b.agent.name, undefined, { sensitivity: "base" }) : b.at > a.at ? 1 : -1))
+    .map(({ agent }) => agent);
+  return [
+    ...loose.filter((agent) => agent.pinned).map((agent) => ({ kind: "agent" as const, agent })),
+    ...stacks.map((stack) => ({ kind: "group" as const, ...stack })),
+    ...rest.map((agent) => ({ kind: "agent" as const, agent })),
+  ];
+}
+
 // The one status a group shows: the most urgent one inside. Waiting on the person beats an error
 // (both need them, but a call to answer is quicker), an error beats working, and working beats
 // idle; idle only when every member is known to be idle.
