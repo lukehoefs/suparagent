@@ -5,6 +5,7 @@ import { LANGUAGE_TAGS } from "@/lib/i18n";
 import { useLanguageChoice, useT } from "@/lib/use-i18n";
 import { PERMISSION_INFO, togglePermission, type Permission } from "@/lib/permissions";
 import { roleChoices, type RoleChoice, type Viewer } from "@/lib/workspace-settings";
+import { PersonAvatar } from "@/components/ui/Avatar";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Select } from "@/components/ui/Input";
 
@@ -22,13 +23,10 @@ export function useDateFormat(withTime = false): (iso: string) => string {
   }, [tag, withTime]);
 }
 
-/** The round letter avatar on a member's row (design: 32 px, the selected-grey fill). */
-export function MemberAvatar({ initial }: { initial: string }) {
-  return (
-    <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-hover text-label font-semibold text-ink">
-      {initial}
-    </span>
-  );
+/** The face on a member's row: 32 px, the shared PersonAvatar, so a member looks the same here as
+ *  in the sidebar footer and on Profile. */
+export function MemberAvatar({ name }: { name: string }) {
+  return <PersonAvatar name={name} className="size-8" />;
 }
 
 /** The role menu's width: sized to its text like the design's native select (about 100 px), never

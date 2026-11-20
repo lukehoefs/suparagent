@@ -147,12 +147,14 @@ export const COMPUTERS_HREF = "/computers/";
 // Where custom MCP servers are added and their keys saved (components/apps/CustomServers.tsx).
 export const MCP_SERVERS_HREF = "/apps/#custom-mcp-heading";
 
-// The status language (components/ui/StatusPill.tsx): online green, needs key amber, offline and
-// stopped red (design: Computers, States "Computer: stopped"). Stopped is a computer whose MCP server
-// is turned off; the card's Start turns it back on. The words tell the two red states apart.
-export function remoteComputerStatus(state: RemoteComputerState): "done" | "denied" | "waiting" {
+// The status language (components/ui/StatusPill.tsx): online green, needs key amber, offline red,
+// stopped grey. Stopped is a computer whose MCP server someone turned off on purpose (the card's
+// Start turns it back on): idle, not an error, as Apps shows the same server and lib/computers.ts
+// shows a stopped cloud computer.
+export function remoteComputerStatus(state: RemoteComputerState): "done" | "denied" | "waiting" | "idle" {
   if (state === "online") return "done";
   if (state === "needs_key") return "waiting";
+  if (state === "disabled") return "idle";
   return "denied";
 }
 

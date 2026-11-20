@@ -36,7 +36,7 @@ export function AppCard({ app, name = app.name, composio, subtitle, alsoServer, 
   return (
     <Card className="flex h-full items-center gap-3 p-3.5">
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-field text-left touch:min-h-11">
-        <AppIcon app={{ icon: app.icon, name }} />
+        <AppIcon app={{ icon: app.icon, name, app: app.app }} />
         <span className="flex min-w-0 flex-col">
           <span title={app.name} className="break-words text-body font-medium text-ink">{name}</span>
           <span className="break-words text-small text-muted">{subtitle}</span>

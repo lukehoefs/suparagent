@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useT } from "@/lib/use-i18n";
-import { memberInitial } from "@/lib/workspace-settings";
 import { activeWorkspace, listWorkspaces, sortRoster, workspaceRoster, type RosterMember, type Workspace } from "@/lib/workspaces";
 import { Badge } from "@/components/ui/Badge";
 import { Banner } from "@/components/ui/Banner";
@@ -42,7 +41,7 @@ export function HostedMembers() {
         <ul className="flex flex-col" aria-label={t("members.listLabel")}>
           {members.map((member) => (
             <li key={`${member.role}-${member.name}`} className="flex flex-wrap items-center gap-3 border-b border-line py-2.5 last:border-b-0">
-              <MemberAvatar initial={memberInitial(member.name)} />
+              <MemberAvatar name={member.name} />
               <p className="flex min-w-0 flex-[1_1_200px] flex-wrap items-center gap-2 text-body font-medium text-ink">
                 <span className="min-w-0 break-words">{member.name}</span>
                 {member.me && <Badge>{t("members.you")}</Badge>}

@@ -5,12 +5,12 @@ import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { people, type Invite, type Person } from "@/lib/people";
 import type { Permission } from "@/lib/permissions";
+import { cn } from "@/lib/cn";
 import { useT } from "@/lib/use-i18n";
 import {
   accessForChoice,
   canManageMember,
   memberDetail,
-  memberInitial,
   roleChoiceOf,
   roleMenuStep,
   roleMenuValue,
@@ -146,19 +146,25 @@ function LocalMembers() {
             {sorted.map((person) => {
               const manage = canManageMember(viewer, person);
               const choice = roleChoiceOf(person.role, person.permissions);
-              const detail = memberDetail(person, date).map((part) => t(part.key, part.params)).join(" · ");
+              const detail = memberDetail(person, date).map((part) => t(part.key, part.params));
               const open = editing?.id === person.id;
               return (
                 <li key={person.id} className="flex flex-wrap items-center gap-3 border-b border-line py-2.5 last:border-b-0">
-                  <MemberAvatar initial={memberInitial(person.display_name)} />
+                  <MemberAvatar name={person.display_name} />
                   <div className="min-w-0 flex-[1_1_200px]">
                     <p className="flex min-w-0 flex-wrap items-center gap-2 text-body font-medium text-ink">
                       <span className="min-w-0 break-words">{person.display_name}</span>
                       {person.is_you && <Badge>{t("members.you")}</Badge>}
+                      {/* Who cannot be changed here shows their role beside the name, in the text column. */}
+                      {!manage && <Badge tone={person.role === "owner" ? "accent" : "neutral"}>{t(person.role === "owner" ? "members.role.owner" : `members.role.${choice}`)}</Badge>}
                     </p>
-                    <p className="break-words text-small text-muted">
-                      {detail}
-                      {choice === "custom" && <span className="block">{t("members.customDetail", { list: person.permissions.length ? person.permissions.map((p) => t(`members.permission.${p}`)).join(", ") : t("members.readOnly") })}</span>}
+                    {/* Each part keeps to itself and the dot belongs to the part after it, so a wrapped
+                        line never starts with a "·". */}
+                    <p className="flex flex-wrap text-small text-muted">
+                      {detail.map((part, index) => (
+                        <span key={index} className={cn("inline-block max-w-full truncate", index > 0 && "before:mx-1 before:content-['·']")}>{part}</span>
+                      ))}
+                      {choice === "custom" && <span className="block w-full break-words">{t("members.customDetail", { list: person.permissions.length ? person.permissions.map((p) => t(`members.permission.${p}`)).join(", ") : t("members.readOnly") })}</span>}
                     </p>
                   </div>
                   {manage ? (
@@ -173,13 +179,11 @@ function LocalMembers() {
                         onChange={(next) => choose(person, next)}
                         className={ROLE_SELECT_WIDTH}
                       />
-                      <Button disabled={busy} onClick={() => setRemoving(person)} className="text-danger" aria-label={t("members.removeName", { name: person.display_name })}>
+                      <Button variant="deny" disabled={busy} onClick={() => setRemoving(person)} aria-label={t("members.removeName", { name: person.display_name })}>
                         {t("members.remove")}
                       </Button>
                     </div>
-                  ) : (
-                    <Badge tone={person.role === "owner" ? "accent" : "neutral"}>{t(person.role === "owner" ? "members.role.owner" : `members.role.${choice}`)}</Badge>
-                  )}
+                  ) : null}
                   {manage && open && editing && (
                     <div className="flex w-full flex-col gap-3 pb-1">
                       <PermissionChecklist

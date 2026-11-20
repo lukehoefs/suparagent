@@ -12,6 +12,7 @@ import { badgeText } from "@/lib/routines";
 import { THEME_CHOICES, type ThemeChoice } from "@/lib/theme";
 import { setLanguageChoice, useLanguageChoice, useT } from "@/lib/use-i18n";
 import { useSession } from "@/components/AuthGate";
+import { PersonAvatar } from "@/components/ui/Avatar";
 import { Menu, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem, MenuSeparator, MenuSub } from "@/components/ui/Menu";
 import { chooseTheme, THEME_ICONS, THEME_LABELS, useThemeChoice } from "@/components/ui/ThemeToggle";
 import { NotificationsDialog, useUnreadNotifications } from "./NotificationsDialog";
@@ -87,15 +88,14 @@ export function WorkspaceMenu({
     }
   };
 
+  // The same face as on Profile and Members (PersonAvatar), so you look the same everywhere.
   const avatar = (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "relative inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-ink",
-        sheet ? "size-9 bg-inset text-body" : "size-8 bg-hover text-[12px]",
+    <span aria-hidden="true" className="relative inline-flex shrink-0">
+      {initial ? <PersonAvatar name={person.name} className={sheet ? "size-9" : "size-8"} /> : (
+        <span className={cn("inline-flex items-center justify-center rounded-full bg-hover text-muted", sheet ? "size-9" : "size-8")}>
+          <UserRound size={14} strokeWidth={1.7} />
+        </span>
       )}
-    >
-      {initial || <UserRound size={14} strokeWidth={1.7} />}
       {rail && badge && <span className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full bg-accent ring-2 ring-app" />}
     </span>
   );

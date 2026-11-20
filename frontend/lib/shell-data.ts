@@ -18,7 +18,7 @@
 // than an old answer ("unknown is unknown"), as before. useRunningTurns and useWaiting keep their own
 // stores (components/shell).
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { prunePictures } from "@/components/ui/AvatarPictures";
 import { api, ApiError, type Agent, type Computer, type Thread } from "@/lib/api";
 import { collaboration, type TeamState } from "@/lib/collaboration";
@@ -46,10 +46,14 @@ function useRefresh(prefix: string | null): () => void {
 // Every agent, archived ones included (the sidebar, the roster and the pickers filter). An older
 // backend without agents answers 404: that is null, "no agents here", never an error. Each fresh list
 // also tells the picture store which agents exist (components/ui/AvatarPictures.ts).
+function pruneWith(list: readonly Agent[]): void {
+  prunePictures(list.map((agent) => ({ id: agent.id, created_at: agent.created_at, has_avatar: agent.has_avatar })));
+}
+
 async function readAgents(): Promise<Agent[] | null> {
   try {
     const list = await api.listAgents(true);
-    prunePictures(list.map((agent) => ({ id: agent.id, created_at: agent.created_at, has_avatar: agent.has_avatar })));
+    pruneWith(list);
     return list;
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) return null;
@@ -62,6 +66,14 @@ export function useShellAgents(session: SessionInfo | null, enabled = true): She
   const keys = useKeys(session);
   const key = enabled ? keys.agents : null;
   const read = useSwr(key, readAgents, { persist: true });
+  // The list kept in localStorage is shown before any read: tell the picture store about it too, or
+  // the avatars it draws would ask for pictures of agents the list says have none (a 404 each).
+  // Declared here, this runs before the caller's own setPicturesEnabled effect (AppShell, ChatApp),
+  // which reads the pictures the avatars asked for.
+  const listed = read.data;
+  useEffect(() => {
+    if (Array.isArray(listed)) pruneWith(listed);
+  }, [listed]);
   const refresh = useRefresh(key);
   return { ...read, refresh };
 }

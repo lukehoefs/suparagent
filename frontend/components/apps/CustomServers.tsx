@@ -80,13 +80,15 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
   });
 
   const header = (
-    <div className="flex items-start justify-between gap-2">
-      <div className="min-w-0">
+    // On a phone the pill takes a line of its own above the name, so the address gets the card's width.
+    <div className="flex items-start justify-between gap-2 max-sm:flex-col-reverse max-sm:items-start">
+      <div className="min-w-0 max-w-full">
         <h3 className="break-words text-[15px] font-semibold text-ink">
           {server.name}
           {qualifier ? <span className="ml-1.5 font-normal text-muted [overflow-wrap:anywhere]">({qualifier})</span> : null}
         </h3>
-        <p className="font-mono text-small text-muted [overflow-wrap:anywhere]">{endpointLabel(server.endpoint)}</p>
+        {/* One line, cut with an ellipsis (whole on hover), never broken mid-hostname. */}
+        <p title={endpointLabel(server.endpoint)} className="truncate font-mono text-small text-muted">{endpointLabel(server.endpoint)}</p>
       </div>
       <StatusPill status={pill.status}>{t(pill.key)}</StatusPill>
     </div>

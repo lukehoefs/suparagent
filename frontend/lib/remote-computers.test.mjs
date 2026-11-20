@@ -121,11 +121,11 @@ test('the viewer socket is the API address on ws or wss, with the ticket', () =>
   assert.equal(new URL(remoteComputerViewerUrl(5, 'a&b', 'http://localhost:3000/')).searchParams.get('ticket'), 'a&b');
 });
 
-test('status words and colours: online green, offline red, needs key amber, stopped red', () => {
+test('status words and colours: online green, offline red, needs key amber, stopped grey', () => {
   assert.equal(remoteComputerStatus('online'), 'done');
   assert.equal(remoteComputerStatus('offline'), 'denied');
   assert.equal(remoteComputerStatus('needs_key'), 'waiting');
-  assert.equal(remoteComputerStatus('disabled'), 'denied');
+  assert.equal(remoteComputerStatus('disabled'), 'idle');
   const en = computersMessages.en;
   for (const state of ['online', 'offline', 'needs_key', 'disabled']) {
     assert.ok(remoteStateKey(state) in en, state);
