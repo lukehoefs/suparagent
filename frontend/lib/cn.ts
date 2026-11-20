@@ -11,8 +11,8 @@ const twMerge = extendTailwindMerge({
       text: ["2xs", "caption", "small", "label", "body", "lead", "title", "h1", "h2", "h3", "heading", "d1", "d2", "chat"],
       spacing: ["control-sm", "control-md", "control", "touch"],
       container: ["measure"],
-      radius: ["field", "card", "pill", "inner", "chat"],
-      shadow: ["card", "pop", "float", "1", "2", "3", "accent"],
+      radius: ["xs", "inner", "field", "card", "panel", "chat", "pill"],
+      shadow: ["card", "pop", "float", "modal", "1", "2", "3", "accent"],
     },
     classGroups: {
       "bg-image": [{ bg: ["accent-gradient"] }],

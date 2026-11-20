@@ -87,10 +87,10 @@ export const dark: Palette = {
 
 /**
  * Corner radii, in points. `field` (inputs, buttons, chips) and `card` (bubbles, cards, blocks) are the web's
- * `--radius-field` and `--radius-card`, 0.625rem and 0.75rem at 16 points to the rem; `theme-drift.test.ts`
+ * `--radius-field` and `--radius-card`, 0.625rem and 0.875rem at 16 points to the rem; `theme-drift.test.ts`
  * checks them. `round` makes a circle of any small square.
  */
-export const radius = { field: 10, card: 12, round: 999 } as const;
+export const radius = { field: 10, card: 14, round: 999 } as const;
 
 /** The smallest a tappable control may be, in points (the platform guidelines say 44 on iOS and 48 dp on Android; 44 here, with `hitSlop` for a smaller-looking one). */
 export const touch = { min: 44 } as const;

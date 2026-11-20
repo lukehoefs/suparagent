@@ -27,3 +27,9 @@ test("cn knows the type steps and the reading measure", () => {
   assert.equal(cn("text-d2", "text-d1"), "text-d1");
   assert.equal(cn("max-w-full", "max-w-measure"), "max-w-measure");
 });
+
+test("cn knows the radius and the dialog shadow steps", () => {
+  assert.equal(cn("rounded-card", "rounded-panel"), "rounded-panel");
+  assert.equal(cn("rounded-xs", "rounded-field"), "rounded-field");
+  assert.equal(cn("shadow-pop", "shadow-modal"), "shadow-modal");
+});

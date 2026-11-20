@@ -70,27 +70,29 @@ html {
   --shadow-1-value: 0 1px 2px rgba(15,18,28,0.06), 0 1px 1px rgba(15,18,28,0.03);
   --shadow-2-value: 0 0 0 1px rgba(15,18,28,0.04), 0 2px 6px rgba(15,18,28,0.05), 0 10px 28px rgba(15,18,28,0.10);
   --shadow-3-value: 0 0 0 1px rgba(15,18,28,0.04), 0 6px 16px rgba(15,18,28,0.08), 0 28px 64px rgba(15,18,28,0.18);
-  /* Glass (the .glass utilities at the end of this file). The canvas wash is two soft blue-grey
-     glows down the left of the canvas, where it shows (behind the sidebar and the phone bar): a
-     cool tint at the top and a lighter glow at the bottom. Its chroma is what makes it visible, not
-     its darkness: success text on the bare canvas is already at 4.53:1, so the tint keeps the
-     canvas's luminance. The four fills are white at the opacity each surface can afford:
-     check-contrast lays each over its worst backdrop (mid-grey, the scrim over mid-grey, the wash,
-     content scrolling under a bar) and fails CI when a text token drops under AA. Lower an alpha
-     for more glass, raise it for less; the check says how far you can go. No token name followed
-     by a colon in these comments: scripts/check-contrast.mjs and the phone's theme test read them
-     as tokens. */
+  /* Glass (the .glass utilities at the end of this file), the same recipe over the graphite canvas.
+     The canvas wash is two soft blue-grey glows down the left of the canvas, where it shows
+     (behind the sidebar and the phone bar): a cool tint at the top and a lighter glow at the
+     bottom, at hue 218 under 6% chroma and within 4% of the canvas's lightness. Its chroma is what
+     makes it visible, not its darkness, so the status text on the canvas keeps its margin. The four
+     fills are white at the opacity each surface can afford: check-contrast lays each over its worst
+     backdrop (mid-grey, the scrim over mid-grey, the wash, content scrolling under a bar) and fails
+     CI when a text token drops under AA. Floating glass is 0.80 opaque, for wide text margins, and
+     carries a bright top highlight so it reads lit from above. The scrim and the shadows are
+     tinted with the graphite ink, not pure black. Lower an alpha for more glass,
+     raise it for less; the check says how far you can go. No token name followed by a colon in
+     these comments: scripts/check-contrast.mjs and the phone's theme test read them as tokens. */
   --wash-a: rgba(233,239,248,0.9);
   --wash-b: rgba(244,247,252,0.8);
-  --glass-bg: rgba(255,255,255,0.76);
+  --glass-bg: rgba(255,255,255,0.8);
   --glass-bg-strong: rgba(255,255,255,0.92);
-  --glass-bg-chrome: rgba(255,255,255,0.72);
-  --glass-bg-canvas: rgba(255,255,255,0.12);
+  --glass-bg-chrome: rgba(255,255,255,0.76);
+  --glass-bg-canvas: rgba(255,255,255,0.14);
   --glass-saturate: 1.3;
-  --glass-edge: inset 0 0 0 1px rgba(255,255,255,0.6);
-  --glass-highlight: inset 0 1px 0 rgba(255,255,255,0.9);
-  --glass-shadow: 0 2px 4px rgba(0,0,0,0.05), 0 4px 12px rgba(0,0,0,0.10);
-  --glass-scrim: rgba(0,0,0,0.28);
+  --glass-edge: inset 0 0 0 1px rgba(255,255,255,0.65);
+  --glass-highlight: inset 0 1px 0 rgba(255,255,255,0.95);
+  --glass-shadow: 0 2px 6px rgba(15,18,28,0.05), 0 10px 28px rgba(15,18,28,0.10);
+  --glass-scrim: rgba(8,10,16,0.28);
   color-scheme: light;
 }
 
@@ -146,24 +148,24 @@ html {
   --shadow-1-value: 0 1px 2px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.04);
   --shadow-2-value: 0 2px 6px rgba(0,0,0,0.38), 0 12px 32px rgba(0,0,0,0.48), inset 0 0 0 1px rgba(214,220,255,0.09);
   --shadow-3-value: 0 6px 16px rgba(0,0,0,0.45), 0 28px 72px rgba(0,0,0,0.58), inset 0 0 0 1px rgba(214,220,255,0.11);
-  /* Glass, dark blue-gray: the same recipe as the light theme. The wash lifts the canvas by under
-     4% lightness; the fills are a cool smoke a little darker than the panels they replace (hue
-     220, never indigo), dark enough that the translucent status pills keep 4.5:1 over a mid-grey
-     backdrop. The chrome fill is that smoke only while content runs under the bar; at rest a bar
-     takes the page colour (data-under="false" in the glass-chrome utility), as in the light theme.
-     --glass-edge takes the place of the inset rim in --shadow-float-value, so --glass-shadow is
-     that shadow without it. */
+  /* Glass, graphite smoke: the same recipe as the light theme. The wash lifts the canvas by under
+     4% lightness at hue 218; the fills are a cool graphite a little darker than the panels they
+     replace (never the accent's hue), dark enough that the translucent status pills keep 4.5:1
+     over a mid-grey backdrop. A faint cool rim and a brighter top edge catch the light. The chrome
+     fill is that smoke only while content runs under the bar; at rest a bar takes the page colour
+     (data-under="false" in the glass-chrome utility), as in the light theme. The glass edge takes
+     the place of the inset rim in the float shadow, so the glass shadow is that shadow without it. */
   --wash-a: rgba(28,36,50,0.3);
   --wash-b: rgba(20,25,33,0.2);
-  --glass-bg: rgba(20,22,26,0.78);
-  --glass-bg-strong: rgba(20,22,26,0.86);
-  --glass-bg-chrome: rgba(30,31,35,0.82);
-  --glass-bg-canvas: rgba(20,21,24,0.2);
+  --glass-bg: rgba(15,18,21,0.8);
+  --glass-bg-strong: rgba(21,23,27,0.88);
+  --glass-bg-chrome: rgba(19,21,25,0.82);
+  --glass-bg-canvas: rgba(12,13,16,0.2);
   --glass-saturate: 1.2;
-  --glass-edge: inset 0 0 0 1px rgba(255,255,255,0.12);
+  --glass-edge: inset 0 0 0 1px rgba(214,220,255,0.10);
   --glass-highlight: inset 0 1px 0 rgba(255,255,255,0.10);
-  --glass-shadow: 0 2px 4px rgba(0,0,0,0.35), 0 4px 12px rgba(0,0,0,0.50);
-  --glass-scrim: rgba(0,0,0,0.48);
+  --glass-shadow: 0 2px 6px rgba(0,0,0,0.38), 0 12px 32px rgba(0,0,0,0.48);
+  --glass-scrim: rgba(3,4,7,0.52);
   color-scheme: dark;
 }
 
@@ -280,18 +282,30 @@ html {
   --color-bubble-line: var(--bubble-user-line);
   --color-code: var(--code-bg);
   --color-scrim: var(--scrim);
-  --radius-field: 0.625rem;
-  --radius-card: 0.75rem;
+  /* Radius, concentric: a shape inside another takes the outer radius minus the padding between
+     them (a row with 4 px padding inside a 14 px card is 10, the field radius). xs for kbd and tiny
+     tags, inner for chips in fields and code spans, field for inputs, buttons, nav rows, tool cards
+     and tables, card for cards, rows, popovers, menus and toasts, panel for dialogs, sheets and the
+     palette frame, chat for the composer, pill for status pills, badges, chips and avatars. field
+     and card stay in rem: the phone's drift test reads them (mobile/src/lib/theme.ts radius). */
+  --radius-xs: 0.25rem;
   --radius-inner: 0.375rem;
-  --radius-chat: 1.75rem;
+  --radius-field: 0.625rem;
+  --radius-card: 0.875rem;
+  --radius-panel: 1.125rem;
+  --radius-chat: 1.5rem;
   --radius-pill: 9999px;
-  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
-  --shadow-pop: var(--shadow-float-value);
-  --shadow-float: var(--shadow-float-value);
-  /* Elevation steps (per-theme values in the theme blocks): 1 cards, 2 menus and popovers, 3 dialogs. */
+  /* Elevation, per-theme values in the theme blocks: 1 cards, raised rows and the active nav row,
+     2 menus, popovers, toasts, the composer and floating bars, 3 dialogs, sheets and the command
+     palette. The older names map onto the steps: card is 1, pop is 2, modal is 3; float keeps its
+     own value token (step 2 today), so the floating bars never turn into dialog shadows. */
   --shadow-1: var(--shadow-1-value);
   --shadow-2: var(--shadow-2-value);
   --shadow-3: var(--shadow-3-value);
+  --shadow-card: var(--shadow-1-value);
+  --shadow-pop: var(--shadow-2-value);
+  --shadow-float: var(--shadow-float-value);
+  --shadow-modal: var(--shadow-3-value);
   /* Type: one scale, 12 / 13 / 14 / 16 / 20 / 24 / 32 / 40. Inter for the interface and prose,
      Geist for headings and display (the base rule below puts it on h1-h3 and the heading steps).
      Each step carries its line height and tracking (tighter as the size grows), and the heading

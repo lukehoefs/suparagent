@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { arrangeNav, EMPTY_UI_CONFIG, themeCss } from "./ui-config.ts";
 
@@ -73,4 +74,35 @@ test("an accent change keeps the glass; a surface or text change makes that them
   assert.match(light, /--glass-filter: none;/);
   assert.match(light, /--wash-a: transparent;/);
   assert.ok(!dark.includes("--glass-"));
+});
+
+// The custom properties in the first rule after `marker` whose selector contains `selector`.
+function declared(css, marker, selector = ":root[data-theme]") {
+  const at = css.indexOf(marker);
+  assert.ok(at >= 0, `found ${marker}`);
+  const open = css.indexOf("{", css.indexOf(selector, at));
+  const close = css.indexOf("}", open);
+  const found = {};
+  for (const m of css.slice(open + 1, close).matchAll(/--([\w-]+)\s*:\s*([^;]+);/g)) found[m[1]] = m[2].trim();
+  return found;
+}
+
+test("solid glass for agent colours matches the stylesheet's own fallbacks, for every glass fill", () => {
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const theme = declared(css, ':root,\n:root[data-theme="light"]', "{");
+  const fills = Object.keys(theme).filter((name) => name.startsWith("glass-bg") || name === "glass-scrim").sort();
+  assert.deepEqual(fills, ["glass-bg", "glass-bg-canvas", "glass-bg-chrome", "glass-bg-strong", "glass-scrim"]);
+  const washes = Object.keys(theme).filter((name) => name.startsWith("wash-"));
+  assert.deepEqual(washes, ["wash-a", "wash-b"]);
+  const agent = declared(themeCss({ ...EMPTY_UI_CONFIG, theme: { light: { "bg-app": "#fdf6e3" }, dark: {} } }), "{", "{");
+  for (const name of washes) assert.equal(agent[name], "transparent", `an agent theme clears --${name}`);
+  const glass = Object.fromEntries(Object.entries(agent).filter(([name]) => name.startsWith("glass-")));
+  for (const name of fills) assert.ok(name in glass, `an agent theme makes --${name} solid`);
+  assert.equal(glass["glass-filter"], "none");
+  // No backdrop filter, and reduced transparency or print: the same solid surfaces.
+  assert.deepEqual(declared(css, "@supports not ((backdrop-filter"), glass);
+  assert.deepEqual(declared(css, "@media (prefers-reduced-transparency: reduce), print"), glass);
+  // Forced colours: every fill is the system canvas.
+  const forced = declared(css, "@media (forced-colors: active) {\n  :root");
+  for (const name of fills.filter((n) => n !== "glass-scrim")) assert.equal(forced[name], "Canvas");
 });
