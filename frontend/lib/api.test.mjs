@@ -217,3 +217,20 @@ test('getNotificationPreferences and updateNotificationPreferences call the righ
   assert.equal(body.desktop_enabled, false);
   assert.equal(body.sound_enabled, true);
 });
+
+test('a local computer screenshot can be read as bytes, abortably, with the API error kept', async () => {
+  const requests = [];
+  globalThis.fetch = async (url, init) => {
+    requests.push({ url: String(url), init });
+    return new Response(new Blob(['jpeg bytes'], { type: 'image/jpeg' }), { status: 200 });
+  };
+  const controller = new AbortController();
+  const blob = await api.computerScreenshotBlob(7, controller.signal);
+  assert.equal(await blob.text(), 'jpeg bytes');
+  assert.equal(new URL(requests[0].url).pathname, '/api/v1/computers/7/screenshot');
+  assert.equal(requests[0].init.credentials, 'include');
+  assert.equal(requests[0].init.signal, controller.signal);
+
+  rejectWith({ detail: { error_code: 'capture_busy', message: 'Screen capture budget reached.' } }, 429, 'Too Many Requests');
+  await assert.rejects(api.computerScreenshotBlob(7), (err) => err instanceof ApiError && err.status === 429 && err.code === 'capture_busy');
+});
