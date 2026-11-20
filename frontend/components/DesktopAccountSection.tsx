@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ApiError, request } from "@/lib/api";
+import { clearAndReload } from "@/lib/swr";
 import type { DesktopAccountStatus } from "./DesktopAccountLogin";
 import { DesktopAccountDanger } from "./DesktopAccountDanger";
 import { Banner } from "@/components/ui/Banner";
@@ -25,8 +26,8 @@ export function DesktopAccountSection() {
     {error && <Banner tone="danger">{error}</Banner>}
     {account?.signed_in && <Button disabled={busy} onClick={() => {
       setBusy(true); setError(null);
-      void request<{ revoked: boolean }>("/desktop-account/logout", { method: "POST" }).then(() => window.location.reload()).catch(err => { setError(err instanceof Error ? `Could not sign out. ${err.message}` : "Could not sign out."); setBusy(false); });
+      void request<{ revoked: boolean }>("/desktop-account/logout", { method: "POST" }).then(clearAndReload).catch(err => { setError(err instanceof Error ? `Could not sign out. ${err.message}` : "Could not sign out."); setBusy(false); });
     }}>{busy ? "Signing out…" : "Sign out of app account"}</Button>}
-    {account?.signed_in && <div className="space-y-2"><DesktopAccountDanger kind="reset" onDone={() => window.location.reload()} /><DesktopAccountDanger kind="delete" onDone={() => window.location.reload()} /></div>}
+    {account?.signed_in && <div className="space-y-2"><DesktopAccountDanger kind="reset" onDone={clearAndReload} /><DesktopAccountDanger kind="delete" onDone={clearAndReload} /></div>}
   </section>;
 }

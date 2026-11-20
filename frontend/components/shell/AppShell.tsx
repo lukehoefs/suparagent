@@ -335,7 +335,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             // The phone bar (design: MobileToday.html): 56 px under the safe area, 16 px left, 8 px right.
             // glass-canvas: a little translucent over the canvas wash; nothing scrolls under it, so no blur.
             <div className="flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center justify-between border-b border-line glass-canvas pl-4 pr-2 pt-[env(safe-area-inset-top)]">
-              <Wordmark className="text-[18px]" />
+              <Wordmark height={24} />
               <div className="flex items-center gap-1">
                 {pillCount > 0 && (
                   <Link

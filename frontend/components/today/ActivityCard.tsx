@@ -58,14 +58,16 @@ export function ActivityCard({
           const text = <span className="line-clamp-2 break-words">{item.title}</span>;
           return (
             <li key={item.id} className="flex gap-2.5 text-label">
-              <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-line-strong" />
+              {/* On the first line of the title, which sits 4 px lower on a phone (py-1 below). */}
+              <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-line-strong max-sm:mt-[11px]" />
               <span className="min-w-0 flex-1">
                 {href ? (
                   <Link href={href} onClick={() => open(group)} className="text-ink underline-offset-2 hover:underline max-sm:inline-block max-sm:min-h-touch max-sm:py-1">
                     {text}
                   </Link>
                 ) : (
-                  <span className="text-ink">{text}</span>
+                  // The same box as a linked row, so every row keeps one rhythm on a phone.
+                  <span className="text-ink max-sm:inline-block max-sm:min-h-touch max-sm:py-1">{text}</span>
                 )}
                 <span className="flex items-center gap-1.5 text-small text-muted">
                   <time dateTime={item.created_at}>{format.when(item.created_at, now)}</time>

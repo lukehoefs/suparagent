@@ -13,6 +13,7 @@ import {
   Share2,
   Zap,
 } from "lucide-react";
+import { PersonAvatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
@@ -26,16 +27,15 @@ import {
   type ProfileStats,
   type UserProfile,
 } from "@/lib/profile";
-import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { request } from "@/lib/api";
+import { clearAndReload } from "@/lib/swr";
 import { copyToClipboard } from "@/lib/clipboard";
 import { identityVar } from "@/lib/identity";
-import { useT } from "@/lib/use-i18n";
 import { Applies } from "./Applies";
 import { LanguageSettings } from "./LanguageSettings";
 import { SaveBar } from "./SaveBar";
 import { SavedConfirmation, useSavedConfirmation } from "./SavedConfirmation";
-import { SettingsCard } from "./SettingsCard";
+import { ThemeCard } from "./ThemeCard";
 
 // Each provider wears an agent identity colour (app/globals.css --identity-N), from the lighter of
 // the two tiers so its bar and dot read on the dark card too: umber for Anthropic, slate for Google,
@@ -81,61 +81,27 @@ function providerColor(provider: string): string {
 }
 
 /* ─── Avatar Component ─── */
+// The person's face: the shared PersonAvatar (the same disc as in the sidebar footer and on Members).
 function UserAvatar({
   user,
-  size = 72,
-  className = "",
+  className,
 }: {
   user: { name?: string | null; avatar_url?: string | null; email?: string | null };
-  size?: number;
   className?: string;
 }) {
-  const displayName = user.name?.trim() || user.email?.split("@")[0] || "User";
-  const initials =
-    displayName
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((w) => w[0]?.toUpperCase())
-      .join("") || "U";
-
-  if (user.avatar_url) {
-    return (
-      <img
-        src={user.avatar_url}
-        alt={displayName}
-        width={size}
-        height={size}
-        style={{ width: size, height: size }}
-        className={`rounded-full object-cover ring-2 ring-line ${className}`}
-      />
-    );
-  }
-
-  return (
-    <div
-      style={{ width: size, height: size }}
-      className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-tr from-accent/80 to-accent text-accent-fg font-semibold shadow-inner ${className}`}
-    >
-      <span style={{ fontSize: size * 0.38 }}>{initials}</span>
-    </div>
-  );
+  const displayName = user.name?.trim() || user.email?.split("@")[0] || null;
+  return <PersonAvatar name={displayName} picture={user.avatar_url} className={className} />;
 }
 
 /* ─── Skeleton Component ─── */
 // Appearance and the app's language: saved in this browser for you, not for the workspace, so they sit
 // with your profile. Each applies at once; when it applies and that it saved read in the card's header.
 function BrowserPreferences() {
-  const t = useT();
   const confirmation = useSavedConfirmation();
   return (
     <div className="flex flex-col gap-5">
       <div id="setting-general-appearance" data-setting-id="setting-general-appearance" data-setting-container tabIndex={-1}>
-        <SettingsCard
-          title={t("appSettings.general.appearance")}
-          description={t("appSettings.general.appearanceHelp")}
-          action={<ThemeToggle onChange={() => confirmation.showSaved("theme")} />}
-          meta={<><Applies when="now" /><SavedConfirmation visible={confirmation.saved.has("theme")} /></>}
-        />
+        <ThemeCard />
       </div>
       <div id="setting-general-language" data-setting-id="setting-general-language" data-setting-container tabIndex={-1} onChange={() => confirmation.showSaved("language")}>
         <LanguageSettings meta={<><Applies when="now" /><SavedConfirmation visible={confirmation.saved.has("language")} /></>} />
@@ -279,7 +245,7 @@ export function ProfileSettings() {
     setSigningOut(true);
     try {
       await request("/desktop-account/logout", { method: "POST" });
-      window.location.reload();
+      clearAndReload();
     } catch (err) {
       setError(err instanceof Error ? `Could not sign out: ${err.message}` : "Could not sign out.");
       setSigningOut(false);
@@ -312,7 +278,7 @@ export function ProfileSettings() {
         className="flex flex-col gap-4 rounded-xl border border-line bg-raised p-6 sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="flex items-center gap-4 min-w-0">
-          <UserAvatar user={{ name: accountName, avatar_url: profile?.avatar_url, email: profile?.email }} size={76} />
+          <UserAvatar user={{ name: accountName, avatar_url: profile?.avatar_url, email: profile?.email }} className="size-[76px]" />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h3 className="truncate text-xl font-semibold text-ink">{accountName}</h3>
@@ -357,7 +323,7 @@ export function ProfileSettings() {
                 <span className="text-2xl font-bold tracking-tight text-ink">
                   {formatCompact(displayStats.tokens)}
                 </span>
-                <span className="block text-[11px] text-faint mt-0.5">Past year</span>
+                <span className="block text-2xs text-faint mt-0.5">Past year</span>
               </dd>
             </div>
 
@@ -370,7 +336,7 @@ export function ProfileSettings() {
                 <span className="text-2xl font-bold tracking-tight text-ink">
                   {displayStats.peak ? formatCompact(displayStats.peak.tokens) : "–"}
                 </span>
-                <span className="block text-[11px] text-faint mt-0.5">
+                <span className="block text-2xs text-faint mt-0.5">
                   {displayStats.peak ? formatDateShort(displayStats.peak.date) : "None yet"}
                 </span>
               </dd>
@@ -385,7 +351,7 @@ export function ProfileSettings() {
                 <span className="text-2xl font-bold tracking-tight text-ink">
                   {formatCompact(displayStats.messages)}
                 </span>
-                <span className="block text-[11px] text-faint mt-0.5">Past year</span>
+                <span className="block text-2xs text-faint mt-0.5">Past year</span>
               </dd>
             </div>
 
@@ -398,13 +364,14 @@ export function ProfileSettings() {
                 <span className="text-2xl font-bold tracking-tight text-ink">
                   {displayStats.currentStreak} {displayStats.currentStreak === 1 ? "day" : "days"}
                 </span>
-                <span className="block text-[11px] text-faint mt-0.5">
+                <span className="block text-2xs text-faint mt-0.5">
                   {displayStats.currentStreakStart ? `Since ${formatDateShort(displayStats.currentStreakStart)}` : "Start working today"}
                 </span>
               </dd>
             </div>
 
-            <div className="group rounded-xl border border-line bg-raised p-4 transition-colors hover:border-line/80">
+            {/* The fifth card spans both columns on a phone, so it does not sit alone in a half. */}
+            <div className="group rounded-xl border border-line bg-raised p-4 transition-colors hover:border-line/80 max-sm:col-span-2">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
                 <Flame size={14} className="text-accent-text" />
                 <span>Longest streak</span>
@@ -413,7 +380,7 @@ export function ProfileSettings() {
                 <span className="text-2xl font-bold tracking-tight text-ink">
                   {displayStats.longestStreak} {displayStats.longestStreak === 1 ? "day" : "days"}
                 </span>
-                <span className="block text-[11px] text-faint mt-0.5 truncate">
+                <span className="block text-2xs text-faint mt-0.5 truncate">
                   {displayStats.longestStreakDates
                     ? `${formatDateShort(displayStats.longestStreakDates.start)} – ${formatDateShort(displayStats.longestStreakDates.end)}`
                     : "No streaks yet"}
@@ -581,7 +548,7 @@ export function ProfileSettings() {
 
         {profile?.email && (
           <div className="pt-2">
-            <DesktopAccountDanger kind="reset" onDone={() => window.location.reload()} />
+            <DesktopAccountDanger kind="reset" onDone={clearAndReload} />
           </div>
         )}
       </section>
@@ -695,7 +662,7 @@ function ProfileHeatmap({ days }: { days: ProfileDay[] }) {
     <div className="relative overflow-x-auto pb-1">
       {/* Month labels */}
       <div
-        className="grid text-[11px] text-muted mb-1"
+        className="grid text-2xs text-muted mb-1"
         style={{
           gridTemplateColumns: `repeat(${columns.length}, 13px)`,
           gap: "3px",
@@ -833,7 +800,7 @@ function ProfileEditDialog({
       <form id="profile-edit-form" onSubmit={handleSave} className="space-y-4">
         {/* Avatar Picker */}
         <div className="flex flex-col items-center gap-2 pb-2">
-          <UserAvatar user={{ name, avatar_url: avatarUrl }} size={84} />
+          <UserAvatar user={{ name, avatar_url: avatarUrl }} className="size-[84px]" />
           <div className="flex items-center gap-2 pt-1">
             <Button
               type="button"
@@ -959,7 +926,7 @@ function ProfileShareDialog({
         {/* Preview Card */}
         <div className="rounded-xl border border-line bg-surface p-5 space-y-3 font-sans">
           <div className="flex items-center gap-3">
-            <UserAvatar user={{ name, avatar_url: profile?.avatar_url }} size={44} />
+            <UserAvatar user={{ name, avatar_url: profile?.avatar_url }} className="size-11" />
             <div>
               <div className="font-semibold text-ink leading-tight">{name}</div>
               <div className="text-xs text-muted">lukethomas Milestones</div>

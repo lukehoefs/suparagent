@@ -11,7 +11,8 @@ export function ApprovalsSettings() {
     <span id="setting-approvals-rules" className="sr-only" />
     <span id="setting-approvals-decisions" className="sr-only" />
     <span id="setting-approvals-health" className="sr-only" />
-    <SettingsCard title={t("approvals.title")} description={t("approvals.explanation")}>
+    {/* No description here: the rules tab opens with the fuller explanation of the same rules. */}
+    <SettingsCard title={t("approvals.title")}>
       <Applies when="now" />
       <ApprovalsTabs />
     </SettingsCard>

@@ -9,6 +9,7 @@ import { customPageHref, setUiConfig, type UiConfigResponse, type UiRevision } f
 import { useUiConfig } from "@/lib/use-ui-config";
 import { useT } from "@/lib/use-i18n";
 import { SettingsCard } from "./SettingsCard";
+import { ThemeCard } from "./ThemeCard";
 
 function when(iso: string | null): string {
   if (!iso) return "";
@@ -58,6 +59,8 @@ export function AppearanceSettings() {
 
   return (
     <div className="flex flex-col gap-6">
+      {/* Light or dark first: this is where people look for it. */}
+      <ThemeCard />
       <SettingsCard
         title={t("uiCustom.title")}
         description={t("uiCustom.description")}

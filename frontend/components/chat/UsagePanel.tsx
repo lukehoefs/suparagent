@@ -121,7 +121,7 @@ export function UsageView() {
                   <p className="text-xs text-muted">Input tokens</p>
                   <p className="text-lg tabular-nums">{formatTokens(total.input_tokens)}</p>
                   {total.cache_read_input_tokens + total.cache_creation_input_tokens > 0 && (
-                    <p className="text-[11px] text-muted">
+                    <p className="text-2xs text-muted">
                       + {formatTokens(total.cache_read_input_tokens + total.cache_creation_input_tokens)} cached
                     </p>
                   )}

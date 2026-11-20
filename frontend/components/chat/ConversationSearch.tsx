@@ -83,8 +83,8 @@ export function ConversationSearch({
               aria-label={t("palette.open")}
               className="absolute right-2 flex cursor-pointer items-center gap-0.5 rounded-inner text-muted hover:text-ink touch:hidden"
             >
-              <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-line-strong px-1 font-sans text-[11px] font-medium">Ctrl</kbd>
-              <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-line-strong px-1 font-sans text-[11px] font-medium">K</kbd>
+              <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-line-strong px-1 font-sans text-2xs font-medium">Ctrl</kbd>
+              <kbd className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-line-strong px-1 font-sans text-2xs font-medium">K</kbd>
             </button>
           )}
           <input
@@ -168,7 +168,7 @@ export function ConversationSearch({
                       )}
                     </span>
                     {(hit.archived || (hit.agent_id != null && agentNames?.get(hit.agent_id))) && (
-                      <span className="mt-0.5 block text-[11px] text-faint">
+                      <span className="mt-0.5 block text-2xs text-faint">
                         {[
                           hit.agent_id != null ? agentNames?.get(hit.agent_id) : null,
                           hit.archived ? t("search.archived") : null,

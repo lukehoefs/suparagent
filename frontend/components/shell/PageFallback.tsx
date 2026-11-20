@@ -123,7 +123,7 @@ export function PageFallback({ kind = "page" }: { kind?: "page" | "chat" }) {
         {kind === "page" && (
           // The phone bar, as AppShell draws it below 768 px.
           <div className="flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center border-b border-line glass-canvas pl-4 pr-2 pt-[env(safe-area-inset-top)] md:hidden">
-            <Wordmark className="text-[18px]" />
+            <Wordmark height={24} />
           </div>
         )}
         <div className="min-h-0 flex-1 overflow-hidden bg-surface">

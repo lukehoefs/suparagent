@@ -13,6 +13,8 @@ import { usePageIn } from "@/components/shell/usePageIn";
 import { Badge } from "@/components/ui/Badge";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
+import { SELECTED } from "@/components/ui/control-styles";
+import { SettingsPageTitle } from "./SettingsCard";
 import { useVersionUpdate } from "@/lib/use-version-update";
 
 function matchingControl(scope: HTMLElement, hint: string): HTMLElement | null {
@@ -241,7 +243,7 @@ function SettingsFrame({ children }: { children: ReactNode }) {
                           aria-current={current ? "page" : undefined}
                           className={cn(
                             "flex h-[34px] items-center justify-between gap-2 rounded-field px-2.5 text-body font-medium transition-colors duration-(--dur-fast) touch:h-touch",
-                            current ? "bg-inset text-ink" : "text-muted hover:bg-inset hover:text-ink",
+                            current ? SELECTED : "text-muted hover:bg-hover hover:text-ink",
                           )}
                         >
                           <span className="truncate">{t(item.labelKey)}</span>
@@ -265,7 +267,9 @@ function SettingsFrame({ children }: { children: ReactNode }) {
             <h2 className="text-h2 font-semibold text-ink">{t(`settingsNav.${active.id}`)}</h2>
             <p className="mt-1 max-w-[65ch] text-body text-muted">{t(`settingsPage.summary.${active.id}`)}</p>
           </div>
-          <SettingsErrorBoundary key={active.href}>{children}</SettingsErrorBoundary>
+          <SettingsPageTitle.Provider value={t(`settingsNav.${active.id}`)}>
+            <SettingsErrorBoundary key={active.href}>{children}</SettingsErrorBoundary>
+          </SettingsPageTitle.Provider>
         </div>
       </div>
     </div>

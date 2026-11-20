@@ -1,6 +1,6 @@
 "use client";
 
-import { SquareCheck } from "lucide-react";
+import { Check, SquareCheck } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { ApiError } from "@/lib/api";
@@ -102,14 +102,20 @@ export function DueTasksSection({
           return (
             <li key={task.key} className="flex min-w-0 items-center gap-2.5 border-b border-line px-4 py-2 last:border-b-0 max-sm:min-h-touch max-sm:py-0">
               <label className="-m-2 inline-flex size-8 shrink-0 cursor-pointer items-center justify-center has-[:disabled]:cursor-not-allowed max-sm:size-11 touch:size-11">
-                <input
-                  type="checkbox"
-                  checked={task.done}
-                  disabled={!done || busy !== null}
-                  aria-label={t(task.done ? "today.tasks.markNotDone" : "today.tasks.markDone", { title })}
-                  onChange={() => void toggle(task)}
-                  className="size-4 cursor-pointer accent-(--accent) disabled:cursor-not-allowed"
-                />
+                {/* The design's checkbox (18 px, 5 px corners): a hollow box with a 3:1 edge in both
+                    themes (a native one renders as a filled grey square in dark), the flat accent
+                    with a white check when done. */}
+                <span className="relative inline-flex">
+                  <input
+                    type="checkbox"
+                    checked={task.done}
+                    disabled={!done || busy !== null}
+                    aria-label={t(task.done ? "today.tasks.markNotDone" : "today.tasks.markDone", { title })}
+                    onChange={() => void toggle(task)}
+                    className="peer size-[18px] cursor-pointer appearance-none rounded-[5px] border-[1.5px] border-line-field bg-raised transition-colors duration-(--dur-fast) checked:border-accent checked:bg-accent disabled:cursor-not-allowed disabled:border-line-strong disabled:bg-inset disabled:checked:border-faint disabled:checked:bg-faint"
+                  />
+                  <Check size={12} strokeWidth={3} aria-hidden="true" className="pointer-events-none absolute inset-0 m-auto hidden text-white peer-checked:block" />
+                </span>
               </label>
               {/* The whole row's height on a phone, so a tap beside the title opens the task too. */}
               <Link

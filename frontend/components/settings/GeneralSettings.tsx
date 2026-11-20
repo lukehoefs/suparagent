@@ -11,6 +11,9 @@ import { useT } from "@/lib/use-i18n";
 import { SettingsCard } from "./SettingsCard";
 import { WorkspaceCard } from "./workspace/WorkspaceCard";
 
+// A text link that is 44 px tall on a touch screen.
+const LINK = "inline-flex items-center text-sm text-accent-text hover:underline touch:min-h-11";
+
 export function GeneralSettings() {
   const t = useT();
   return <div className="flex flex-col gap-5">
@@ -24,8 +27,8 @@ export function GeneralSettings() {
         description={t("appSettings.general.gettingStartedHelp")}
         action={(
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-            <Link className="text-sm text-accent-text hover:underline" href="/onboarding/">{t("appSettings.general.openSetup")}</Link>
-            <Link className="text-sm text-accent-text hover:underline" href={DOCS_HREF}>{t("settingsNav.docs")}</Link>
+            <Link className={LINK} href="/onboarding/">{t("appSettings.general.openSetup")}</Link>
+            <Link className={LINK} href={DOCS_HREF}>{t("settingsNav.docs")}</Link>
           </div>
         )}
       />

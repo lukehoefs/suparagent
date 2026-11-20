@@ -285,3 +285,10 @@ export function createCache({
 
 /** The page's one cache. */
 export const swr: SwrCache = createCache();
+
+/** Signing out by a path other than auth.logout (the desktop account's sign-out, reset and delete):
+ *  forget every kept list (agent names, conversation titles) before the page reloads signed out. */
+export function clearAndReload(): void {
+  swr.clear();
+  window.location.reload();
+}

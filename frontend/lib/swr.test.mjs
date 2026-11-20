@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { cacheKey, createCache, STORAGE_PREFIX } from "./swr.ts";
 
 // A read the test settles by hand, so the order of answers is under its control.
@@ -265,4 +268,15 @@ test("an entry evicted and made again is not overwritten by its old read", async
   slow.resolve("old");
   await tick();
   assert.equal(cache.peek("k").data, "new");
+});
+
+test("every desktop sign-out path forgets the kept lists before it reloads", () => {
+  const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const read = (file) => readFileSync(path.join(root, file), "utf8");
+  assert.match(read("lib/swr.ts"), /export function clearAndReload\(\): void \{\s*swr\.clear\(\);\s*window\.location\.reload\(\);/);
+  for (const file of ["components/DesktopAccountSection.tsx", "components/settings/ProfileSettings.tsx"]) {
+    const source = read(file);
+    assert.doesNotMatch(source, /window\.location\.reload\(\)/, `${file} reloads without clearing the cache`);
+    assert.match(source, /clearAndReload/, `${file} does not use clearAndReload`);
+  }
 });

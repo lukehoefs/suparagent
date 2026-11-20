@@ -127,7 +127,9 @@ export function TaskCard({
   // rest of the line on their own. Any other time beside a state is `optional`: it shows only when
   // it fits whole (see the line below), since the state says more about the card.
   const meta: { key: string; node: ReactNode; optional?: boolean }[] = [];
-  if (assignee !== null) meta.push({ key: "who", node: <span className="min-w-[1.5em] shrink-[1000] truncate">{assignee}</span> });
+  // On a phone the face beside the card already says who, and a name cut to "A…" says nothing: the
+  // name is left to screen readers there, and the line starts with the state.
+  if (assignee !== null) meta.push({ key: "who", node: <span className="min-w-[1.5em] shrink-[1000] truncate max-sm:sr-only">{assignee}</span> });
   if (state && word) {
     // A failed, interrupted or missed attempt says what the lane does not: the word in the status
     // colour. The other states refine the lane, whose count carries the colour: the dot carries the
@@ -225,8 +227,8 @@ export function TaskCard({
                   </span>
                 </span>
               ) : (
-                <span key={part.key} className="inline-flex min-w-0 items-center gap-1 ps-1">
-                  <span aria-hidden="true" className="shrink-0">·</span>
+                <span key={part.key} className={cn("inline-flex min-w-0 items-center gap-1 ps-1", index === 1 && meta[0].key === "who" && "max-sm:ps-0")}>
+                  <span aria-hidden="true" className={cn("shrink-0", index === 1 && meta[0].key === "who" && "max-sm:hidden")}>·</span>
                   {part.node}
                 </span>
               ))}

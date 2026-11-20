@@ -1467,7 +1467,7 @@ export function ChatApp() {
             // agents, pages); the menu sheet holds the conversations with their search. Translucent
             // chrome on the canvas (glass-canvas), with its hairline.
             <div className="flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center justify-between border-b border-line glass-canvas pl-4 pr-2 pt-[env(safe-area-inset-top)]">
-              <Wordmark className="text-[18px]" />
+              <Wordmark height={24} />
               <div className="flex items-center gap-1">
                 {/* The phone's 44 px buttons, in ink, as in AppShell's bar (MobileToday.html). */}
                 <IconButton label={t("search.placeholder")} onClick={openCommandPalette} className="size-11 text-ink">
@@ -1492,8 +1492,10 @@ export function ChatApp() {
         <div ref={measureChrome} data-under={contentUnder} className={scrollUnder ? "absolute inset-x-0 top-0 z-1 glass-chrome" : "shrink-0"}>
           {buildHeader(true, true)}
           {/* On a phone the header's "Conversational partner" says it (design: MobileChat.html). On a
-              wider window the page keeps the design's 24px of air above and below it (Chat.html). */}
-          {headerAgent && <ModeLine agent={headerAgent} className="hidden bg-transparent sm:mt-6 sm:flex" />}
+              wider window the page keeps the design's 24px of air above and below it (Chat.html).
+              The strip and its air are solid page colour, not glass: the transcript scrolling under
+              a line of small text blurred into a grey smudge behind it. */}
+          {headerAgent && <ModeLine agent={headerAgent} className="hidden sm:flex sm:pt-8" />}
           {/* Empty, and hidden, unless one of these shows; over a conversation its hairline ends the bar. */}
           <div className={cn("empty:hidden", scrollUnder && "border-b border-line pb-3")}>
             {/* Offline: sending and answering approvals wait for the connection (as in AppShell). */}

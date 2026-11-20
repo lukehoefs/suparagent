@@ -99,14 +99,16 @@ export function WordmarkSvg({ height, className, decorative }: LogoProps & { hei
   );
 }
 
-// The mark beside the wordmark: 22 px in the sidebar header, 20 on the phone bar, 28-32 on sign-in.
+// The mark beside the wordmark: 22 px in the sidebar header, 24 on the phone bar, 28-32 on sign-in.
+// Below 20 px the tile takes the favicon cut, as Mark does.
 export function Lockup({ height = 22, className, decorative }: LogoProps & { height?: LogoLength }) {
   const id = useGradientId();
+  const small = typeof height === "number" ? height < 20 : height.endsWith("px") && parseFloat(height) < 20;
   return (
     <svg viewBox={`0 0 ${LOCKUP_WIDTH} 64`} {...box(height, LOCKUP_WIDTH / 64)} className={cn("shrink-0", className)} {...named(decorative)}>
       <Gradient id={id} />
       <path d={TILE} fill={`url(#${id})`} className="forced-colors:hidden" />
-      <path d={GLYPH} fill="#fff" className="forced-colors:fill-[CanvasText]" />
+      <path d={small ? GLYPH_SMALL : GLYPH} fill="#fff" className="forced-colors:fill-[CanvasText]" />
       <path d={WORDMARK} transform={LOCKUP_WORDMARK} fill="currentColor" />
     </svg>
   );

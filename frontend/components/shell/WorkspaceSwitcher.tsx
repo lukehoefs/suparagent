@@ -135,7 +135,7 @@ export function WorkspaceSwitcher({ onNavigate }: { onNavigate?: () => void }) {
         <Building2 size={15} strokeWidth={1.7} aria-hidden="true" className="shrink-0 text-muted" />
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{current?.name ?? "Workspace"}</span>
-          {current && <span className="block text-[11px] text-muted">{roleLabel(current.role)}</span>}
+          {current && <span className="block text-2xs text-muted">{roleLabel(current.role)}</span>}
         </span>
         <ChevronsUpDown size={14} strokeWidth={1.7} aria-hidden="true" className="shrink-0 text-muted" />
       </button>
@@ -178,7 +178,7 @@ export function WorkspaceSwitcher({ onNavigate }: { onNavigate?: () => void }) {
                 >
                   <span className="min-w-0 flex-1">
                     <span className="block truncate">{w.name}</span>
-                    <span className="block text-[11px] text-muted">{roleLabel(w.role)}</span>
+                    <span className="block text-2xs text-muted">{roleLabel(w.role)}</span>
                   </span>
                   {w.active && <Check size={14} strokeWidth={1.7} aria-hidden="true" />}
                 </button>

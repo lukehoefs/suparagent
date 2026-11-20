@@ -65,11 +65,12 @@ export function RoutineCard({
     <article
       aria-labelledby={titleId}
       className={cn(
-        "relative flex flex-wrap items-center gap-x-3.5 gap-y-3 rounded-card border bg-raised px-4 py-3.5 transition-colors duration-(--dur-fast)",
+        // items-start: the face lines up with the title, not the middle of a long block of dates.
+        "relative flex flex-wrap items-start gap-x-3.5 gap-y-3 rounded-card border bg-raised px-4 py-3.5 transition-colors duration-(--dur-fast)",
         selected ? "border-accent" : "border-line hover:border-line-strong",
       )}
     >
-      <Avatar agentId={routine.agent_id} name={agent?.name ?? null} size="md" />
+      <Avatar agentId={routine.agent_id} name={agent?.name ?? null} size="md" className="mt-0.5" />
       <div className="flex min-w-0 flex-[1_1_240px] flex-col gap-0.5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h3 id={titleId} className="min-w-0 text-body font-semibold text-ink">
@@ -85,16 +86,22 @@ export function RoutineCard({
           </h3>
           <StatusPill status={status.tone}>{t(status.key)}</StatusPill>
         </div>
-        <p className="text-label text-muted [overflow-wrap:anywhere]">{facts.join(" · ")}</p>
+        {/* Each fact keeps to itself, so "Tijuana time" never splits and no line starts with a dot. */}
+        <p className="flex flex-wrap text-label text-muted">
+          {facts.map((fact, index) => (
+            <span key={index} className={cn("[overflow-wrap:anywhere] [text-wrap:pretty]", index > 0 && "before:mx-1 before:content-['·']")}>{fact}</span>
+          ))}
+        </p>
         {next && (
           <p className="text-small text-muted">
             {nextAround && next.dates ? (
               <>
                 {nextAround[0]}
+                {/* The dot belongs to the date after it, so a wrapped line never ends on a dangling " ·". */}
                 {next.dates.map((date, index) => (
                   <Fragment key={index}>
-                    {index > 0 && " · "}
-                    <span className="whitespace-nowrap">{date}</span>
+                    {index > 0 && " "}
+                    <span className={cn("whitespace-nowrap", index > 0 && "before:mr-1 before:content-['·']")}>{date}</span>
                   </Fragment>
                 ))}
                 {nextAround[1]}

@@ -119,7 +119,7 @@ export function JoinScreen() {
 
   if (invite === undefined) {
     return (
-      <SignInLayout>
+      <SignInLayout pitch={false}>
         <SignInHeading title={t("signin.joinTitle")} />
         <div role="status" className="flex flex-col gap-3">
           <span className="sr-only">{t("auth.loading")}</span>
@@ -132,7 +132,7 @@ export function JoinScreen() {
 
   if (done) {
     return (
-      <SignInLayout>
+      <SignInLayout pitch={false}>
         <SignInHeading title={t("signin.joinTitle")} />
         <Banner tone="success" title={t("signin.welcome")}>{t("signin.openingChats")}</Banner>
       </SignInLayout>
@@ -141,7 +141,7 @@ export function JoinScreen() {
 
   if (invite === null) {
     return (
-      <SignInLayout>
+      <SignInLayout pitch={false}>
         <SignInHeading title={t("signin.findTitle")} subtitle={t("signin.findSubtitle")} />
         <form onSubmit={acceptPasted} className="flex flex-col gap-5" noValidate>
           <Field label={t("signin.inviteLink")} error={pasteError ? say(pasteError) : undefined}>
@@ -162,7 +162,7 @@ export function JoinScreen() {
   const inviteRejected = error !== null && "key" in error && error.key === "signin.error.inviteInvalid";
 
   return (
-    <SignInLayout>
+    <SignInLayout pitch={false}>
       <div className="flex flex-col gap-3">
         {linkEmail && (
           <div className="flex items-center gap-2.5 rounded-card bg-inset px-3 py-2.5 text-[13px] text-ink">
@@ -204,7 +204,7 @@ export function JoinScreen() {
       <SignInFooter>
         {inviteRejected && (
           <p>
-            <button type="button" className={cn(SIGNIN_LINK, "disabled:cursor-not-allowed disabled:opacity-50")} onClick={pasteOtherLink} disabled={busy}>
+            <button type="button" className={cn(SIGNIN_LINK, "disabled:cursor-not-allowed disabled:text-faint disabled:no-underline")} onClick={pasteOtherLink} disabled={busy}>
               {t("signin.otherLink")}
             </button>
           </p>

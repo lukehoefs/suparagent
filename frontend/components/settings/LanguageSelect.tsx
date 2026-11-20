@@ -25,7 +25,7 @@ export function LanguageSelect({ compact = false }: { compact?: boolean }) {
         }
         title={t("language.label")}
         containerClassName="w-[4.25rem] sm:w-auto sm:min-w-28 shrink-0"
-        triggerClassName="h-9 touch:h-10 px-2 sm:px-3 gap-1.5 justify-center sm:justify-start bg-raised hover:bg-hover"
+        triggerClassName="h-9 touch:h-11 px-2 sm:px-3 gap-1.5 justify-center sm:justify-start bg-raised hover:bg-hover"
         menuClassName="min-w-44"
         chevronClassName="hidden sm:inline-block"
         leadingIcon={<Languages size={16} aria-hidden="true" />}
@@ -50,7 +50,7 @@ export function LanguageSelect({ compact = false }: { compact?: boolean }) {
         setLanguageChoice(event.target.value as (typeof LANGUAGE_CHOICES)[number])
       }
       containerClassName="w-auto min-w-40 shrink-0"
-      triggerClassName="h-9 min-w-40 text-sm"
+      triggerClassName="h-9 min-w-40 text-sm touch:h-11"
       menuClassName="min-w-40"
       leadingIcon={<Languages size={16} aria-hidden="true" />}
       options={options}

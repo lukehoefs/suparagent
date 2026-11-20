@@ -42,7 +42,7 @@ export function CalendarCard({ now, format, events, source }: { now: Date; forma
         <thead>
           <tr>
             {order.map((weekday) => (
-              <th key={weekday} scope="col" className="text-center text-[11px] font-normal text-muted">
+              <th key={weekday} scope="col" className="text-center text-2xs font-normal text-muted">
                 <abbr title={format.weekdays.long[weekday]} className="no-underline">{format.weekdays.narrow[weekday]}</abbr>
               </th>
             ))}

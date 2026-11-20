@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Inter } from "next/font/google";
 import { ToastProvider } from "@/components/ui/Toast";
 import { LANGUAGE_INIT_SCRIPT } from "@/lib/i18n";
-import { THEME_INIT_SCRIPT } from "@/lib/theme";
+import { THEME_COLOR, THEME_INIT_SCRIPT } from "@/lib/theme";
 import { SettingsShortcutMount } from "@/lib/use-settings-shortcut";
 import "./globals.css";
 
@@ -31,9 +31,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  // THEME_INIT_SCRIPT and applyTheme (lib/theme.ts) rewrite both for a fixed light or dark choice.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#eef1f5" },
-    { media: "(prefers-color-scheme: dark)", color: "#0c0d10" },
+    { media: "(prefers-color-scheme: light)", color: THEME_COLOR.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark },
   ],
 };
 
