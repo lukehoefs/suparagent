@@ -60,7 +60,7 @@ test("every button size is 44 px on a touch screen", () => {
 
 test("text fields have a 3:1 edge, a focus halo and an error halo, and no fade when disabled", () => {
   const control = words(CONTROL);
-  for (const c of ["border-line-field", "focus-visible:border-focus", "focus-visible:ring-3", "focus-visible:ring-(--focus-halo)", "aria-[invalid=true]:border-danger", "aria-[invalid=true]:ring-(--danger-halo)", "disabled:bg-inset", "disabled:text-faint", "touch:text-base"]) {
+  for (const c of ["border-line-field", "focus-visible:border-focus", "focus-visible:shadow-[0_0_0_1px_var(--focus)]", "focus-visible:ring-3", "focus-visible:ring-(--focus-halo)", "aria-[invalid=true]:border-danger", "aria-[invalid=true]:ring-(--danger-halo)", "disabled:bg-inset", "disabled:text-faint", "touch:text-base"]) {
     assert.ok(control.includes(c), `CONTROL lacks ${c}`);
   }
   assert.doesNotMatch(CONTROL, /opacity/);
@@ -68,7 +68,7 @@ test("text fields have a 3:1 edge, a focus halo and an error halo, and no fade w
   for (const c of control) assert.ok(merged.has(c), `cn dropped ${c} from CONTROL`);
   // The select's trigger matches the text fields.
   const select = source("components/ui/Select.tsx");
-  for (const c of ["border-line-field", "focus-visible:ring-(--focus-halo)", "data-[state=open]:ring-(--focus-halo)", "aria-[invalid=true]:ring-(--danger-halo)"]) {
+  for (const c of ["border-line-field", "focus-visible:shadow-[0_0_0_1px_var(--focus)]", "focus-visible:ring-(--focus-halo)", "data-[state=open]:ring-(--focus-halo)", "aria-[invalid=true]:ring-(--danger-halo)"]) {
     assert.ok(select.includes(c), `Select's trigger lacks ${c}`);
   }
 });

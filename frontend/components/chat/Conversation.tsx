@@ -10,6 +10,7 @@ import { announcement, groupToolCalls } from "@/lib/transcript-view";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { useToast } from "@/components/ui/Toast";
 import { useT } from "@/lib/use-i18n";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { workingPhase } from "@/lib/working-status";
@@ -37,6 +38,10 @@ import { DelegationCard, AgentCreatedCard, TeamNoticeCard, TeamSetupCard } from 
 
 const STICK_DISTANCE_PX = 80;
 const PHONE = "(max-width: 639px)";
+// A touch screen: no hover, so a slip of the thumb lands on a button with nothing to warn it.
+const TOUCH = "(hover: none), (pointer: coarse)";
+// How long a thumb's reply waits on a touch screen before it goes, with Undo in its toast.
+const REACT_GRACE_MS = 5000;
 
 // Says the few things worth hearing (an approval waiting, a finished answer, a failure) once,
 // in a visually hidden polite region. The transcript itself is not live: it would be re-read on
@@ -215,15 +220,51 @@ export function Conversation({
 
   const reactions = threadReactions.id === threadId ? threadReactions.map : loadThreadReactions(threadId);
 
+  const toast = useToast();
+  const touch = useMediaQuery(TOUCH, false);
+  // Thumbs waiting out their grace period, by message. Leaving the conversation drops them: a late
+  // reply must never land in another one.
+  const pendingReacts = useRef(new Map<string, number>());
+  useEffect(() => {
+    const pending = pendingReacts.current;
+    return () => {
+      for (const timer of pending.values()) window.clearTimeout(timer);
+      pending.clear();
+    };
+  }, [threadId]);
+  const sendReact = async (itemKey: string, reaction: ReactionKind) => {
+    if (!await onReactionReply(formatReactionReply(reaction))) return;
+    const next = saveThreadReaction(threadId, itemKey, reaction);
+    setThreadReactions({ id: threadId, map: next });
+  };
   const handleReact = async (itemKey: string, reaction: ReactionKind) => {
     if (reactions[itemKey] === reaction) {
       const next = saveThreadReaction(threadId, itemKey, null);
       setThreadReactions({ id: threadId, map: next });
       return;
     }
-    if (!await onReactionReply(formatReactionReply(reaction))) return;
-    const next = saveThreadReaction(threadId, itemKey, reaction);
-    setThreadReactions({ id: threadId, map: next });
+    if (!touch) {
+      await sendReact(itemKey, reaction);
+      return;
+    }
+    // A thumb sends a reply to the agent, and on a phone it sits a finger's width from Copy: the
+    // reply waits a few seconds in a toast that says what it sends, with Undo, before it goes.
+    if (pendingReacts.current.has(itemKey)) return;
+    const timer = window.setTimeout(() => {
+      pendingReacts.current.delete(itemKey);
+      void sendReact(itemKey, reaction);
+    }, REACT_GRACE_MS);
+    pendingReacts.current.set(itemKey, timer);
+    toast(t(reaction === "thumbs_up" ? "chat.reaction.replyThumbsUp" : "chat.reaction.replyThumbsDown"), "info", {
+      durationMs: REACT_GRACE_MS,
+      action: {
+        label: t("common.undo"),
+        onClick: () => {
+          window.clearTimeout(timer);
+          pendingReacts.current.delete(itemKey);
+        },
+      },
+    });
   };
 
   const working = transcript.runningTurnId !== null && !transcript.typing;

@@ -334,7 +334,7 @@ function EngineDetails({
             />
             {engine.config && engine.id !== "antigravity" && (
               <div>
-                <Button className="text-danger" onClick={onForget}>{t("enginesPage.forget")}</Button>
+                <Button variant="deny" onClick={onForget}>{t("enginesPage.forget")}</Button>
               </div>
             )}
           </fieldset>

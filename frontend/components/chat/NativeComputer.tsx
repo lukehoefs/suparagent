@@ -33,8 +33,8 @@ export function NativeComputer({ agent, supported }: { agent: number; supported:
     {!supported && <p className="text-xs text-muted">Choose Claude to use native desktop tools.</p>}
     {error && <p role="alert">{error}</p>}
     <div className="flex flex-wrap gap-2">
-      <button className="rounded border border-line px-2 py-1 disabled:opacity-50" disabled={busy || (!supported && !status.enabled)} onClick={() => void act(status.enabled ? "disable" : "enable")}>{status.enabled ? "Disable native desktop" : "Enable for this agent…"}</button>
-      {status.enabled && <button className="rounded border border-line px-2 py-1 disabled:opacity-50" disabled={busy} onClick={() => void act(status.held ? "release" : "take")}>{status.held ? "Hand control back" : "Take control"}</button>}
+      <button className="rounded border border-line px-2 py-1 disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint" disabled={busy || (!supported && !status.enabled)} onClick={() => void act(status.enabled ? "disable" : "enable")}>{status.enabled ? "Disable native desktop" : "Enable for this agent…"}</button>
+      {status.enabled && <button className="rounded border border-line px-2 py-1 disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint" disabled={busy} onClick={() => void act(status.held ? "release" : "take")}>{status.held ? "Hand control back" : "Take control"}</button>}
     </div>
   </section>;
 }

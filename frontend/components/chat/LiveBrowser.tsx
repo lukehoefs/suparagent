@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, browserViewerUrl } from "@/lib/api";
 import { canDrive, framePoint, keyMessage, mouseMessage, navMessage, parseServerText, retryDelayMs, shouldStream, textMessage, PAUSED_NOTE, viewNote, viewState, wheelMessage, type FrameSize, type ViewEvent, type ViewState } from "@/lib/browser-view";
 
-const BUTTON = "cursor-pointer rounded border border-line px-2 py-1 text-xs disabled:opacity-50";
+const BUTTON = "cursor-pointer rounded border border-line px-2 py-1 text-xs disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint";
 
 // Watch the agent's browser on this machine, and take it over only when you choose to. Watching streams the page
 // and relays nothing, so the agent keeps working; Take control is a lease, as for the desktop view: while you hold

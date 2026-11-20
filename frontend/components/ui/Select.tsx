@@ -323,12 +323,12 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(
               onBlur={onBlur}
               onFocus={onFocus}
               className={cn(
-                // The text fields' look (CONTROL in ./control-styles): a line-field edge, the focus
+                // The text fields' look (CONTROL in ./control-styles): a line-field edge, the 2 px focus
                 // edge and halo when focused from the keyboard or open, the danger edge and halo
                 // under aria-invalid, and the inset well with a faint value when disabled.
                 "flex w-full cursor-pointer items-center justify-between gap-2 rounded-field border border-line-field bg-raised px-3 py-2 text-left text-sm text-ink inset-shadow-[0_1px_1px_rgb(0_0_0/0.03)] transition-[border-color,box-shadow,background-color] duration-(--dur-fast) ease-(--ease-ui)",
-                "hover:border-faint focus-visible:border-focus focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-(--focus-halo)",
-                "data-[state=open]:border-focus data-[state=open]:ring-3 data-[state=open]:ring-(--focus-halo)",
+                "hover:border-faint focus-visible:border-focus focus-visible:shadow-[0_0_0_1px_var(--focus)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-(--focus-halo)",
+                "data-[state=open]:border-focus data-[state=open]:shadow-[0_0_0_1px_var(--focus)] data-[state=open]:ring-3 data-[state=open]:ring-(--focus-halo)",
                 "aria-[invalid=true]:border-danger aria-[invalid=true]:ring-3 aria-[invalid=true]:ring-(--danger-halo)",
                 "disabled:cursor-not-allowed disabled:border-line-strong disabled:bg-inset disabled:text-faint",
                 className,

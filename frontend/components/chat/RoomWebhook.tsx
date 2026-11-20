@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { useT } from "@/lib/use-i18n";
 
-const BTN = "rounded-field border border-line px-3 py-1.5 text-sm hover:bg-hover disabled:opacity-50";
+const BTN = "rounded-field border border-line px-3 py-1.5 text-sm not-disabled:hover:bg-hover disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint";
 
 /** Owner-only controls for the room webhook. The secret is shown once, right after it is created. */
 export function RoomWebhook({ room, onChanged }: { room: Room; onChanged?: () => void }) {

@@ -13,7 +13,7 @@ import { columnLabelKey } from "@/lib/tasks-board";
 import { useT } from "@/lib/use-i18n";
 
 // Copy: lib/locales/planner-editor-extra.ts (plannerEditor.*).
-const input = "w-full rounded-field border border-line bg-surface px-3 py-2 text-sm text-ink disabled:opacity-50";
+const input = "w-full rounded-field border border-line bg-surface px-3 py-2 text-sm text-ink disabled:cursor-not-allowed disabled:bg-inset disabled:text-faint";
 type DeadlineKind = "none" | "date" | "time";
 const PRIORITIES: readonly WorkItem["priority"][] = ["low", "normal", "high", "urgent"];
 

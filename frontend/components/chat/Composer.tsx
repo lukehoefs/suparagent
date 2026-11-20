@@ -10,7 +10,7 @@ import { loadDraft, saveDraft } from "@/lib/drafts";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useT } from "@/lib/use-i18n";
 import { MAX_SKILLS_PER_MESSAGE, skillCompletions, suggestSkills, type SkillSummary } from "@/lib/skills";
-import { Button } from "@/components/ui/Button";
+import { BUTTON_BASE, Button, VARIANTS } from "@/components/ui/Button";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { PendingAttachments } from "./Attachments";
@@ -19,6 +19,9 @@ const MAX_HEIGHT_PX = 200;
 
 // Below Tailwind's sm the box is one row (design: MobileChat.html).
 const PHONE = "(max-width: 639px)";
+// The phone's round send and stop: the primary button's gradient, sheen and press, and its grey
+// disabled look (never a fade), as a 44 px disc.
+const PHONE_ROUND = cn(BUTTON_BASE, VARIANTS.primary, "size-11 rounded-full p-0");
 
 const UPLOAD_CATEGORIES = [
   {
@@ -434,7 +437,7 @@ export function Composer({
               aria-label={t("chatPage.attachMenu")}
               title={attachMenuOpen ? t("chatPage.closeMenu") : t("composer.attach")}
               className={cn(
-                "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition-colors duration-(--dur-fast) hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 touch:size-11",
+                "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition-colors duration-(--dur-fast) not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint touch:size-11",
                 // On a phone (design: MobileChat.html) a 44px button with a 20px glyph in ink.
                 phone && "size-11 text-ink",
                 attachMenuOpen && "bg-hover text-ink",
@@ -504,7 +507,7 @@ export function Composer({
             disabled={sending}
             aria-label={t("chatPage.dictate")}
             className={cn(
-              "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition-colors duration-(--dur-fast) hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 touch:size-11",
+              "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition-colors duration-(--dur-fast) not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint touch:size-11",
               phone && "size-11",
             )}
           >
@@ -525,7 +528,7 @@ export function Composer({
                 onClick={onSend}
                 disabled={!canSend}
                 aria-label={workingMode === "steer" ? t("composer.steerHint") : t("composer.queueHint")}
-                className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted transition-colors duration-(--dur-fast) hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted transition-colors duration-(--dur-fast) not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint"
               >
                 <ArrowUp size={18} strokeWidth={1.7} aria-hidden="true" />
               </button>
@@ -537,7 +540,7 @@ export function Composer({
           onClick={onStop}
           disabled={stopping}
           aria-label={stopping ? t("composer.stoppingLabel") : t("composer.stopGenerating")}
-          className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-fg transition-opacity duration-(--dur-fast) hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          className={PHONE_ROUND}
         >
           <Square size={14} aria-hidden="true" className="fill-current" />
         </button>
@@ -549,7 +552,7 @@ export function Composer({
         disabled={!canSend}
         aria-label={t("composer.sendMessage")}
         title={sendTitle}
-        className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-accent text-accent-fg transition-opacity duration-(--dur-fast) hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        className={PHONE_ROUND}
       >
         <ArrowUp size={18} strokeWidth={1.7} aria-hidden="true" />
       </button>
@@ -565,7 +568,7 @@ export function Composer({
                 onClick={onSend}
                 disabled={!canSend}
                 aria-label={workingMode === "steer" ? t("composer.steerHint") : t("composer.queueHint")}
-                className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition-colors duration-(--dur-fast) hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40 touch:size-11"
+                className="inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition-colors duration-(--dur-fast) not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint touch:size-11"
               >
                 <ArrowUp size={16} aria-hidden="true" />
               </button>
@@ -777,7 +780,7 @@ export function Composer({
                       disabled={modelSwitch.disabled}
                       aria-label={t("composer.model", { label: modelSwitch.label })}
                       title={t("composer.model", { label: modelSwitch.label })}
-                      className="inline-flex h-control max-w-48 min-w-0 cursor-pointer items-center gap-1 rounded-field px-2.5 text-label font-medium text-muted transition-colors duration-(--dur-fast) hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 touch:h-touch"
+                      className="inline-flex h-control max-w-48 min-w-0 cursor-pointer items-center gap-1 rounded-field px-2.5 text-label font-medium text-muted transition-colors duration-(--dur-fast) not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint touch:h-touch"
                     >
                       <span className="truncate">{modelSwitch.label}</span>
                       <ChevronDown size={14} aria-hidden="true" className="shrink-0" />

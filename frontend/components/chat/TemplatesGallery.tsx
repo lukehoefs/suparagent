@@ -85,12 +85,12 @@ export function TemplatesGallery({ onAdd }: { onAdd: (template: AgentTemplate) =
               )}
               <div className="mt-2 flex flex-wrap gap-1">
                 {template.requires.map((item) => (
-                  <span key={item} className="rounded border border-line px-1.5 py-0.5 text-[11px] text-muted">
+                  <span key={item} className="rounded border border-line px-1.5 py-0.5 text-2xs text-muted">
                     Needs {requirementLabel(item)}{template.available ? "" : " · not available yet"}
                   </span>
                 ))}
                 {template.skills.length > 0 && (
-                  <span className="rounded border border-line px-1.5 py-0.5 text-[11px] text-muted">
+                  <span className="rounded border border-line px-1.5 py-0.5 text-2xs text-muted">
                     {template.skills.length} suggested skill{template.skills.length === 1 ? "" : "s"}
                   </span>
                 )}
@@ -101,7 +101,7 @@ export function TemplatesGallery({ onAdd }: { onAdd: (template: AgentTemplate) =
                   onClick={() => onAdd(template)}
                   disabled={!template.available}
                   aria-label={`Add ${template.name}`}
-                  className="cursor-pointer rounded-md border border-line px-3 py-1 text-xs font-medium hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  className="cursor-pointer rounded-md border border-line px-3 py-1 text-xs font-medium not-disabled:hover:bg-hover disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint"
                 >
                   {template.available ? "Add" : "Unavailable"}
                 </button>

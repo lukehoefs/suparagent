@@ -89,7 +89,7 @@ export function RoutineWebhook({ routine, onChange }: { routine: Routine; onChan
         {on ? (
           <>
             <Button onClick={() => setConfirm("rotate")} disabled={busy}>{t("routines.webhook.rotate")}</Button>
-            <Button variant="ghost" className="text-danger" onClick={() => setConfirm("disable")} disabled={busy}>{t("routines.webhook.disable")}</Button>
+            <Button variant="deny" onClick={() => setConfirm("disable")} disabled={busy}>{t("routines.webhook.disable")}</Button>
           </>
         ) : (
           <Button onClick={() => void enable()} loading={busy}>{t("routines.webhook.enable")}</Button>

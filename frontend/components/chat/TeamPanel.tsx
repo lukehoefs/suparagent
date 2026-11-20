@@ -14,7 +14,7 @@ import { SharedApproval } from "./SharedApproval";
 import { roomHref } from "@/lib/rooms";
 import { useT } from "@/lib/use-i18n";
 
-const BUTTON = "rounded-field border border-line px-3 py-1.5 text-sm hover:bg-hover disabled:opacity-50";
+const BUTTON = "rounded-field border border-line px-3 py-1.5 text-sm not-disabled:hover:bg-hover disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint";
 const LIVE = new Set(["queued", "running", "needs_input", "waiting", "resume"]);
 type TeamTab = "agents" | "work" | "rooms";
 type WorkFilter = "all" | "attention" | "running" | "waiting" | "finished";

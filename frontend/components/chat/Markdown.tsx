@@ -42,7 +42,7 @@ function WorkspaceFileDownload({ path, children }: { path: string; children: Rea
         onClick={() => void download()}
         disabled={downloading}
         aria-busy={downloading}
-        className="cursor-pointer text-accent-text underline underline-offset-2 hover:opacity-80 disabled:cursor-wait disabled:opacity-70"
+        className="cursor-pointer text-accent-text underline underline-offset-2 hover:opacity-80 disabled:cursor-wait disabled:text-faint"
       >
         {children}
         {downloading && <span className="ml-1 text-xs no-underline">Downloading…</span>}

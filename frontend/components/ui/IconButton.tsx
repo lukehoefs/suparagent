@@ -28,7 +28,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         aria-pressed={pressed}
         className={cn(
           "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition duration-(--dur-fast) ease-(--ease-ui) touch:size-11",
-          "not-disabled:hover:bg-hover not-disabled:hover:text-ink not-disabled:active:motion-safe:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50",
+          "not-disabled:hover:bg-hover not-disabled:hover:text-ink not-disabled:active:motion-safe:scale-[0.96] disabled:cursor-not-allowed disabled:text-faint",
           SIZE[size],
           pressed && "bg-hover text-ink",
           className,

@@ -189,7 +189,7 @@ function ItemRow({ source, item, agent, view, hintId }: { source: MatrixSource; 
         type="checkbox"
         aria-label={aria}
         aria-describedby={item.hint ? hintId : undefined}
-        className="size-5 shrink-0 cursor-pointer accent-(--accent) disabled:cursor-not-allowed disabled:opacity-50"
+        className="size-5 shrink-0 cursor-pointer accent-(--accent) disabled:cursor-not-allowed"
         checked={view.desired.grants.has(key)}
         disabled={view.disabled || !itemEditable(source, item, agent.id, view.locks)}
         onChange={() => view.onToggle([key])}

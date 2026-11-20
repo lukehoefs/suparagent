@@ -274,7 +274,7 @@ function ItemCell({ source, item, agent, first, view, focusId }: { source: Matri
         <input
           type="checkbox"
           aria-label={aria}
-          className="size-4 shrink-0 cursor-pointer accent-(--accent) disabled:cursor-not-allowed disabled:opacity-50"
+          className="size-4 shrink-0 cursor-pointer accent-(--accent) disabled:cursor-not-allowed"
           checked={view.desired.grants.has(key)}
           disabled={view.disabled || !editable}
           data-focus={focusId}

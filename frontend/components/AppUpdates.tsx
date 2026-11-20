@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/cn";
+import { BUTTON_BASE, Button, SIZES, VARIANTS } from "@/components/ui/Button";
 import { api, type VersionInfo } from "@/lib/api";
 
 export type UpdateState = {
@@ -193,7 +194,8 @@ function WebAppUpdates() {
             href={info.release_notes_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex h-9 items-center justify-center rounded-field border border-line bg-raised px-4 text-sm font-medium text-ink transition-colors hover:bg-hover"
+            // The secondary button's look (a link that looks like one), so it matches its neighbour.
+            className={cn(BUTTON_BASE, VARIANTS.secondary, SIZES.md)}
           >
             Release notes
           </a>

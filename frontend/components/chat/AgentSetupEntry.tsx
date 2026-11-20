@@ -33,14 +33,14 @@ export function AgentSetupEntry({ agents, engines, onStart, onCreateLead }: {
     <p className="text-xs text-muted">{t("agentTeam.setupGuidance")}</p>
     {team?.enabled === false ? <p className="text-xs text-warning">Team tools are disabled. Enable Teams in settings, or use the manual form.</p> : lead ? <>
       {!ready && <p className="text-xs text-warning">{!engine?.available ? engine?.reason ?? "Checking the lead's engine…" : team?.lead_ready.reason} <Link href="/settings/engines/" className="underline">Engine settings</Link></p>}
-      <button type="button" className="rounded-field border border-line px-3 py-1.5 disabled:opacity-50" disabled={!ready || busy} onClick={() => onStart(lead.id)}>Chat with {lead.name}</button>
+      <button type="button" className="rounded-field border border-line px-3 py-1.5 disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint" disabled={!ready || busy} onClick={() => onStart(lead.id)}>Chat with {lead.name}</button>
     </> : team && <>
       <p className="text-xs text-muted">{t("agentTeam.chooseLeadGuidance")}</p>
       <Select aria-label="Choose setup lead" value={choice} disabled={busy} onChange={event => setChoice(event.target.value)} className="w-full rounded-field border border-line bg-raised p-2">
         <option value="">Choose an existing agent…</option>
         {agents.filter(agent => !agent.archived_at && engines.some(item => item.id === agent.provider && item.capabilities.mcp && item.available)).map(agent => <option key={agent.id} value={agent.id}>{agent.name}</option>)}
       </Select>
-      <div className="flex flex-wrap gap-3"><button type="button" disabled={!choice || busy} className="text-xs underline disabled:opacity-50" onClick={() => void choose()}>Make selected agent lead</button><button type="button" className="text-xs underline" onClick={onCreateLead}>Create a lead in the form</button></div>
+      <div className="flex flex-wrap gap-3"><button type="button" disabled={!choice || busy} className="text-xs underline disabled:cursor-not-allowed disabled:text-faint disabled:no-underline" onClick={() => void choose()}>Make selected agent lead</button><button type="button" className="text-xs underline" onClick={onCreateLead}>Create a lead in the form</button></div>
     </>}
     {!team && !error && <p role="status" className="text-xs text-muted">Checking team…</p>}
     {error && <p role="alert" className="text-xs text-danger">{error}</p>}

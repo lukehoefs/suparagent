@@ -190,7 +190,7 @@ export function EngineSettings({ onEnginesChanged }: { onEnginesChanged?: (engin
                   disabled={busy !== null}
                   onClick={() => void saveEngineField(engine, "effort", eff)}
                   className={cn(
-                    "px-3 py-1 text-xs rounded-md font-medium capitalize transition-all duration-150 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50",
+                    "px-3 py-1 text-xs rounded-md font-medium capitalize transition-all duration-150 cursor-pointer disabled:cursor-not-allowed disabled:text-faint",
                     isSelected
                       ? "bg-raised text-ink shadow-sm ring-1 ring-line/50 font-semibold"
                       : "text-muted hover:text-ink hover:bg-hover/50"

@@ -125,7 +125,7 @@ export function PendingAttachments({
             onClick={() => onRemove(index)}
             disabled={disabled}
             aria-label={`Remove ${file.name}`}
-            className="cursor-pointer rounded px-1 text-muted hover:bg-hover disabled:opacity-50 touch:px-2 touch:py-1"
+            className="cursor-pointer rounded px-1 text-muted not-disabled:hover:bg-hover disabled:cursor-not-allowed disabled:text-faint touch:px-2 touch:py-1"
           >
             ✕
           </button>

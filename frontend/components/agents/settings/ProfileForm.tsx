@@ -417,7 +417,7 @@ export function ProfileForm({
                       disabled={saving}
                       onClick={() => setClientChoice(on ? chosenClients.filter((id) => id !== client.id) : [...chosenClients, client.id])}
                       className={cn(
-                        "inline-flex h-control-md cursor-pointer items-center rounded-full border px-3 text-label font-medium transition-colors duration-(--dur-fast) disabled:cursor-not-allowed disabled:opacity-50 touch:h-touch",
+                        "inline-flex h-control-md cursor-pointer items-center rounded-full border px-3 text-label font-medium transition-colors duration-(--dur-fast) disabled:cursor-not-allowed disabled:border-line-strong disabled:bg-hover disabled:text-faint touch:h-touch",
                         on ? "border-accent bg-accent-bg text-accent-text" : "border-line bg-raised text-muted hover:bg-hover hover:text-ink",
                       )}
                     >

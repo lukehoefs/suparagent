@@ -114,7 +114,7 @@ export function TriCheckbox({
       ref={(el) => { if (el) el.indeterminate = state === "mixed"; }}
       onChange={onChange}
       disabled={disabled}
-      className={cn("size-4 shrink-0 cursor-pointer accent-(--accent) disabled:cursor-not-allowed disabled:opacity-50", className)}
+      className={cn("size-4 shrink-0 cursor-pointer accent-(--accent) disabled:cursor-not-allowed", className)}
     />
   );
 }
@@ -156,7 +156,7 @@ export function ReadOnlyNote({ source, label, onRetry, disabled, className }: {
           type="button"
           onClick={onRetry}
           disabled={disabled}
-          className="inline-flex cursor-pointer items-center text-accent-text underline underline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 touch:min-h-11"
+          className="inline-flex cursor-pointer items-center text-accent-text underline underline-offset-2 disabled:cursor-not-allowed disabled:text-faint disabled:no-underline touch:min-h-11"
         >
           {t("permissions.retry")}
         </button>

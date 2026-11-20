@@ -19,7 +19,7 @@ import { useT } from "@/lib/use-i18n";
 
 type View = "board" | "month" | "week" | "list";
 type Editor = { item: WorkItem | null; seedDate?: string; seedColumn?: number };
-const control = "rounded-field border border-line bg-surface px-2 py-1.5 text-sm disabled:opacity-50";
+const control = "rounded-field border border-line bg-surface px-2 py-1.5 text-sm disabled:cursor-not-allowed disabled:bg-inset disabled:text-faint";
 const dragType = "application/x-suparagent-work-item";
 const priorities = ["low", "normal", "high", "urgent"] as const;
 const errorMessage = (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback;
@@ -179,7 +179,7 @@ export function PlannerPanel({ agents, threads, onClose, onOpenRoutines, taskId 
           <Select aria-label={t("planner.moveItem", { title: item.title })} className={`${control} min-w-0 max-w-full text-xs`} value={item.column_id} disabled={busy || archived} onChange={event => void update(item, { column_id: Number(event.target.value) })}>
             {board?.columns.map(column => <option key={column.id} value={column.id}>{column.name}</option>)}
           </Select>
-          <button type="button" className="text-xs text-muted hover:underline disabled:opacity-50" disabled={busy} onClick={() => void update(item, { archived: !item.archived })}>{archived ? t("planner.restore") : t("planner.archive")}</button>
+          <button type="button" className="text-xs text-muted hover:underline disabled:cursor-not-allowed disabled:text-faint disabled:no-underline" disabled={busy} onClick={() => void update(item, { archived: !item.archived })}>{archived ? t("planner.restore") : t("planner.archive")}</button>
         </div>
       </>}
     </article>

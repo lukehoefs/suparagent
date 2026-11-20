@@ -15,7 +15,7 @@ import { Markdown } from "./Markdown";
 import { useT } from "@/lib/use-i18n";
 import { formatMessageTime } from "@/lib/relative-time";
 
-const BUTTON = "rounded-field border border-line px-3 py-1.5 text-sm hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50";
+const BUTTON = "rounded-field border border-line px-3 py-1.5 text-sm not-disabled:hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint";
 const ACTIVE_DISPATCH_STATES = ["queued", "running", "needs_input"];
 
 function memberStatus(room: Room, approvals: Approval[], agentId: number, t: (key: string) => string) {

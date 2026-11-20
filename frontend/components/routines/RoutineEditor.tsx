@@ -269,7 +269,7 @@ export function RoutineEditor({
           clear of it on a 900 px tall screen. */}
       <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 border-t border-line bg-raised px-1 pb-3 pt-2.5">
         {onDelete && (
-          <Button variant="ghost" className="text-danger" onClick={onDelete} disabled={saving}>
+          <Button variant="deny" onClick={onDelete} disabled={saving}>
             {t("routines.delete")}
           </Button>
         )}

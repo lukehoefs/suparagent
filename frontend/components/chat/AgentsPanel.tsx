@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { Ellipsis } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
+import { BUTTON_BASE, Button, VARIANTS } from "@/components/ui/Button";
+import { cn } from "@/lib/cn";
 import { Dialog } from "@/components/ui/Dialog";
 import { IconButton } from "@/components/ui/IconButton";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
@@ -86,11 +87,11 @@ type MigrationState = { source: AgentMigrationSource | null; text: string; copie
 const FIELD =
   "w-full rounded-md border border-line bg-transparent px-3 py-1.5 text-sm placeholder:text-muted";
 const BUTTON =
-  "cursor-pointer rounded-md border border-line px-3 py-1.5 text-sm font-medium hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50";
+  "cursor-pointer rounded-md border border-line px-3 py-1.5 text-sm font-medium not-disabled:hover:bg-hover disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint";
 const SMALL =
-  "cursor-pointer rounded-md border border-line px-2 py-1 text-xs font-medium hover:bg-hover disabled:cursor-not-allowed disabled:opacity-50";
+  "cursor-pointer rounded-md border border-line px-2 py-1 text-xs font-medium not-disabled:hover:bg-hover disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint";
 const PRIMARY =
-  "cursor-pointer rounded-md px-4 py-1.5 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-50 bg-accent text-accent-fg hover:opacity-90";
+  cn(BUTTON_BASE, VARIANTS.primary, "px-4 py-1.5 text-sm");
 const GAUGE_COLOR = { ok: "bg-success", near: "bg-warning", over: "bg-danger" } as const;
 type EditorSection = "basics" | "model" | "tools" | "soul" | "apps" | "memory";
 
@@ -1297,16 +1298,16 @@ export function AgentsPanel({
                             <div className="min-w-0 flex-1 space-y-0">
                               <div className="flex min-w-0 flex-wrap items-center gap-1.5 leading-4">
                                 <p className="min-w-0 truncate text-sm font-semibold text-ink">{agent.name}</p>
-                                {agent.title?.trim() && <span className="min-w-0 max-w-[12rem] truncate rounded-full border border-line px-1.5 py-0.5 text-[11px] font-medium text-muted" title={agent.title}>{agent.title}</span>}
+                                {agent.title?.trim() && <span className="min-w-0 max-w-[12rem] truncate rounded-full border border-line px-1.5 py-0.5 text-2xs font-medium text-muted" title={agent.title}>{agent.title}</span>}
                                 {agent.pinned && <Badge tone="accent">Pinned</Badge>}
                                 {archived && <Badge>Archived</Badge>}
                                 {engine?.available === false && <span role="img" className="inline-block size-2 shrink-0 rounded-full bg-warning" title={engine.reason ?? `${engine.label} is not available`} aria-label={`${engine.label} is not available`} />}
                               </div>
                               {description && <p className="truncate text-xs leading-4 text-muted" title={description}>{description}</p>}
                               <div className="flex min-w-0 flex-wrap gap-1" role="group" aria-label="Agent configuration">
-                                <Badge className="max-w-full truncate !px-1.5 !py-0 text-[10px]">{engine?.label ?? agent.provider}</Badge>
-                                <Badge className="max-w-full truncate !px-1.5 !py-0 text-[10px]">{modelLabel(agent.model)}</Badge>
-                                <Badge className="max-w-full truncate !px-1.5 !py-0 text-[10px]">{approvalModeLabel(agent.approval_mode)}</Badge>
+                                <Badge className="max-w-full truncate !px-1.5 !py-0 text-2xs">{engine?.label ?? agent.provider}</Badge>
+                                <Badge className="max-w-full truncate !px-1.5 !py-0 text-2xs">{modelLabel(agent.model)}</Badge>
+                                <Badge className="max-w-full truncate !px-1.5 !py-0 text-2xs">{approvalModeLabel(agent.approval_mode)}</Badge>
                               </div>
                             </div>
                           </div>

@@ -7,7 +7,7 @@ import { openRfbStream, type RfbStream } from "@/lib/rfb-stream";
 import { takeover } from "@/lib/takeover";
 import { RfbCanvas } from "@/components/computers/RfbCanvas";
 
-const BUTTON = "cursor-pointer rounded border border-line px-2 py-1 text-xs disabled:opacity-50";
+const BUTTON = "cursor-pointer rounded border border-line px-2 py-1 text-xs disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint";
 export function LiveDesktop({ computerId }: { computerId: number }) {
   const [state, dispatch] = useReducer(takeover, "watching");
   const [error, setError] = useState<string | null>(null);

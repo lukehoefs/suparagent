@@ -18,6 +18,7 @@ import { endedTurnKeys, failedTurnCopy, formatToolDuration, isAddress, toolArgum
 import { useMediaQuery } from "@/lib/use-media-query";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
+import { WAITING_WASH } from "@/components/ui/control-styles";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { StatusPill, StatusText } from "@/components/ui/StatusPill";
 import { decidedPill } from "@/lib/chat-state";
@@ -115,7 +116,7 @@ function CopyButton({ text, className }: { text: string; className?: string }) {
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-muted transition-colors hover:bg-hover hover:text-ink touch:size-10",
+        "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-muted transition-colors hover:bg-hover hover:text-ink touch:size-11",
         copied && "opacity-100 text-success",
         className,
       )}
@@ -156,7 +157,7 @@ export function UserMessage({
           onChange={(event) => setDraft(event.target.value)}
           rows={Math.min(8, Math.max(2, draft.split("\n").length))}
           aria-label={t("branch.edit")}
-          className="w-full max-w-[88%] rounded-2xl border border-line bg-surface px-4 py-2.5 text-chat text-ink sm:max-w-[80%]"
+          className="w-full max-w-[88%] rounded-card border border-line bg-surface px-4 py-2.5 text-chat text-ink sm:max-w-[80%]"
         />
         <div className="flex gap-2">
           <Button variant="ghost" onClick={() => { setEditing(false); setDraft(item.text); }} disabled={busy}>
@@ -173,9 +174,10 @@ export function UserMessage({
     <div className="group/msg flex flex-col items-end gap-1">
       <MessageAttachments threadId={threadId} items={item.attachments ?? []} />
       {/* The bubble is up to 78% of the column plus its padding (design: Chat.html). The actions sit
-          to its left, out of the flow, so they never narrow it; on touch screens they are in the flow. */}
-      <div className="relative flex max-w-[calc(84%+2rem)] items-end gap-1 sm:max-w-[calc(78%+2rem)]">
-        <div className={cn("absolute bottom-1 right-full mr-1 flex shrink-0 items-center gap-0.5 touch:static touch:mb-1 touch:mr-0", REVEAL)}>
+          to its left, out of the flow, so they never narrow it; on touch screens they go on a line of
+          their own under the bubble, right-aligned, so the bubble keeps its whole width. */}
+      <div className="relative flex max-w-[calc(84%+2rem)] items-end gap-1 touch:flex-col touch:items-end sm:max-w-[calc(78%+2rem)]">
+        <div className={cn("absolute bottom-1 right-full mr-1 flex shrink-0 items-center gap-0.5 touch:static touch:order-last touch:mb-0 touch:mr-0 touch:gap-2", REVEAL)}>
           {timeStr && (
             <time
               dateTime={item.ts ?? undefined}
@@ -192,7 +194,7 @@ export function UserMessage({
               onClick={() => { setDraft(item.text); setEditing(true); }}
               aria-label={t("branch.edit")}
               title={t("branch.edit")}
-              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition-colors hover:bg-hover hover:text-ink touch:size-10"
+              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition-colors hover:bg-hover hover:text-ink touch:size-11"
             >
               <GitBranch size={14} aria-hidden="true" />
             </button>
@@ -245,10 +247,10 @@ export function AssistantMessage({
       {live && <span aria-hidden="true" className="animate-pulse text-muted motion-reduce:animate-none">▍</span>}
       {!live && text && (
         // Laid over the gap below the answer, so the hidden row takes no room; in the flow on touch.
-        <div className={cn("absolute left-0 right-0 top-full -mt-1.5 -ml-1 flex h-7 min-w-0 items-center gap-1.5 touch:static touch:mt-1 touch:ml-0 touch:h-auto touch:flex-wrap", REVEAL)}>
+        <div className={cn("absolute left-0 right-0 top-full -mt-1.5 -ml-1 flex h-7 min-w-0 items-center gap-1.5 touch:gap-2 touch:static touch:mt-1 touch:ml-0 touch:h-auto touch:flex-wrap", REVEAL)}>
           <CopyButton text={text} />
           {onReact && (
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 touch:gap-2">
               <button
                 type="button"
                 onClick={() => onReact("thumbs_up")}
@@ -257,10 +259,10 @@ export function AssistantMessage({
                 aria-pressed={reaction === "thumbs_up"}
                 title={t("chat.reaction.replyThumbsUp")}
                 className={cn(
-                  "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-xs transition-colors",
+                  "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-xs transition-colors touch:size-11",
                   reaction === "thumbs_up"
                     ? "bg-success/20 text-success font-medium"
-                    : "text-muted hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                    : "text-muted not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint"
                 )}
               >
                 <ThumbsUp size={14} aria-hidden="true" className={reaction === "thumbs_up" ? "fill-current" : undefined} />
@@ -273,10 +275,10 @@ export function AssistantMessage({
                 aria-pressed={reaction === "thumbs_down"}
                 title={t("chat.reaction.replyThumbsDown")}
                 className={cn(
-                  "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-xs transition-colors",
+                  "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-xs transition-colors touch:size-11",
                   reaction === "thumbs_down"
                     ? "bg-danger/20 text-danger font-medium"
-                    : "text-muted hover:bg-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+                    : "text-muted not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint"
                 )}
               >
                 <ThumbsDown size={14} aria-hidden="true" className={reaction === "thumbs_down" ? "fill-current" : undefined} />
@@ -459,6 +461,8 @@ export function ApprovalRequest({
   // pill above it (the header says Waiting for you), Allow once and Deny side by side, the other
   // allows full width under them, and no A and D keys.
   const compact = useMediaQuery(PHONE, false);
+  // On a phone the quoted value shows two lines until tapped, so the card leaves the chat in view.
+  const [quoteWhole, setQuoteWhole] = useState(false);
   // A one-line text value reads in quotes, as the tool row shows it; the quotes are not part of
   // what runs, so a screen reader is not given them.
   const [quoteOpen = "", quoteClose = ""] = t("chatPage.tool.quoted", { text: "\u0000" }).split("\u0000");
@@ -471,13 +475,13 @@ export function ApprovalRequest({
   );
   const single = entries.length === 1 && typeof entries[0][1] === "string" ? (entries[0][1] as string) : null;
   const valueOnly = compact && single !== null && single.length <= 160 && !single.includes("\n");
-  const kbd = "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-current px-1 font-sans text-[11px] font-medium opacity-75 touch:hidden";
+  const kbd = "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-current px-1 font-sans text-2xs font-medium opacity-75 touch:hidden";
   return (
     <div
       role="group"
       aria-label={t("approvalCard.needed")}
       aria-describedby={shortcuts && !compact ? `${item.key}-keys` : undefined}
-      className={cn("flex flex-col gap-2.5 rounded-2xl border border-warning-line bg-raised text-body shadow-float", compact ? "p-3.5" : "px-4 py-3.5")}
+      className={cn("flex flex-col gap-2.5 rounded-card border border-warning-line bg-raised text-body shadow-float", WAITING_WASH, compact ? "p-3.5" : "px-4 py-3.5")}
     >
       <div className="flex flex-wrap items-center gap-2">
         {/* The same word as the header's pill and the status line. */}
@@ -500,7 +504,14 @@ export function ApprovalRequest({
         // line height (the design's font shorthand), so a one-line value makes a 30px box.
         <div className="flex flex-col gap-1.5 rounded-field bg-inset px-2.5 py-2 font-mono text-small leading-[1.2] text-ink">
           {valueOnly && single !== null ? (
-            <div className="break-words">{quoted(single)}</div>
+            <button
+              type="button"
+              aria-expanded={quoteWhole}
+              onClick={() => setQuoteWhole((whole) => !whole)}
+              className={cn("cursor-pointer break-words text-left", !quoteWhole && "line-clamp-2")}
+            >
+              {quoted(single)}
+            </button>
           ) : entries.map(([key, value]) => {
             const text = formatValue(value);
             return text.length > 160 || text.includes("\n") ? (
@@ -537,22 +548,28 @@ export function ApprovalRequest({
             <Button variant="primary" onClick={() => onAnswer("allow")} disabled={answering} className="h-touch min-w-0 flex-1">
               {screenInput ? t("approval.allowThisTurn") : t("approval.allowOnce")}
             </Button>
-            <Button onClick={() => onAnswer("deny")} disabled={answering} className="h-touch min-w-0 flex-1 text-danger">
+            <Button variant="deny" onClick={() => onAnswer("deny")} disabled={answering} className="h-touch min-w-0 flex-1">
               {t("approval.deny")}
             </Button>
           </div>
-          {extra.hour && (
-            <Button variant="ghost" onClick={() => onAnswer("allow", "hour")} disabled={answering} className="h-touch w-full text-muted">
-              {t("approvalCard.allowHour")}
-            </Button>
-          )}
-          {extra.thread && (
-            <Button variant="ghost" onClick={() => onAnswer("allow", "thread")} disabled={answering} className="h-touch w-full text-muted">
-              {t("approvalCard.allowChat")}
-            </Button>
+          {/* The further allows side by side, in ink (muted text read as disabled), so the card
+              stays short enough to leave the conversation in view on a small phone. */}
+          {(extra.hour || extra.thread) && (
+            <div className={cn("grid gap-2", extra.hour && extra.thread && "grid-cols-2")}>
+              {extra.hour && (
+                <Button variant="ghost" onClick={() => onAnswer("allow", "hour")} disabled={answering} className="h-touch min-w-0 whitespace-normal px-2 text-ink leading-tight">
+                  {t("approvalCard.allowHour")}
+                </Button>
+              )}
+              {extra.thread && (
+                <Button variant="ghost" onClick={() => onAnswer("allow", "thread")} disabled={answering} className="h-touch min-w-0 whitespace-normal px-2 text-ink leading-tight">
+                  {t("approvalCard.allowChat")}
+                </Button>
+              )}
+            </div>
           )}
           {onAllowAll && showAllowAll(total) && (
-            <Button variant="ghost" onClick={onAllowAll} disabled={answering} className="h-touch w-full text-muted">
+            <Button variant="ghost" onClick={onAllowAll} disabled={answering} className="h-touch w-full text-ink">
               {t("approvalCard.allowAll", { count: total })}
             </Button>
           )}
@@ -573,7 +590,7 @@ export function ApprovalRequest({
               {t("approvalCard.allowChat")}
             </Button>
           )}
-          <Button onClick={() => onAnswer("deny")} disabled={answering} className="text-danger">
+          <Button variant="deny" onClick={() => onAnswer("deny")} disabled={answering}>
             {t("approval.deny")}
             {shortcuts && <kbd className={kbd}>D</kbd>}
           </Button>
@@ -768,7 +785,7 @@ function ComputerBadge() {
   const t = useT();
   return (
     <span
-      className="mr-1 shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-text"
+      className="mr-1 shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-accent-text"
       title={t("chatPage.tool.computerHint")}
     >
       {t("chatPage.tool.computer")}

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
 
-const BUTTON = "cursor-pointer rounded border border-line px-2 py-1 text-xs disabled:opacity-50";
+const BUTTON = "cursor-pointer rounded border border-line px-2 py-1 text-xs disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint";
 
 export function BoatDesktop({ computerId }: { computerId: number }) {
   const [lease, setLease] = useState<string | null>(null);
