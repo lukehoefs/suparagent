@@ -6,6 +6,7 @@ import { api, ApiError, type Agent } from "@/lib/api";
 import { collaboration, type Room, type RoomMessage, type SharedApproval as Approval } from "@/lib/collaboration";
 import { mentionToken, queueText, roomMemberName } from "@/lib/rooms";
 import { useSession } from "@/components/AuthGate";
+import { Avatar } from "@/components/ui/Avatar";
 import { Dialog } from "@/components/ui/Dialog";
 import { RoomMentionComposer } from "./RoomMentionComposer";
 import { RoomSettings } from "./RoomSettings";
@@ -182,8 +183,8 @@ export function RoomView({ roomId, agents, onClose, onSelect, onTitleChange }: {
             {room.members.slice(0, 4).map(member => {
               const status = memberStatus(room, approvals, member.agent_id, t);
               const label = memberDisplayName(member.agent_id);
-              return <li key={member.agent_id} title={status ? `${label} · ${status}` : label} aria-label={status ? `${label}: ${status}` : label} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-inset px-2 py-1 text-xs">
-                <span aria-hidden="true" className="inline-flex size-5 items-center justify-center rounded-full bg-hover font-semibold text-muted">{member.name.trim().slice(0, 1).toLocaleUpperCase() || "?"}</span>
+              return <li key={member.agent_id} title={status ? `${label} · ${status}` : label} aria-label={status ? `${label}: ${status}` : label} className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-inset py-1 pl-1 pr-2 text-xs">
+                <Avatar agentId={member.agent_id} name={member.name} size="xs" />
                 <span className="max-w-48 truncate">{label}</span>
                 {status && <span className="text-muted">{status}</span>}
               </li>;

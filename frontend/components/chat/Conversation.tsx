@@ -301,7 +301,7 @@ export function Conversation({
                         // A 2px page-coloured border (not a ring): each face takes 40px and steps 32px
                         // (design: Main.html), so the next one never clips the initials.
                         <span key={member.id} className="-ml-2 inline-flex rounded-full border-2 border-surface">
-                          <Avatar agentId={member.id} name={member.name} size="md" className="size-9 text-[13px]" />
+                          <Avatar agentId={member.id} name={member.name} size="md" className="size-9" />
                         </span>
                       ))}
                     </div>

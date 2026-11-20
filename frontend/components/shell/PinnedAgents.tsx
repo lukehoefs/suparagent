@@ -273,7 +273,7 @@ export function PinnedAgents({
               )}
             >
               {members.slice(0, rail ? 2 : STACK_FACES).map((member) => (
-                <Avatar key={member.id} agentId={member.id} name={member.name} size="xs" className={rail ? "size-3.5 text-[7px]" : undefined} />
+                <Avatar key={member.id} agentId={member.id} name={member.name} size="xs" className={rail ? "size-3.5" : undefined} />
               ))}
             </span>
             {dot && (

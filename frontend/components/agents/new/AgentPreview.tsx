@@ -1,14 +1,13 @@
 "use client";
 
-import { Avatar } from "@/components/ui/Avatar";
+import { Avatar, AvatarPlaceholder } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Surface";
-import { cn } from "@/lib/cn";
-import { initialsOf } from "@/lib/identity";
 import { useT } from "@/lib/use-i18n";
 
 // The live preview beside the wizard (design: NewAgent.html, aside "Preview"). Before the agent exists it
-// has no id, so no identity colour: a neutral circle with the typed initials. Once created, the real avatar.
+// has no id, so no identity colour: the shared avatar face on a neutral disc with the typed initials
+// (AvatarPlaceholder, the same size and letters as the real one). Once created, the real avatar.
 export function AgentPreview({ name, title, engine, agentId }: { name: string; title: string; engine: string | null; agentId: number | null }) {
   const t = useT();
   const shownName = name.trim();
@@ -21,15 +20,7 @@ export function AgentPreview({ name, title, engine, agentId }: { name: string; t
           {agentId !== null ? (
             <Avatar agentId={agentId} name={shownName} size="lg" />
           ) : (
-            <span
-              aria-hidden="true"
-              className={cn(
-                "inline-flex size-10 shrink-0 select-none items-center justify-center rounded-full text-[15px] font-semibold",
-                shownName ? "bg-hover text-ink" : "border border-dashed border-line-strong text-muted",
-              )}
-            >
-              {initialsOf(shownName)}
-            </span>
+            <AvatarPlaceholder name={shownName} size="lg" />
           )}
           <div className="min-w-0">
             {shownName ? (
