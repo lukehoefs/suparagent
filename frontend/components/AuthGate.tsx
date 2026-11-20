@@ -9,6 +9,7 @@ import { migrateLegacyIdentity, type SessionInfo } from "@/lib/session";
 import { DesktopAccountLogin, type DesktopAccountStatus } from "./DesktopAccountLogin";
 import { onboarding } from "@/lib/onboarding";
 import { isSetupPage } from "@/lib/settings-nav";
+import { swr } from "@/lib/swr";
 import { Banner } from "./ui/Banner";
 import { Button } from "./ui/Button";
 import { Spinner } from "./ui/Spinner";
@@ -44,6 +45,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     setSignedOutHandler(() => {
+      swr.clear();
       const next = `${window.location.pathname}${window.location.search}`;
       if (SIGN_IN_URL) window.location.replace(`${SIGN_IN_URL}?next=${encodeURIComponent(next)}`);
       else router.replace(`/login/?next=${encodeURIComponent(next)}`);
