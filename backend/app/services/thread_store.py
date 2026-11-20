@@ -13,7 +13,8 @@ UPDATE; the caller learns whether it won from the return value.
 
 Event payloads, so adapters and readers agree:
 
-    turn.started        {"prompt_text", "attachments"?: [...], "person"?: {"id", "label"} (the member who sent it)}
+    turn.started        {"prompt_text", "attachments"?: [...], "person"?: {"id", "label"} (the member who sent it),
+                         "system"?: "cache_keep_warm" (only on the app's own keep-alive ping, cache_keep_warm.py)}
     turn.steered        {"text"}
     assistant.message   {"text", "incomplete"?}
     tool.started        {"call_id", "name", "input"}
@@ -41,6 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import Approval, Event, Notification, Thread, Turn
 from app.db.models.thread import SESSION_STATES
 from app.db.transactions import begin_write
+from app.services import cache_keep_warm
 
 TITLE_MAX_CHARS = 60
 # A tool result longer than this is cut, and the event says so.
@@ -533,8 +535,13 @@ async def start_turn(
     origin: str | None = None,
     person_id: int | None = None,
     person_label: str | None = None,
+    internal: bool = False,
 ) -> Turn:
     """Start the thread's next turn and store its `turn.started` event.
+
+    `internal` is a turn the app started itself (not a person, a routine or a
+    webhook). Only the cache keep-alive ping among those is marked in the event
+    (`"system": "cache_keep_warm"`); every other turn's event is unchanged.
 
     The returned turn carries the `owner_token` that only the run holds. Raises
     ThreadBusy if a turn is already running (the database refuses a second one),
@@ -577,6 +584,8 @@ async def start_turn(
         started["attachments"] = attachments
     if person_label:
         started["person"] = {"id": person_id, "label": person_label}
+    if cache_keep_warm.is_ping(prompt_text, internal=internal):
+        started["system"] = cache_keep_warm.SYSTEM_MARK
     await _add_event(db, thread_id, "turn.started", started, turn.id)
     await db.commit()
     return turn
