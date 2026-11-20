@@ -2,8 +2,8 @@
 
 import { Clock } from "lucide-react";
 import type { ReactNode } from "react";
+import { Lockup } from "@/components/ui/Logo";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
-import { Wordmark } from "@/components/ui/Wordmark";
 import { useT } from "@/lib/use-i18n";
 import { SignInLanguage } from "./SignInLanguage";
 
@@ -22,7 +22,7 @@ const SAMPLE_TOOL = "searxng_web_search";
 // The frame of the sign-in and join pages (screens/SignIn.html, SignInJoin.html): the brand panel and
 // the form panel, side by side on a wide screen and stacked, brand first, on a narrow one. Both follow
 // the theme, as the app does: the brand panel is the canvas with its soft wash (the app's sidebar
-// ground), the form panel the page. On a wide screen the brand panel holds the wordmark, the headline
+// ground), the form panel the page. On a wide screen the brand panel holds the lockup, the headline
 // (centred) and a picture of the product: a team and an approval waiting, drawn with the app's own
 // avatar gradient and amber-washed approval card. That picture is aria-hidden and built from spans,
 // so nothing in it looks clickable to a screen reader or does nothing when pressed; it is left out on
@@ -36,9 +36,12 @@ export function SignInLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-wrap text-ink">
       <header className="flex min-w-0 flex-[1_1_420px] flex-col justify-between gap-8 px-4 py-8 sm:min-h-70 sm:gap-10 sm:px-12 sm:py-10">
-        {/* 22 px on the page's 1.5 line height (a 33 px line), as in SignIn.html: the panel's
-            space-between then puts the headline and the sample team where the design has them. */}
-        <Wordmark className="text-[22px] leading-normal" />
+        {/* The lockup at 28 px (the final design's 28-32 px for sign-in), on the 33 px row the 22 px
+            wordmark line had in SignIn.html: the panel's space-between then puts the headline and
+            the sample team where the design has them. The wordmark takes the ink colour. */}
+        <div className="flex h-[33px] shrink-0 items-center text-ink">
+          <Lockup height={28} />
+        </div>
         <div className="flex flex-col gap-3.5">
           {/* The display steps (Geist 600, tracking that tightens with size): 32 px on a phone, 40 px from sm. */}
           <p className="max-w-[440px] text-d2 text-ink sm:text-d1">{t("signin.heroTitle")}</p>

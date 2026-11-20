@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 import { cn } from "@/lib/cn";
 import { loadSidebarSize, shownWidth, SIDEBAR_DEFAULT, SIDEBAR_RAIL } from "@/lib/sidebar-width";
 import { useT } from "@/lib/use-i18n";
+import { Mark } from "@/components/ui/Logo";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Wordmark } from "@/components/ui/Wordmark";
 
@@ -15,11 +16,15 @@ function useSidebarWidth(): number {
   return useSyncExternalStore(noChanges, () => shownWidth(loadSidebarSize()), () => SIDEBAR_DEFAULT);
 }
 
-// The sidebar's shape: the wordmark, the search field, a few rows, the page links and the account.
+// The sidebar's shape: the wordmark (the mark on the rail, on its 36 px row as Sidebar draws it),
+// the search field, a few rows, the page links and the account.
 function SidebarShape({ rail }: { rail: boolean }) {
   if (rail) {
     return (
       <div className="flex h-full flex-col items-center gap-3 px-2 pb-3 pt-4">
+        <div className="-mb-1 flex h-9 items-center">
+          <Mark size={28} decorative />
+        </div>
         {[0, 1, 2, 3, 4].map((row) => <Skeleton key={row} className="size-9 rounded-full" />)}
         <div className="mt-auto flex flex-col items-center gap-2 border-t border-line pt-2">
           {[0, 1, 2, 3].map((row) => <Skeleton key={row} className="size-8" />)}

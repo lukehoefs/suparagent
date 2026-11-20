@@ -513,15 +513,6 @@ body::before {
   scroll-margin-top: 1.5rem;
 }
 
-
-/* lukethomas wordmark: lowercase, light weight, tight tracking. */
-.wordmark {
-  font-family: var(--font-sans);
-  font-weight: 300;
-  letter-spacing: -0.04em;
-  text-transform: lowercase;
-}
-
 /* Glass: frosted material for what floats over or frames the page. Content (cards with their
    hairline border, tables, rows, fields, the transcript) stays solid; the edge language is in
    components/ui/Surface.tsx. Values live in the theme blocks above.
