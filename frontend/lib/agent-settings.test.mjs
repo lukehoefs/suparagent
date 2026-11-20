@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  agentVersion,
   anyDirty,
   approvalChoices,
   clientIdsOf,
@@ -97,6 +98,16 @@ test("the Routines tab sits after Memory and is the owner's only", () => {
   assert.ok(!visibleTabs(AGENT_TABS, false).includes("routines"));
   assert.equal(openTab("routines", visibleTabs(AGENT_TABS, true)), "routines");
   assert.equal(openTab("routines", visibleTabs(AGENT_TABS, false)), "profile");
+});
+
+test("a fresh read is a new edit only when the agent itself changed", () => {
+  const agent = { id: 1, name: "Atlas", updated_at: "2026-11-20T10:00:00Z", computer: { state: "running" } };
+  assert.equal(agentVersion(agent), agentVersion({ ...agent, computer: { state: "stopped" } }), "a computer's state is not an edit");
+  assert.notEqual(agentVersion(agent), agentVersion({ ...agent, updated_at: "2026-11-20T10:05:00Z" }));
+  // An older backend without updated_at: the fields say it.
+  const old = { id: 1, name: "Atlas", remote_computer: { state: "online" } };
+  assert.equal(agentVersion(old), agentVersion({ ...old, remote_computer: { state: "offline" } }));
+  assert.notEqual(agentVersion(old), agentVersion({ ...old, name: "Atlas 2" }));
 });
 
 test("every tab label the page builds exists in the English table", () => {

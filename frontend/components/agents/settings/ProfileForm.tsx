@@ -287,7 +287,7 @@ export function ProfileForm({
               hint={t("agentSettings.profile.bytes", { used: instructionBytes.toLocaleString(), max: INSTRUCTIONS_MAX_BYTES.toLocaleString() })}
               error={instructionsOver ? t("agentSettings.profile.bytesOver", { used: instructionBytes.toLocaleString(), max: INSTRUCTIONS_MAX_BYTES.toLocaleString() }) : undefined}
             >
-              {(props) => <Textarea {...props} rows={8} value={draft.instructions} onChange={(e) => set("instructions", e.target.value)} className="font-mono text-[13px]" />}
+              {(props) => <Textarea {...props} rows={8} value={draft.instructions} onChange={(e) => set("instructions", e.target.value)} className="font-mono text-xs" />}
             </Field>
           </Section>
 

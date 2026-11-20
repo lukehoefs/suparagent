@@ -4,19 +4,25 @@
 // service for its current tools (GET .../tools, a live call) and this agent's grants, and saves the
 // ticked tools per plugin (PUT .../grants). Installing, updating, tokens and removal stay on the
 // marketplace page.
+// The cards seen last (lib/grant-cache.ts, memory only) show at once while every plugin is asked
+// again; a save says so in a toast, a failed one stays on its card.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 import type { MarketplaceCatalog, MarketplaceConnection, MarketplaceTool } from "@/lib/marketplace";
 import { pluginNeedsToken, pluginUpdate, sameNames, toolErrorKey, type OfferedTool } from "@/lib/agent-tools";
 import { pluralForm } from "@/lib/blueprint-browse";
+import { asSaved, grantsKey, keepUnsavedPick } from "@/lib/grant-cache";
+import { swr } from "@/lib/swr";
 import { resolveLocale } from "@/lib/i18n";
 import { useLanguageChoice, useT } from "@/lib/use-i18n";
 import { Badge } from "@/components/ui/Badge";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { SkeletonList } from "@/components/ui/Skeleton";
-import { ToolGrantCard } from "./ToolGrantCard";
+import { useToast } from "@/components/ui/Toast";
+import { useSession } from "@/components/AuthGate";
+import { ToolGrantCard, ToolGrantCardSkeleton } from "./ToolGrantCard";
 
 export const PLUGINS_PAGE = "/apps/";
 
@@ -69,15 +75,18 @@ export function PluginsSection({
   onOfferedChange?: (tools: OfferedTool[]) => void;
 }) {
   const t = useT();
+  const toast = useToast();
   const locale = resolveLocale(useLanguageChoice());
-  const [plugins, setPlugins] = useState<Plugin[] | null>(null);
+  const { session } = useSession();
+  const cacheId = grantsKey(session, "plugins", agentId);
+  const [plugins, setPlugins] = useState<Plugin[] | null>(() => swr.peek<Plugin[]>(cacheId)?.data ?? null);
   // Null when the catalog could not be read: update states are then simply not shown.
   const [catalog, setCatalog] = useState<MarketplaceCatalog | null>(null);
   const [listError, setListError] = useState<unknown>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  // The last save's result, shown on the card it belongs to.
-  const [result, setResult] = useState<{ id: string; ok: boolean; text: string } | null>(null);
+  // The last failed save, shown on the card it belongs to (a save that works says so in a toast).
+  const [result, setResult] = useState<{ id: string; text: string } | null>(null);
 
   const errorText = useCallback((err: unknown) => {
     const key = toolErrorKey(err);
@@ -88,11 +97,12 @@ export function PluginsSection({
     setListError(null);
     try {
       const conns = await api.listMarketplaceConnections();
-      setPlugins(conns.map((conn) => ({ conn, tools: null, granted: null, picked: new Set(), error: null })));
+      // A card seen before keeps showing until its plugin answers again.
+      setPlugins((list) => conns.map((conn) => list?.find((p) => p.conn.id === conn.id) ?? { conn, tools: null, granted: null, picked: new Set(), error: null }));
       // Each plugin fills in as its service answers; one slow service does not hold up the others.
       await Promise.all(conns.map(async (conn) => {
         const next = await readPlugin(conn, agentId);
-        setPlugins((list) => (list ?? []).map((p) => (p.conn.id === conn.id ? next : p)));
+        setPlugins((list) => (list ?? []).map((p) => (p.conn.id === conn.id ? keepUnsavedPick(p, next) : p)));
       }));
     } catch (err) {
       setPlugins(null);
@@ -101,7 +111,6 @@ export function PluginsSection({
   }, [agentId]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
 
@@ -130,6 +139,11 @@ export function PluginsSection({
     }
     setPlugins((list) => (list ?? []).map((p) => (p.conn.id === id ? next : p)));
   }, [agentId]);
+
+  // What the tab shows next time, as saved (never the ticks on screen).
+  useEffect(() => {
+    if (plugins !== null) swr.mutate(cacheId, asSaved(plugins));
+  }, [cacheId, plugins]);
 
   const unsaved = (plugins ?? []).some((p) => p.tools !== null && p.granted !== null && !sameNames(p.picked, p.granted));
   useEffect(() => { onDirtyChange?.(unsaved); }, [unsaved, onDirtyChange]);
@@ -162,9 +176,9 @@ export function PluginsSection({
       const names = new Set(saved.tool_names);
       setPlugins((list) => (list ?? []).map((item) => (item.conn.id === p.conn.id ? { ...item, granted: names, picked: new Set(names) } : item)));
       const n = names.size;
-      setResult({ id: p.conn.id, ok: true, text: t(`agentTools.saved.${pluralForm(locale, n)}`, { server: p.conn.name, name: agentName, n }) });
+      toast(t(`agentTools.saved.${pluralForm(locale, n)}`, { server: p.conn.name, name: agentName, n }), "success");
     } catch (err) {
-      setResult({ id: p.conn.id, ok: false, text: errorText(err) });
+      setResult({ id: p.conn.id, text: errorText(err) });
       const code = (err as { code?: unknown } | null)?.code;
       if (code === "connection_changed" || code === "tool_schema_changed" || code === "credential_required") await reloadOne(p.conn.id);
     } finally {
@@ -180,7 +194,7 @@ export function PluginsSection({
           {errorText(listError)}
         </Banner>
       ) : plugins === null ? (
-        <SkeletonList rows={2} />
+        <ToolGrantCardSkeleton rows={2} label={t("common.loading")} />
       ) : plugins.length === 0 ? (
         <p className="text-small text-muted">
           {t("agentTools.plugins.none")}{" "}
@@ -226,9 +240,9 @@ export function PluginsSection({
                   disabled={busy !== null}
                   onPick={(next) => setPlugins((list) => (list ?? []).map((item) => (item.conn.id === p.conn.id ? { ...item, picked: next } : item)))}
                   onSave={() => void save(p)}
-                  note={result?.id === p.conn.id ? (result.ok
-                    ? <p role="status" className="text-small text-muted">{result.text}</p>
-                    : <Banner tone="danger" title={t("agentTools.saveFailed", { server: p.conn.name })} onDismiss={() => setResult(null)}>{result.text}</Banner>) : null}
+                  note={result?.id === p.conn.id
+                    ? <Banner tone="danger" title={t("agentTools.saveFailed", { server: p.conn.name })} onDismiss={() => setResult(null)}>{result.text}</Banner>
+                    : null}
                 >
                   {loading ? <SkeletonList rows={2} /> : null}
                   {failed ? (

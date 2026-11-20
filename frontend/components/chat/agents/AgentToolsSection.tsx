@@ -3,7 +3,8 @@
 // One agent's tools from the MCP servers the owner added (web search, Executor, Gmail via Activepieces...).
 // Every server is listed with its state; a switched-on one shows its tools to tick, and saves on its own
 // (each save refreshes the agent's SOUL.md tool list on the server). Used by the agent page's Tools tab
-// and by the older agent editor.
+// and by the older agent editor. The cards seen last (lib/grant-cache.ts, memory only) show at once
+// while every server is asked again; a save says so in a toast, a failed one stays on its card.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
@@ -14,6 +15,8 @@ import {
 } from "@/lib/agent-tools";
 import { supportsToolGrants } from "@/lib/new-agent";
 import { pluralForm } from "@/lib/blueprint-browse";
+import { asSaved, grantsKey, keepUnsavedPicks } from "@/lib/grant-cache";
+import { swr } from "@/lib/swr";
 import { resolveLocale } from "@/lib/i18n";
 import { useLanguageChoice, useT } from "@/lib/use-i18n";
 import { Banner } from "@/components/ui/Banner";
@@ -22,7 +25,9 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import type { Status } from "@/components/ui/StatusPill";
-import { ToolGrantCard } from "@/components/agents/settings/ToolGrantCard";
+import { useToast } from "@/components/ui/Toast";
+import { useSession } from "@/components/AuthGate";
+import { ToolGrantCard, ToolGrantCardSkeleton } from "@/components/agents/settings/ToolGrantCard";
 import { ServerSkills } from "@/components/agents/settings/ServerSkills";
 
 // Where the owner adds, tests, signs in to and switches on MCP servers (components/apps/CustomServers.tsx).
@@ -95,15 +100,18 @@ export function AgentToolsSection({
   engineNote?: boolean;
 }) {
   const t = useT();
+  const toast = useToast();
   const locale = resolveLocale(useLanguageChoice());
-  const [servers, setServers] = useState<Server[] | null>(null);
+  const { session } = useSession();
+  const cacheId = grantsKey(session, "servers", agentId);
+  const [servers, setServers] = useState<Server[] | null>(() => swr.peek<Server[]>(cacheId)?.data ?? null);
   const [listError, setListError] = useState<unknown>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState("");
   const [grantedOnly, setGrantedOnly] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  // The last save's result, shown on the card it belongs to.
-  const [result, setResult] = useState<{ id: string; ok: boolean; text: string } | null>(null);
+  // The last failed save, shown on the card it belongs to (a save that works says so in a toast).
+  const [result, setResult] = useState<{ id: string; text: string } | null>(null);
 
   const errorText = useCallback((err: unknown) => {
     const key = toolErrorKey(err);
@@ -114,7 +122,8 @@ export function AgentToolsSection({
     setListError(null);
     try {
       const conns = await api.listCustomMcp();
-      setServers(await Promise.all(conns.map((conn) => readServer(conn, agentId))));
+      const fresh = await Promise.all(conns.map((conn) => readServer(conn, agentId)));
+      setServers((list) => keepUnsavedPicks(list, fresh));
     } catch (err) {
       setServers(null);
       setListError(err ?? new Error(""));
@@ -142,6 +151,11 @@ export function AgentToolsSection({
     }
     setServers((list) => (list ?? []).map((s) => (s.conn.id === id ? next : s)));
   }, [agentId]);
+
+  // What the tab shows next time, as saved (never the ticks on screen).
+  useEffect(() => {
+    if (servers !== null) swr.mutate(cacheId, asSaved(servers));
+  }, [cacheId, servers]);
 
   const ready = useMemo(() => (servers ?? []).filter((s) => s.state === "ready"), [servers]);
   const unsaved = ready.some((s) => s.granted !== null && !sameNames(s.picked, s.granted));
@@ -179,10 +193,10 @@ export function AgentToolsSection({
       const tools = s.tools.filter((tool) => s.picked.has(tool.name)).map((tool) => ({ name: tool.name, schema_digest: tool.schema_digest }));
       const saved = await api.saveCustomMcpGrants(s.conn.id, agentId, s.conn.revision, tools);
       const n = saved.tool_names.length;
-      setResult({ id: s.conn.id, ok: true, text: t(`agentTools.saved.${pluralForm(locale, n)}`, { server: s.conn.name, name: agentName, n }) });
+      toast(t(`agentTools.saved.${pluralForm(locale, n)}`, { server: s.conn.name, name: agentName, n }), "success");
       await reloadOne(s.conn.id);
     } catch (err) {
-      setResult({ id: s.conn.id, ok: false, text: errorText(err) });
+      setResult({ id: s.conn.id, text: errorText(err) });
       // A changed server or tool list is read again so the next try uses the current one.
       const code = (err as { code?: unknown } | null)?.code;
       if (code === "connection_changed" || code === "tool_schema_changed" || code === "connection_not_enabled") await reloadOne(s.conn.id);
@@ -224,7 +238,7 @@ export function AgentToolsSection({
           {errorText(listError)}
         </Banner>
       ) : servers === null ? (
-        <SkeletonList rows={2} />
+        <ToolGrantCardSkeleton rows={2} label={t("common.loading")} />
       ) : servers.length === 0 ? (
         <p className="text-small text-muted">
           {t("agentTools.servers.none")}{" "}
@@ -273,9 +287,9 @@ export function AgentToolsSection({
                   disabled={busy !== null}
                   onPick={(next) => pick(s.conn.id, next)}
                   onSave={() => void save(s)}
-                  note={result?.id === s.conn.id ? (result.ok
-                    ? <p role="status" className="text-small text-muted">{result.text}</p>
-                    : <Banner tone="danger" title={t("agentTools.saveFailed", { server: s.conn.name })} onDismiss={() => setResult(null)}>{result.text}</Banner>) : null}
+                  note={result?.id === s.conn.id
+                    ? <Banner tone="danger" title={t("agentTools.saveFailed", { server: s.conn.name })} onDismiss={() => setResult(null)}>{result.text}</Banner>
+                    : null}
                 >
                   {loading ? <SkeletonList rows={2} /> : null}
                   {failed ? (
