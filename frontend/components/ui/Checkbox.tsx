@@ -16,7 +16,8 @@ export const Checkbox = forwardRef<HTMLInputElement, Props>(function Checkbox({ 
   );
 });
 
-// A checkbox drawn as an on/off switch (role="switch").
+// A checkbox drawn as an on/off switch (role="switch"), the same 34 x 20 look as ui/Switch: the
+// toggle-off grey (3:1 on the card) or the flat accent, under a white thumb.
 export const Switch = forwardRef<HTMLInputElement, Props>(function Switch({ label, description, className, ...rest }, ref) {
   return (
     <label className={cn("flex cursor-pointer items-start justify-between gap-4 text-sm text-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 touch:min-h-11", className)}>
@@ -27,7 +28,7 @@ export const Switch = forwardRef<HTMLInputElement, Props>(function Switch({ labe
       <input ref={ref} type="checkbox" role="switch" className="peer sr-only" {...rest} />
       <span
         aria-hidden="true"
-        className="relative mt-0.5 h-5 w-9 shrink-0 rounded-full bg-hover transition-colors duration-(--dur-fast) peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-raised after:shadow-sm after:transition-transform after:duration-(--dur-fast) peer-checked:after:translate-x-4"
+        className="relative mt-0.5 h-5 w-[34px] shrink-0 rounded-full bg-toggle-off transition-colors duration-(--dur-fast) peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus after:absolute after:left-0.5 after:top-0.5 after:size-4 after:rounded-full after:bg-white after:shadow-[0_1px_2px_rgb(0_0_0/0.25)] after:transition-transform after:duration-(--dur-fast) peer-checked:after:translate-x-3.5"
       />
     </label>
   );

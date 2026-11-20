@@ -2,8 +2,9 @@ import { forwardRef, type HTMLAttributes } from "react";
 import { cn } from "@/lib/cn";
 
 // One edge language, three materials:
-// - Content is solid. A resting card (Card) has a hairline border and no shadow; so do tables,
-//   list rows, fields and the transcript.
+// - Content is solid. A resting card (Card) has a hairline border and the step 1 shadow (a soft
+//   contact shadow in light, a 1 px top highlight in dark), so it reads as lifted off the page
+//   without an outline shouting. Tables, list rows, fields and the transcript have no shadow.
 // - What floats over content is frosted glass: menus, popovers, tooltips, toasts, dialogs, sheets,
 //   drawers, the palette, slide-over panels, the composer and floating action bars. `glass-strong`
 //   (or plain `glass` for small controls with ink text only) brings a translucent fill, a backdrop
@@ -18,10 +19,10 @@ import { cn } from "@/lib/cn";
 // The tokens, utilities and solid fallbacks are in app/globals.css (dial the glass there, then run
 // scripts/check-contrast.mjs). Never put a glass layer inside another or on a scroll container;
 // panels that open in place inside glass stay solid. Panel below is the solid floating panel for
-// those, and for panels beside content that nothing passes under. Never both border and shadow.
+// those, and for panels beside content that nothing passes under: no border, the float shadow.
 
 export const Card = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(function Card({ className, ...rest }, ref) {
-  return <div ref={ref} className={cn("rounded-card border border-line bg-raised p-4", className)} {...rest} />;
+  return <div ref={ref} className={cn("rounded-card border border-line bg-raised p-4 shadow-1", className)} {...rest} />;
 });
 
 export const Panel = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(function Panel({ className, ...rest }, ref) {

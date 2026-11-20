@@ -128,6 +128,8 @@ const PAIRS = [
   ["running-on", "running-bg", 4.5],
   ["gray-on", "bg-hover", 4.5],
   ["accent-fg", "danger-fill", 4.5],
+  // The deny button (ui/Button "deny") is danger text that takes the pale danger fill on hover.
+  ["danger", "danger-bg", 4.5],
   // The keyboard focus ring is a UI component, held to 3:1 against what it sits on.
   ...["bg-app", "bg-surface", "bg-raised", "bg-hover"].map((bg) => ["focus", bg, 3]),
   // An off switch's track (ui/Switch.tsx) is a UI component too: 3:1 on the grounds it sits on.

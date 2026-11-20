@@ -528,7 +528,7 @@ export function ProfileForm({
             <p role="status" aria-live="polite" className="min-w-0 flex-1 text-xs text-muted">
               {savedAt ? t("agentSettings.savedAt", { time: savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) }) : null}
             </p>
-            <Button type="submit" form={FORM_ID} variant="primary" disabled className="disabled:bg-inset disabled:text-muted disabled:opacity-100">
+            <Button type="submit" form={FORM_ID} variant="primary" disabled>
               {t("agentSettings.save")}
             </Button>
           </div>

@@ -13,7 +13,7 @@ export function LinkButton({
   className,
   children,
   ...rest
-}: ComponentProps<typeof Link> & { variant?: Exclude<ButtonVariant, "danger">; size?: ButtonSize; icon?: ReactNode; children: ReactNode }) {
+}: ComponentProps<typeof Link> & { variant?: Exclude<ButtonVariant, "danger" | "deny">; size?: ButtonSize; icon?: ReactNode; children: ReactNode }) {
   return (
     <Link className={cn(BUTTON_BASE, VARIANTS[variant], SIZES[size], className)} {...rest}>
       {icon ? <span aria-hidden="true" className="inline-flex shrink-0">{icon}</span> : null}

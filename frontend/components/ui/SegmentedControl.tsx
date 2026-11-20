@@ -14,7 +14,9 @@ export type SegmentOption<T extends string> = {
 
 // The trays: "sm" (28 px options on a grey tray) for settings and panels, "md" (32 px options on
 // the quiet fill, 36 px in all) for a page header such as the chat's Task / Conversational switch.
-const TRAY = { sm: "bg-hover", md: "bg-inset" } as const;
+// The chosen option is a raised thumb with step 1's shadow; in dark both trays are the well and the
+// thumb the hover fill, since the card colour sits a shade below the well there.
+const TRAY = { sm: "bg-hover dark:bg-inset", md: "bg-inset" } as const;
 const OPTION = {
   sm: "h-7 px-3 touch:h-10",
   md: "inline-flex h-control-md items-center justify-center gap-1.5 whitespace-nowrap px-2.5 font-medium touch:h-10",
@@ -70,7 +72,7 @@ export function SegmentedControl<T extends string>({
             className={cn(
               "cursor-pointer rounded-[calc(var(--radius-field)-2px)] text-label transition-colors duration-(--dur-fast)",
               OPTION[size],
-              on ? "bg-raised text-ink shadow-sm" : "text-muted",
+              on ? "bg-raised text-ink shadow-1 dark:bg-hover" : "text-muted",
               !on && !disabled && "hover:text-ink",
               disabled && "cursor-not-allowed",
               disabled && !on && "opacity-60",

@@ -47,7 +47,9 @@ export const THEME_LABELS = LABELS;
 export const THEME_ICONS = ICONS;
 
 // System / Light / Dark. The choice is remembered in this browser only; when it is "system"
-// the page follows the operating system live.
+// the page follows the operating system live. A segmented tray: the inset well with a hairline, the
+// chosen option a raised thumb (8 px corners inside the 10 px tray) with step 1's shadow; in dark the
+// thumb takes the hover fill, since the card colour sits a shade below the well there.
 export function ThemeToggle({ className, iconOnly = false, onChange }: { className?: string; iconOnly?: boolean; onChange?: (choice: ThemeChoice) => void }) {
   const t = useT();
   const choice = useThemeChoice();
@@ -72,9 +74,9 @@ export function ThemeToggle({ className, iconOnly = false, onChange }: { classNa
             title={iconOnly ? t(LABELS[value]) : undefined}
             onClick={() => pick(value)}
             className={cn(
-              "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg text-[13px] transition-colors duration-(--dur-fast) touch:h-11",
+              "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg text-label transition-[color,background-color,box-shadow] duration-(--dur-fast) ease-(--ease-ui) touch:h-11",
               iconOnly ? "px-2.5 touch:min-w-11" : "px-3",
-              selected ? "bg-raised text-ink shadow-sm" : "text-muted hover:text-ink",
+              selected ? "bg-raised text-ink shadow-1 dark:bg-hover" : "text-muted hover:text-ink",
             )}
           >
             <Icon size={14} aria-hidden="true" />
