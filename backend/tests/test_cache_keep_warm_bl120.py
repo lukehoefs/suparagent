@@ -172,3 +172,11 @@ def test_setting_defaults_off_and_validates(tmp_path, monkeypatch):
         pass
     else:
         raise AssertionError("expected InvalidSetting")
+
+
+def test_only_an_internal_turn_with_the_exact_ping_text_is_a_ping():
+    assert kw.is_ping(kw.PING_TEXT, internal=True) is True
+    assert kw.is_ping(kw.PING_TEXT, internal=False) is False  # a person typing the same words
+    assert kw.is_ping(kw.PING_TEXT + " ", internal=True) is False
+    assert kw.is_ping(None, internal=True) is False
+    assert kw.SYSTEM_MARK == "cache_keep_warm"

@@ -46,9 +46,9 @@ PING_TEXT = "Cache keep-alive. Reply with the single word: ok"
 SYSTEM_MARK = "cache_keep_warm"
 
 
-def is_ping(prompt_text: str | None, *, internal: bool = True) -> bool:
-    """Whether a turn with this prompt is one of our keep-alive pings. Only an internal turn is
-    (a person who types the same words is not), and older history is matched on the exact text."""
+def is_ping(prompt_text: str | None, *, internal: bool) -> bool:
+    """Whether a turn the app is starting is one of our keep-alive pings: an internal turn (one
+    the app started itself) with exactly PING_TEXT. A person who types the same words is not."""
     return internal and prompt_text == PING_TEXT
 
 # A change in a chat's last-updated time smaller than this after our own ping is ours, not the person's.
