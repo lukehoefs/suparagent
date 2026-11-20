@@ -2,14 +2,19 @@ import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
 // tailwind-merge must know the theme's own sizes (app/globals.css `@theme`), or it reads
-// `text-label` as a colour and drops it next to `text-muted`, and `h-control` as unknown.
+// `text-label` as a colour and drops it next to `text-muted`, `h-control` as unknown, and
+// `shadow-1` or `shadow-accent` as a shadow colour. bg-accent-gradient is a background image
+// (the brand gradient), so it keeps a bg-* colour beside it.
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
       text: ["caption", "small", "label", "body", "title", "h1", "h2", "h3", "heading", "chat"],
       spacing: ["control-sm", "control-md", "control", "touch"],
       radius: ["field", "card", "pill", "inner", "chat"],
-      shadow: ["card", "pop", "float"],
+      shadow: ["card", "pop", "float", "1", "2", "3", "accent"],
+    },
+    classGroups: {
+      "bg-image": [{ bg: ["accent-gradient"] }],
     },
   },
 });

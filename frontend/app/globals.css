@@ -4,55 +4,72 @@ html {
   scroll-behavior: smooth;
 }
 
-/* Colours are semantic tokens, declared once per theme. <html data-theme="light|dark"> is
-   always set before first paint (lib/theme.ts), so there is no media-query fallback to
-   keep in step. scripts/check-contrast.mjs reads these blocks and fails CI when a text
-   colour on a surface drops under 4.5:1, so edit values here and run `npm run check:contrast`.
-   The phone app copies these values (mobile/src/lib/theme.ts) and mobile/src/tests/theme-drift.test.ts
-   fails when they differ, so change a colour here first, then there. */
+/* Colours are semantic tokens, declared once per theme (the Phase 1 design: a cool graphite base,
+   one electric iris accent that runs into ultraviolet, and the four status colours). <html
+   data-theme="light|dark"> is always set before first paint (lib/theme.ts), so there is no
+   media-query fallback to keep in step. scripts/check-contrast.mjs reads these blocks and fails CI
+   when a text colour on a surface drops under 4.5:1, so edit values here and run
+   `npm run check:contrast` (add --pairs to see every ratio). The phone app copies these values
+   (mobile/src/lib/theme.ts) and mobile/src/tests/theme-drift.test.ts fails when they differ, and
+   the backend's agent theme check keeps its own copy (backend/app/ui/config.py THEME_DEFAULTS), so
+   change a colour here first, then there. Token names are a contract (saved agent overrides, the
+   backend and the phone read them): change values and add names, never rename one. */
 :root,
 :root[data-theme="light"] {
-  /* lukethomas design tokens (design-handoff tokens.json). The older names stay so every
-     component keeps working: bg-app = side, bg-surface = bg, bg-raised = surface,
-     bg-inset = subtle, bg-hover = sel, line = border, ink = text; success, warning and
-     danger are the done, waiting and denied status colours. */
-  --bg-app: #f1f1f1;
+  /* Surfaces: the canvas (sidebar, phone bar) is a cool graphite under the white page and cards.
+     The older names stay so every component keeps working: bg-app = side, bg-surface = page,
+     bg-raised = card, bg-inset = well, bg-hover = hovered row, line = hairline, ink = text. */
+  --bg-app: #eef1f5;
   --bg-surface: #ffffff;
   --bg-raised: #ffffff;
-  --bg-inset: #f1f1f1;
-  --bg-hover: #e2e2e2;
-  --line: rgba(0,0,0,0.08);
-  --line-strong: #d4d4d4;
-  /* An off switch's track: 3:1 or better against the card (design-handoff tokens.css). */
-  --toggle-off: #777777;
-  --ink: #111111;
-  --ink-muted: #474747;
-  --ink-faint: #575757;
-  --gray-on: #1b1b1b;
-  --accent: #4f46e5;
+  --bg-inset: #f3f6f9;
+  --bg-hover: #e3e7ed;
+  --line: rgba(15,23,42,0.08);
+  --line-strong: #d2d7de;
+  /* The edge of a text field, select, checkbox or radio: 3 to 1 on every ground a field sits on
+     (WCAG 1.4.11). Hairlines and dividers stay on line and line-strong. */
+  --line-field: #808790;
+  /* An off switch's track: 3 to 1 or better against the card. */
+  --toggle-off: #71767e;
+  --ink: #0e1116;
+  --ink-muted: #494f57;
+  --ink-faint: #575d65;
+  --gray-on: #1a1e24;
+  /* The brand: an electric iris fill and the gradient's ultraviolet second stop (white holds 5 to 1
+     on both, so a 6% brighter hover still clears 4.5), iris text and a lavender selection tint. */
+  --accent: #5e41f5;
+  --accent-2: #7126e0;
   --accent-fg: #ffffff;
-  --accent-text: #4338ca;
-  --accent-bg: #eef2ff;
-  --success: #2f7d33;
-  --success-bg: #bce0bb;
-  --success-on: #00490b;
-  --warning: #836700;
-  --warning-bg: #fae19e;
-  --warning-on: #4b3900;
-  --warning-line: #e2b623;
-  --danger: #c0262c;
-  --danger-bg: #ffc4be;
-  --danger-on: #76000c;
-  --danger-fill: #c0262c;
-  --running: #0067ce;
-  --running-bg: #b9d7ff;
-  --running-on: #003978;
-  --focus: #4f46e5;
-  --bubble-user: #ebebeb;
-  --bubble-user-line: #d9d9d9;
-  --code-bg: #f1f1f1;
-  --scrim: rgb(0 0 0 / 0.4);
-  --shadow-float-value: 0 2px 4px rgba(0,0,0,0.05), 0 4px 12px rgba(0,0,0,0.10);
+  --accent-text: #5136cf;
+  --accent-bg: #e1dfff;
+  /* Status: green done, amber waiting on you, red error or denied, sky blue running. Each text
+     colour holds 4.5 to 1 on the page, the canvas, a hovered row and a selected row; the warning
+     line (the waiting ring and dot) holds 3 to 1 on every ground. */
+  --success: #197036;
+  --success-bg: #ccf3d4;
+  --success-on: #114c24;
+  --warning: #8a530f;
+  --warning-bg: #fee6aa;
+  --warning-on: #663d07;
+  --warning-line: #b17000;
+  --danger: #bc2028;
+  --danger-bg: #ffdedc;
+  --danger-on: #7f1520;
+  --danger-fill: #bc2028;
+  --running: #0066a1;
+  --running-bg: #cfecff;
+  --running-on: #004670;
+  --focus: #5e41f5;
+  --bubble-user: #eaecf5;
+  --bubble-user-line: #d9dce7;
+  --code-bg: #f3f6f9;
+  --scrim: rgb(8 10 16 / 0.4);
+  --shadow-float-value: 0 0 0 1px rgba(15,18,28,0.04), 0 2px 6px rgba(15,18,28,0.05), 0 10px 28px rgba(15,18,28,0.10);
+  /* Elevation, one step per layer: 1 cards and raised rows, 2 menus, popovers, toasts and floating
+     bars (the same value as the float shadow), 3 dialogs, sheets and the command palette. */
+  --shadow-1-value: 0 1px 2px rgba(15,18,28,0.06), 0 1px 1px rgba(15,18,28,0.03);
+  --shadow-2-value: 0 0 0 1px rgba(15,18,28,0.04), 0 2px 6px rgba(15,18,28,0.05), 0 10px 28px rgba(15,18,28,0.10);
+  --shadow-3-value: 0 0 0 1px rgba(15,18,28,0.04), 0 6px 16px rgba(15,18,28,0.08), 0 28px 64px rgba(15,18,28,0.18);
   /* Glass (the .glass utilities at the end of this file). The canvas wash is two soft blue-grey
      glows down the left of the canvas, where it shows (behind the sidebar and the phone bar): a
      cool tint at the top and a lighter glow at the bottom. Its chroma is what makes it visible, not
@@ -63,8 +80,8 @@ html {
      for more glass, raise it for less; the check says how far you can go. No token name followed
      by a colon in these comments: scripts/check-contrast.mjs and the phone's theme test read them
      as tokens. */
-  --wash-a: rgba(235,241,251,0.9);
-  --wash-b: rgba(246,249,253,0.8);
+  --wash-a: rgba(233,239,248,0.9);
+  --wash-b: rgba(244,247,252,0.8);
   --glass-bg: rgba(255,255,255,0.76);
   --glass-bg-strong: rgba(255,255,255,0.92);
   --glass-bg-chrome: rgba(255,255,255,0.72);
@@ -78,45 +95,57 @@ html {
 }
 
 :root[data-theme="dark"] {
-  --bg-app: #1b1b1b;
-  --bg-surface: #262626;
-  --bg-raised: #1b1b1b;
-  --bg-inset: #303030;
-  --bg-hover: #303030;
-  --line: rgba(255,255,255,0.10);
-  --line-strong: #525252;
-  /* Lighter than the design's #5E5E5E (2.7:1 on the card): #737373 holds 3:1 on both dark
-     grounds (3.6:1 on raised, 3.2:1 on surface). Deviation noted for the design owner. */
-  --toggle-off: #737373;
-  --ink: #ffffff;
-  --ink-muted: #ababab;
-  --ink-faint: #a3a3a3;
-  --gray-on: #d4d4d4;
-  --accent: #4f46e5;
+  /* Layered graphite, darkest at the back: canvas, page, card, inset well, hover, strong line.
+     Each step is a quiet lightness lift, so surfaces separate without borders shouting. Cards
+     (bg-raised) now sit above the page, not below it as before. */
+  --bg-app: #0c0d10;
+  --bg-surface: #131519;
+  --bg-raised: #191b1f;
+  --bg-inset: #1c1e23;
+  --bg-hover: #23262b;
+  --line: rgba(255,255,255,0.08);
+  --line-strong: #353a40;
+  /* The edge of a text field, select, checkbox or radio: 3 to 1 on every ground a field sits on. */
+  --line-field: #696f78;
+  /* An off switch's track: 3 to 1 or better on the page and on cards. */
+  --toggle-off: #6b7178;
+  --ink: #f1f2f5;
+  --ink-muted: #afb5bd;
+  --ink-faint: #989da6;
+  --gray-on: #d3d8de;
+  /* The same iris, lifted: a brighter fill that still holds white at 5 to 1, the ultraviolet stop,
+     iris text and focus at the accent's own hue nudged a few degrees violet (never the old
+     periwinkle), and a deep iris selection tint. */
+  --accent: #684ff9;
+  --accent-2: #7734e1;
   --accent-fg: #ffffff;
-  --accent-text: #a5b4fc;
-  --accent-bg: #1e1b4b;
-  --success: #90ca90;
-  --success-bg: rgba(144,202,144,0.24);
-  --success-on: #90ca90;
-  --warning: #eec448;
-  --warning-bg: rgba(226,182,35,0.24);
-  --warning-on: #eec448;
-  --warning-line: #eec448;
-  --danger: #ffaea7;
-  --danger-bg: rgba(255,152,144,0.24);
-  --danger-on: #ffaea7;
-  --danger-fill: #c0262c;
-  --running: #a1caff;
-  --running-bg: rgba(136,188,255,0.24);
-  --running-on: #a1caff;
-  --focus: #a5b4fc;
-  --bubble-user: #363636;
-  --bubble-user-line: #4a4a4a;
-  --code-bg: #303030;
+  --accent-text: #998df9;
+  --accent-bg: #25234a;
+  --success: #6ad18a;
+  --success-bg: rgba(106,209,138,0.16);
+  --success-on: #82db9c;
+  --warning: #f3b94c;
+  --warning-bg: rgba(243,185,76,0.16);
+  --warning-on: #f8ca6a;
+  --warning-line: #f3b94c;
+  --danger: #fa8785;
+  --danger-bg: rgba(246,108,109,0.18);
+  --danger-on: #fda19e;
+  --danger-fill: #c3292e;
+  --running: #67b9f7;
+  --running-bg: rgba(88,179,246,0.16);
+  --running-on: #86c9fd;
+  --focus: #998df9;
+  --bubble-user: #22242c;
+  --bubble-user-line: #30323c;
+  --code-bg: #212428;
   --scrim: rgb(0 0 0 / 0.6);
-  /* The inset white edge outlines a borderless floating panel on a dark ground (tokens.css). */
-  --shadow-float-value: 0 2px 4px rgba(0,0,0,0.35), 0 4px 12px rgba(0,0,0,0.50), inset 0 0 0 1px rgba(255,255,255,0.12);
+  /* The cool inset rim outlines a borderless floating panel on a dark ground. */
+  --shadow-float-value: 0 2px 6px rgba(0,0,0,0.38), 0 12px 32px rgba(0,0,0,0.48), inset 0 0 0 1px rgba(214,220,255,0.09);
+  /* Elevation: shadows do less on a dark ground, so steps 2 and 3 carry a faint cool rim. */
+  --shadow-1-value: 0 1px 2px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.04);
+  --shadow-2-value: 0 2px 6px rgba(0,0,0,0.38), 0 12px 32px rgba(0,0,0,0.48), inset 0 0 0 1px rgba(214,220,255,0.09);
+  --shadow-3-value: 0 6px 16px rgba(0,0,0,0.45), 0 28px 72px rgba(0,0,0,0.58), inset 0 0 0 1px rgba(214,220,255,0.11);
   /* Glass, dark blue-gray: the same recipe as the light theme. The wash lifts the canvas by under
      4% lightness; the fills are a cool smoke a little darker than the panels they replace (hue
      220, never indigo), dark enough that the translucent status pills keep 4.5:1 over a mid-grey
@@ -124,8 +153,8 @@ html {
      takes the page colour (data-under="false" in the glass-chrome utility), as in the light theme.
      --glass-edge takes the place of the inset rim in --shadow-float-value, so --glass-shadow is
      that shadow without it. */
-  --wash-a: rgba(40,50,64,0.3);
-  --wash-b: rgba(28,33,42,0.4);
+  --wash-a: rgba(28,36,50,0.3);
+  --wash-b: rgba(20,25,33,0.2);
   --glass-bg: rgba(20,22,26,0.78);
   --glass-bg-strong: rgba(20,22,26,0.86);
   --glass-bg-chrome: rgba(30,31,35,0.82);
@@ -138,21 +167,36 @@ html {
   color-scheme: dark;
 }
 
-/* Agent identity colours: white text sits on each at 4.5:1 or better. Same in both themes.
-   Hues stay outside the four status colours (green, amber, red, blue) and the indigo accent.
-   The first six are the design's avatar set (screens/Main.html, SignIn.html); the rest are muted
-   hues of the same weight. The phone app copies this list (mobile/src/lib/identity.ts). */
+/* Agent identity colours: white initials hold 4.5 to 1 or better on each, and on its end stop.
+   The same in both themes. Ten jewel and stone tones on two lightness tiers, so neighbours differ
+   in lightness as well as hue (they stay apart for colour-blind people too); hues stay clear of the
+   four status colours and of the iris accent. Slots keep their families except the two old
+   violets, which move off the brand hue: 1 graphite, 2 teal, 3 petrol, 4 plum, 5 slate, 6 berry,
+   7 umber, 8 pine, 9 aubergine, 10 ocean. The phone app copies the ten start colours
+   (mobile/src/lib/identity.ts). An avatar is a 135 degree linear gradient from the start colour to
+   its end stop; each end stop is 6% darker and turned away from the nearest status hue. The end
+   stops are named so the phone's ten-identity drift test does not count them. */
 :root {
-  --identity-1: #3b3b3b;
-  --identity-2: #0f766e;
-  --identity-3: #0e7490;
-  --identity-4: #6d28d9;
-  --identity-5: #475569;
-  --identity-6: #9d174d;
-  --identity-7: #57534e;
-  --identity-8: #115e59;
-  --identity-9: #7e22ce;
-  --identity-10: #155e75;
+  --identity-1: #42454a;
+  --identity-2: #008078;
+  --identity-3: #006574;
+  --identity-4: #923e8d;
+  --identity-5: #5f7390;
+  --identity-6: #9b2252;
+  --identity-7: #76675a;
+  --identity-8: #0a5641;
+  --identity-9: #58277c;
+  --identity-10: #044d6a;
+  --identity-end-1: #33363a;
+  --identity-end-2: #006d6b;
+  --identity-end-3: #005559;
+  --identity-end-4: #832e6b;
+  --identity-end-5: #50617c;
+  --identity-end-6: #7e1854;
+  --identity-end-7: #64574b;
+  --identity-end-8: #004539;
+  --identity-end-9: #4c165f;
+  --identity-end-10: #003e52;
 
   --dur-fast: 120ms;
   --dur-base: 200ms;
@@ -161,6 +205,21 @@ html {
   /* Older components still ask for these two. */
   --background: var(--bg-app);
   --foreground: var(--ink);
+
+  /* The brand gradient and its fill helpers: primary buttons, the send button, the app icon tile
+     and the Today strip's top edge, nothing else. The sheen is the inner highlight a gradient fill
+     carries at rest; the press swaps it for a soft inner shade; the glow is built from the accent,
+     never a fixed colour. These are worked out here at the root, so they do not follow an agent's
+     accent set on a part of the page: components that may sit under one use the bg-accent-gradient
+     and shadow-accent utilities (below), which resolve the accent on the element itself. */
+  --accent-gradient: linear-gradient(135deg, var(--accent), var(--accent-2));
+  --accent-sheen: inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -1px 0 rgba(0,0,0,0.14);
+  --accent-press: inset 0 1px 2px rgba(0,0,0,0.26);
+  --accent-glow: 0 1px 2px color-mix(in srgb, var(--accent-2) 28%, transparent), 0 4px 14px -4px color-mix(in srgb, var(--accent) 55%, transparent);
+  /* Field focus halo, error halo, and the chosen row in a select or the palette (bg-accent/15). */
+  --focus-halo: color-mix(in srgb, var(--focus) 24%, transparent);
+  --danger-halo: color-mix(in srgb, var(--danger) 18%, transparent);
+  --select-tint: color-mix(in srgb, var(--accent) 15%, transparent);
 
   /* Glass, shared by both themes. One blur for every glass layer (16 px on phones, below); the
      modal scrim is colour only (a full-window blur would be redone on every change under it). The
@@ -194,10 +253,12 @@ html {
   --color-muted: var(--ink-muted);
   --color-faint: var(--ink-faint);
   --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
   --color-accent-fg: var(--accent-fg);
   --color-accent-text: var(--accent-text);
   --color-accent-bg: var(--accent-bg);
   --color-line-strong: var(--line-strong);
+  --color-line-field: var(--line-field);
   --color-toggle-off: var(--toggle-off);
   --color-gray-on: var(--gray-on);
   --color-success-bg: var(--success-bg);
@@ -227,6 +288,10 @@ html {
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
   --shadow-pop: var(--shadow-float-value);
   --shadow-float: var(--shadow-float-value);
+  /* Elevation steps (per-theme values in the theme blocks): 1 cards, 2 menus and popovers, 3 dialogs. */
+  --shadow-1: var(--shadow-1-value);
+  --shadow-2: var(--shadow-2-value);
+  --shadow-3: var(--shadow-3-value);
   /* Type scale from the design tokens, with captions a step up: small 13/18, label 13/18, body
      14/21, heading-3 17/24, heading-2 20/26, heading-1 24/36. The page heading takes the 1.5 line
      height the design screens render it with (36 px), so every page header matches them. caption,
@@ -284,6 +349,23 @@ html {
   @media (hover: none), (pointer: coarse) {
     @slot;
   }
+}
+
+/* The brand gradient as a fill, and its sheen and glow, read from the accent on the element itself,
+   so an agent's accent set on a part of the page recolours them (the :root helpers above do not
+   follow it). The gradient is for the primary button, the send button, the app icon tile and the
+   Today strip's top edge only; badges, selected rows, switches and checkboxes stay flat accent.
+   An accent override without its own second stop makes the gradient flat (lib/ui-config.ts).
+   shadow-accent goes through Tailwind's --tw-shadow like the glass utilities, so a ring utility
+   on the same element adds to it, and a pressed state can swap it for var(--accent-press). */
+@utility bg-accent-gradient {
+  background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+}
+@utility shadow-accent {
+  --tw-shadow: var(--accent-sheen),
+    0 1px 2px color-mix(in srgb, var(--accent-2) 28%, transparent),
+    0 4px 14px -4px color-mix(in srgb, var(--accent) 55%, transparent);
+  box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
 }
 
 @keyframes pop-in {

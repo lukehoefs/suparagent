@@ -43,19 +43,21 @@ ALWAYS_SHOWN = frozenset({"settings"})
 MODES = ("light", "dark")
 
 # The tokens an agent may set, with the app's own values (frontend/app/globals.css) for the
-# contrast check. Keep in step with globals.css.
+# contrast check. Keep in step with globals.css. accent-2 is the brand gradient's second stop.
 THEME_DEFAULTS = {
     "light": {
-        "bg-app": "#f1f1f1", "bg-surface": "#ffffff", "bg-raised": "#ffffff", "bg-inset": "#f1f1f1",
-        "bg-hover": "#e2e2e2", "line-strong": "#d4d4d4", "ink": "#111111", "ink-muted": "#474747",
-        "ink-faint": "#5e5e5e", "accent": "#4f46e5", "accent-fg": "#ffffff", "accent-text": "#4338ca",
-        "accent-bg": "#eef2ff", "focus": "#4f46e5", "bubble-user": "#f1f1f1", "code-bg": "#f1f1f1",
+        "bg-app": "#eef1f5", "bg-surface": "#ffffff", "bg-raised": "#ffffff", "bg-inset": "#f3f6f9",
+        "bg-hover": "#e3e7ed", "line-strong": "#d2d7de", "ink": "#0e1116", "ink-muted": "#494f57",
+        "ink-faint": "#575d65", "accent": "#5e41f5", "accent-2": "#7126e0", "accent-fg": "#ffffff",
+        "accent-text": "#5136cf", "accent-bg": "#e1dfff", "focus": "#5e41f5", "bubble-user": "#eaecf5",
+        "code-bg": "#f3f6f9",
     },
     "dark": {
-        "bg-app": "#1b1b1b", "bg-surface": "#262626", "bg-raised": "#1b1b1b", "bg-inset": "#303030",
-        "bg-hover": "#303030", "line-strong": "#525252", "ink": "#ffffff", "ink-muted": "#ababab",
-        "ink-faint": "#9e9e9e", "accent": "#4f46e5", "accent-fg": "#ffffff", "accent-text": "#a5b4fc",
-        "accent-bg": "#1e1b4b", "focus": "#a5b4fc", "bubble-user": "#303030", "code-bg": "#303030",
+        "bg-app": "#0c0d10", "bg-surface": "#131519", "bg-raised": "#191b1f", "bg-inset": "#1c1e23",
+        "bg-hover": "#23262b", "line-strong": "#353a40", "ink": "#f1f2f5", "ink-muted": "#afb5bd",
+        "ink-faint": "#989da6", "accent": "#684ff9", "accent-2": "#7734e1", "accent-fg": "#ffffff",
+        "accent-text": "#998df9", "accent-bg": "#25234a", "focus": "#998df9", "bubble-user": "#22242c",
+        "code-bg": "#212428",
     },
 }
 THEME_TOKENS = tuple(THEME_DEFAULTS["light"])
@@ -66,6 +68,7 @@ CONTRAST_PAIRS = (
     ("ink", "bubble-user"), ("ink", "code-bg"),
     ("ink-muted", "bg-surface"), ("ink-muted", "bg-app"),
     ("accent-fg", "accent"), ("accent-text", "bg-surface"), ("accent-text", "accent-bg"),
+    ("accent-fg", "accent-2"),
 )
 MIN_CONTRAST = 4.5
 
@@ -103,9 +106,19 @@ def contrast(a: str, b: str) -> float:
     return (la + 0.05) / (lb + 0.05)
 
 
+def _effective(mode: str, overrides: dict) -> dict:
+    """The colours a mode shows: the defaults with the overrides on top. An accent set without its
+    own accent-2 is also the gradient's second stop (frontend lib/ui-config.ts themeCss does the
+    same), so the gradient goes flat in that accent and its text is checked on that colour."""
+    values = {**THEME_DEFAULTS[mode], **overrides}
+    if "accent" in overrides and "accent-2" not in overrides:
+        values["accent-2"] = values["accent"]
+    return values
+
+
 def _check_theme(theme: dict) -> None:
     for mode in MODES:
-        values = {**THEME_DEFAULTS[mode], **theme.get(mode, {})}
+        values = _effective(mode, theme.get(mode, {}))
         for text, background in CONTRAST_PAIRS:
             ratio = contrast(values[text], values[background])
             if ratio < MIN_CONTRAST:

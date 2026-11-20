@@ -18,10 +18,16 @@ export const metadata: Metadata = {
 };
 
 // Lets pages use the full phone screen; the shell pads for the notch with safe-area insets.
+// The browser and installed-app bar takes the canvas colour (--bg-app in globals.css) of the
+// system's light or dark look.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#eef1f5" },
+    { media: "(prefers-color-scheme: dark)", color: "#0c0d10" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

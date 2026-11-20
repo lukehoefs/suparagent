@@ -95,6 +95,27 @@ const SURFACES = ["bg-app", "bg-surface", "bg-raised", "bg-hover", "bg-inset"];
 const PAIRS = [
   ...SURFACES.flatMap((bg) => [["ink", bg, 4.5], ["ink-muted", bg, 4.5], ["ink-faint", bg, 4.5]]),
   ["accent-fg", "accent", 4.5],
+  // The primary fill is linear-gradient(135deg, accent, accent-2), and its hover is brightness(1.06):
+  // white holds 5:1 at rest on both stops, so the hovered button still clears 4.5.
+  ["accent-fg", "accent", 5],
+  ["accent-fg", "accent-2", 5],
+  // A selected row is accent-bg with its label in ink and its snippet in ink-muted.
+  ["ink", "accent-bg", 4.5],
+  ["ink-muted", "accent-bg", 4.5],
+  // The user's bubble carries a muted timestamp and links.
+  ["ink-muted", "bubble-user", 4.5],
+  ["accent-text", "bubble-user", 4.5],
+  // Links and the chosen nav label on a hovered row (the phone's surface is bg-hover too).
+  ["accent-text", "bg-hover", 4.5],
+  // Sidebar rows write the status word in its colour; the row may be hovered or selected.
+  ...["bg-hover", "accent-bg"].flatMap((bg) => [
+    ["success", bg, 4.5], ["warning", bg, 4.5], ["danger", bg, 4.5], ["running", bg, 4.5],
+  ]),
+  // Status rings and dots are UI parts: 3:1 on every ground an avatar sits on. The waiting ring
+  // and dot use warning-line; the working arc uses running.
+  ...["bg-app", "bg-surface", "bg-raised", "bg-hover", "accent-bg"].flatMap((bg) => [["warning-line", bg, 3], ["running", bg, 3], ["danger", bg, 3]]),
+  // A text field's, select's, checkbox's or radio's edge (line-field) is a UI part: 3:1.
+  ...["bg-app", "bg-surface", "bg-raised", "bg-inset"].map((bg) => ["line-field", bg, 3]),
   // Accent text and links use accent-text; the accent itself is a fill with white on it.
   ...["bg-app", "bg-surface", "bg-raised", "accent-bg"].map((bg) => ["accent-text", bg, 4.5]),
   ...["bg-app", "bg-surface", "bg-raised"].flatMap((bg) => [
@@ -168,7 +189,7 @@ function glassPairs(variant) {
     ...(words ? STATUS.map((s) => [`${s}-on`, `${s}-bg`, 4.5]) : []),
     ["focus", null, 3],
     // A select's chosen row (ui/Select.tsx: bg-accent/15, text-accent-text) and an off switch in a dialog.
-    ...(variant === "glass-strong" ? [["accent-text", "accent/15", 4.5], ["toggle-off", null, 3]] : []),
+    ...(variant === "glass-strong" ? [["accent-text", "accent/15", 4.5], ["toggle-off", null, 3], ["line-field", null, 3]] : []),
   ];
 }
 
@@ -196,7 +217,7 @@ export function glassRatios(set) {
 }
 
 // The wash stays a soft blue-grey: within 4% lightness of the canvas, hue 205-225 (blue-grey, well
-// clear of the indigo accent's 240s), chroma 6% or less.
+// clear of the iris accent's 250s), chroma 6% or less.
 function washFailures(name, set) {
   const failures = [];
   const base = hsl(stack(set["bg-app"])).lightness;
@@ -226,8 +247,27 @@ export function check() {
   for (let i = 1; i <= 10; i++) {
     const got = ratio("#ffffff", shared[`identity-${i}`]);
     if (got < 4.5) failures.push(`identity-${i} ${shared[`identity-${i}`]} with white text is ${got.toFixed(2)}:1, needs 4.5:1`);
+    // The avatar gradient's end stop (named so the phone's ten-identity drift test does not match it).
+    const end = shared[`identity-end-${i}`];
+    if (!end) failures.push(`identity-end-${i} is missing`);
+    else if (ratio("#ffffff", end) < 4.5) failures.push(`identity-end-${i} ${end} with white text is ${ratio("#ffffff", end).toFixed(2)}:1, needs 4.5:1`);
   }
   return failures;
+}
+
+// `--pairs`: every solid pair with its ratio, both themes, then the identity colours.
+function pairsReport() {
+  const shared = tokens(css, ":root {\n  --identity-1");
+  const themes = { light: tokens(css, ':root,\n:root[data-theme="light"]'), dark: tokens(css, ':root[data-theme="dark"]') };
+  for (const [name, set] of Object.entries(themes)) {
+    console.log(`\n${name} pairs`);
+    for (const [fg, bg, min] of PAIRS) console.log(`  ${`${fg} on ${bg}`.padEnd(40)} ${ratio(set[fg], set[bg], set["bg-surface"]).toFixed(2).padStart(6)}:1  (needs ${min})`);
+  }
+  console.log("\nidentity (white initials on start / end stop)");
+  for (let i = 1; i <= 10; i++) {
+    const a = shared[`identity-${i}`], b = shared[`identity-end-${i}`];
+    console.log(`  identity-${String(i).padEnd(3)} ${a} ${ratio("#ffffff", a).toFixed(2).padStart(6)}:1   end ${b} ${ratio("#ffffff", b).toFixed(2).padStart(6)}:1`);
+  }
 }
 
 // `--glass`: the lowest ratio of each text token on each glass surface, and the backdrop it is on.
@@ -246,6 +286,7 @@ function report() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.includes("--glass")) report();
+  if (process.argv.includes("--pairs")) pairsReport();
   const failures = check();
   if (failures.length) {
     console.error(failures.join("\n"));

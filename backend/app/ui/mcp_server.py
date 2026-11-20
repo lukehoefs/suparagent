@@ -17,7 +17,8 @@ from uuid import uuid4
 # Kept in step with app/ui/config.py (this process does not import the app).
 TOKENS = (
     "bg-app", "bg-surface", "bg-raised", "bg-inset", "bg-hover", "line-strong", "ink", "ink-muted",
-    "ink-faint", "accent", "accent-fg", "accent-text", "accent-bg", "focus", "bubble-user", "code-bg",
+    "ink-faint", "accent", "accent-2", "accent-fg", "accent-text", "accent-bg", "focus", "bubble-user",
+    "code-bg",
 )
 NAV_KEYS = ("today", "agents", "tasks", "results", "routines", "apps", "computers", "settings")
 
@@ -62,8 +63,10 @@ TOOLS = [
         "description": (
             "Change the app's colours. tokens maps colour names to hex colours like #2563eb, or to null to go back "
             f"to the default. Names you can change: {', '.join(TOKENS)}. accent is buttons and highlights, "
-            "accent-fg the text on them, ink the main text, bg-* the backgrounds. Status colours stay fixed. A change "
-            "that makes text hard to read (under 4.5:1 contrast) is refused with the reason." + _UNDO_NOTE
+            "accent-2 the second colour of the primary buttons' gradient (leave it out and the gradient becomes "
+            "plain accent), accent-fg the text on them, ink the main text, bg-* the backgrounds. Status colours "
+            "stay fixed. A change that makes text hard to read (under 4.5:1 contrast) is refused with the reason."
+            + _UNDO_NOTE
         ),
         "inputSchema": _schema({
             "mode": {"type": "string", "enum": ["light", "dark", "both"],

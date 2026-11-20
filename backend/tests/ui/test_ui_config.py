@@ -95,6 +95,24 @@ def test_defaults_pass_their_own_contrast_check():
     ui.normalize(ui.empty())
 
 
+def test_the_gradient_second_stop_can_be_set_and_its_text_is_checked():
+    assert ui.THEME_TOKENS.index("accent-2") == ui.THEME_TOKENS.index("accent") + 1
+    out = ui.normalize(ui.set_theme(ui.empty(), "both", {"accent": "#0F766E", "accent-2": "#115e59"})[0])
+    assert out["theme"]["dark"]["accent-2"] == "#115e59"
+    with pytest.raises(ui.UiConfigError, match="accent-fg .* on accent-2"):
+        ui.normalize(ui.set_theme(ui.empty(), "light", {"accent-2": "#fde047"})[0])
+
+
+def test_an_accent_without_its_own_second_stop_is_checked_as_a_flat_fill():
+    # The frontend copies such an accent into accent-2, so the brand's ultraviolet default never sits
+    # under that text: a light accent with dark text on it stays allowed, as it was before accent-2.
+    yellow = {"accent": "#fde047", "accent-fg": "#111111", "accent-text": "#713f12"}
+    out = ui.normalize(ui.set_theme(ui.empty(), "light", yellow)[0])
+    assert "accent-2" not in out["theme"]["light"]
+    with pytest.raises(ui.UiConfigError, match="accent-fg .* on accent-2"):
+        ui.normalize(ui.set_theme(ui.empty(), "light", {**yellow, "accent-2": "#7126e0"})[0])
+
+
 def test_the_mcp_server_lists_the_same_tools_and_tokens_as_the_backend():
     from app.ui import bridge
     assert {t["name"] for t in mcp_server.TOOLS} == set(bridge.TOOLS)

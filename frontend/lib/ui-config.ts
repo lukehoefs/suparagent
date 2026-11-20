@@ -29,10 +29,12 @@ export const EMPTY_UI_CONFIG: UiConfig = {
 };
 
 const HEX = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-const TOKEN = /^[a-z][a-z-]{1,30}$/;
+// A token name: lowercase letters, digits (accent-2) and dashes.
+const TOKEN = /^[a-z][a-z0-9-]{1,30}$/;
 
-// The accent family sits on solid fills only, so changing it leaves the glass as it is.
-const ACCENT_TOKENS = new Set(["accent", "accent-fg", "accent-text", "accent-bg", "focus"]);
+// The accent family sits on solid fills only, so changing it leaves the glass as it is. accent-2 is
+// the brand gradient's second stop (bg-accent-gradient in globals.css).
+const ACCENT_TOKENS = new Set(["accent", "accent-2", "accent-fg", "accent-text", "accent-bg", "focus"]);
 
 // The glass fills and the canvas wash are tuned and contrast-checked against the app's own surfaces
 // and text (scripts/check-contrast.mjs); the server checks a changed theme on the solid tokens only.
@@ -51,11 +53,16 @@ const SOLID_GLASS = [
 ];
 
 /** The CSS that applies the colour overrides on top of globals.css, or "" for none. Only token names
- *  and hex colours pass (the server checks the same), so nothing else can reach the stylesheet. */
+ *  and hex colours pass (the server checks the same), so nothing else can reach the stylesheet.
+ *  An accent set without its own accent-2 also becomes the gradient's second stop, so the gradient
+ *  turns into a flat fill in that accent, never a blend from it into the brand's ultraviolet (the
+ *  server checks the text on accent-2 the same way). */
 export function themeCss(config: UiConfig | null | undefined): string {
   if (!config) return "";
   const block = (mode: "light" | "dark") => {
     const valid = Object.entries(config.theme?.[mode] ?? {}).filter(([token, colour]) => TOKEN.test(token) && HEX.test(colour));
+    const accent = valid.find(([token]) => token === "accent");
+    if (accent && !valid.some(([token]) => token === "accent-2")) valid.push(["accent-2", accent[1]]);
     const lines = valid.map(([token, colour]) => `--${token}: ${colour};`);
     if (valid.some(([token]) => !ACCENT_TOKENS.has(token))) lines.push(...SOLID_GLASS);
     if (lines.length === 0) return "";
