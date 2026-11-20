@@ -151,7 +151,9 @@ function Apps() {
 
   return (
     <>
-      <Header action={<Button ref={addButton} icon={<Plus size={15} aria-hidden="true" />} onClick={openAdd}>{t("apps.addServer")}</Button>} />
+      {/* The page's own primary action, as on Agents and Tasks: with healthy servers showing no
+          gradient of their own, it is the one on the page unless a card has something to fix. */}
+      <Header action={<Button ref={addButton} variant="primary" icon={<Plus size={15} aria-hidden="true" />} onClick={openAdd}>{t("apps.addServer")}</Button>} />
       <section aria-labelledby="apps-connected-section" className="flex flex-col gap-6">
         <SectionHeading id="apps-connected-section" title={t("apps.connectedSection.title")} intro={t("apps.connectedSection.intro")} />
         <ConnectedApps

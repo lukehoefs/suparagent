@@ -140,9 +140,9 @@ function ServerCard({ server, qualifier, alsoApp, duplicate, busy, testing, sign
         {also}
         {copy}
         <p className="text-small text-muted">{t("apps.servers.privateNote", { who: server.added_by ?? t("apps.servers.someone") })}</p>
-        {/* Turning it off is the one action here; removing it sits in the menu. */}
+        {/* Turning it off is the one action here (not a fix, so not the gradient); removing it sits in the menu. */}
         <div className="mt-auto flex flex-wrap items-center gap-1.5">
-          {server.enabled && <Button variant="primary" disabled={busy} onClick={() => actions.onToggle(false)}>{t("apps.servers.turnOff")}</Button>}
+          {server.enabled && <Button disabled={busy} onClick={() => actions.onToggle(false)}>{t("apps.servers.turnOff")}</Button>}
           <span className="ml-auto flex items-center gap-1">
             {toggle}
             <Menu trigger={<IconButton label={menuLabel} disabled={busy}><Ellipsis size={18} aria-hidden="true" /></IconButton>}>
@@ -155,8 +155,8 @@ function ServerCard({ server, qualifier, alsoApp, duplicate, busy, testing, sign
     );
   }
 
-  // One primary button (the next step), at most one beside it, the rest in the menu
-  // (lib/apps-page serverActions).
+  // At most one primary button (the fix, or the next step; none on a healthy server), at most one
+  // beside it, the rest in the menu (lib/apps-page serverActions).
   const { primary, secondary, more } = serverActions(server);
   const labels: Record<ServerAction, string> = {
     signIn: "apps.servers.signIn",

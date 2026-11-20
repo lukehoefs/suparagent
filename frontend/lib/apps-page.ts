@@ -72,8 +72,10 @@ export function testFailed(server: Pick<CustomMcpConnection, "last_error_code">)
 // also always holds Edit and Remove; the card's Details sits beside it). The fixes come first: a
 // rejected secret is replaced (and tested again at once), a turned-down OAuth sign-in is signed in
 // again, a missing secret is added, and a failed test is tested again (its address and Edit details
-// are under Details). Then a draft is tested, a tested server that is off is turned on, and one that
-// is on has its grants managed, with Test again and Turn off in the menu.
+// are under Details). Then a draft is tested and a tested server that is off is turned on. A server
+// that is on and well has nothing to fix, so its card has no primary (gradient) button at all: Manage
+// grants is secondary, with Test again and Turn off in the menu (Polish 6, to the letter: the
+// gradient marks the one next step, and a page of healthy servers is not a wall of them).
 export type ServerAction = "signIn" | "signInAgain" | "addSecret" | "replaceSecret" | "test" | "retry" | "editDetails" | "turnOn" | "turnOff" | "grants" | "testAgain";
 export function serverActions(
   server: Pick<CustomMcpConnection, "state" | "enabled" | "auth_mode" | "oauth_signed_in" | "credential_configured" | "last_error_code">,
@@ -84,7 +86,7 @@ export function serverActions(
   if (start === "signIn") return { primary: server.oauth_signed_in ? "signInAgain" : "signIn", secondary: null, more: off };
   if (start !== "test") return { primary: start, secondary: null, more: off };
   if (testFailed(server)) return { primary: "retry", secondary: null, more: off };
-  if (canGrant(server)) return { primary: "grants", secondary: null, more: ["testAgain", "turnOff"] };
+  if (canGrant(server)) return { primary: null, secondary: "grants", more: ["testAgain", "turnOff"] };
   if (canTurnOn(server)) return { primary: "turnOn", secondary: null, more: ["testAgain"] };
   return { primary: "test", secondary: null, more: off };
 }

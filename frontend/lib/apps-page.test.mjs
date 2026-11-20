@@ -290,6 +290,22 @@ test('the old marketplace address lands on the same place in Apps', () => {
   assert.equal(marketplaceRedirectHref('', '#"><script>'), '/apps/');
 });
 
+test('at most one primary button per card, and only for a next step or a fix', () => {
+  const s = (patch) => server({ last_error_code: null, ...patch });
+  const states = [
+    s({}), s({ auth_mode: 'oauth' }), s({ auth_mode: 'bearer' }), s({ state: 'disabled' }), s({ state: 'connected', enabled: true }),
+    s({ state: 'unreachable', last_error_code: 'connect_failed', enabled: true }),
+    s({ state: 'needs_sign_in', auth_mode: 'header', credential_configured: true, last_error_code: 'authentication_failed' }),
+    s({ state: 'needs_sign_in', auth_mode: 'oauth', oauth_signed_in: true, last_error_code: 'authentication_failed' }),
+  ];
+  for (const state of states) {
+    const { primary, secondary, more } = serverActions(state);
+    // Never the same action twice, and Manage grants is never the gradient.
+    assert.equal(new Set([primary, secondary, ...more].filter(Boolean)).size, [primary, secondary, ...more].filter(Boolean).length);
+    assert.notEqual(primary, 'grants');
+  }
+});
+
 test('a broken server leads with its fix', () => {
   const s = (patch) => server({ last_error_code: null, ...patch });
   // Executor #2: its bearer token was turned down. Replace secret, not another test of the same one.
@@ -354,5 +370,6 @@ test('a server card has one primary action, and the rest go beside it or into it
   assert.deepEqual(serverActions(s({ state: 'unreachable', last_error_code: 'connect_failed' })), { primary: 'retry', secondary: null, more: [] });
   assert.deepEqual(serverActions(s({})), { primary: 'test', secondary: null, more: [] });
   assert.deepEqual(serverActions(s({ state: 'disabled' })), { primary: 'turnOn', secondary: null, more: ['testAgain'] });
-  assert.deepEqual(serverActions(s({ state: 'connected', enabled: true })), { primary: 'grants', secondary: null, more: ['testAgain', 'turnOff'] });
+  // On and well: nothing to fix, so no primary at all; Manage grants is secondary.
+  assert.deepEqual(serverActions(s({ state: 'connected', enabled: true })), { primary: null, secondary: 'grants', more: ['testAgain', 'turnOff'] });
 });
