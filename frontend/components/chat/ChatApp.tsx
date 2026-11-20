@@ -78,6 +78,10 @@ import { SidebarFrame } from "@/components/shell/SidebarFrame";
 import { chatState } from "@/lib/chat-state";
 import { DockedApproval } from "./DockedApproval";
 import { COLUMN, COLUMN_CONTENT } from "./column";
+import { DropOverlay, useFileDrop } from "./FileDrop";
+import { takePrefill } from "@/lib/prefill";
+import { saveDraft } from "@/lib/drafts";
+import { parseSlashCommand, type SlashCommandId } from "@/lib/slash-commands";
 import { AGENTS_HREF, editAgentHref, newAgentHref } from "@/lib/agent-pages";
 
 const LIST_REFRESH_MS = 15_000;
@@ -411,6 +415,20 @@ export function ChatApp() {
     }).catch(() => {});
     return () => { live = false; };
   }, [params, threadId, fullAccess]);
+
+  // A one-click suggestion elsewhere (the command palette's "Ask Atlas", a starter) left a message for
+  // a new chat (lib/prefill.ts, read once): the chat starts with that agent and the text in the box,
+  // ready to send or edit. Kept as the new chat's draft too, so the box's own draft restore keeps it.
+  useEffect(() => {
+    if (threadId !== null || roomId !== null) return;
+    const seed = takePrefill("chat");
+    if (!seed) return;
+    saveDraft("new", seed.text);
+    // Taken from storage once, after mount (it is not there while rendering): set the new chat from it.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a one-time hand-off from sessionStorage
+    if (seed.agentId !== undefined) { setNewAgentId(seed.agentId); setNewModel(null); setNewEffort(null); }
+    setNewChatStarted(true); setDraft(seed.text); setFocusComposer(true);
+  }, [threadId, roomId]);
 
   useEffect(() => {
     if (threadId === null || transcript.runningTurnId !== null || !transcript.items.some(item => item.kind === "turn_end")) return;
@@ -847,6 +865,13 @@ export function ChatApp() {
   };
 
   const send = async () => {
+    // The whole message is a slash command the chat can run now ("/usage"): run it, send nothing.
+    const typedCommand = parseSlashCommand(draft, Object.keys(slashCommands) as SlashCommandId[], agentSkills.filter((s) => s.enabled).map((s) => s.name));
+    if (typedCommand) {
+      setDraft("");
+      slashCommands[typedCommand]?.();
+      return;
+    }
     if (transcript.runningTurnId !== null) {
       if (!canMessageDuringRun || threadId === null) return;
       const text = draft.trim();
@@ -1322,6 +1347,17 @@ export function ChatApp() {
     router.push("/chat");
   };
 
+  // The message box's slash commands (lib/slash-commands.ts): only what this chat can do right now,
+  // each the same action as its button (New chat, the model switch, Computer, Usage, Skills, Stop).
+  const slashCommands: Partial<Record<SlashCommandId, () => void>> = roomId !== null ? {} : {
+    ...(threadId !== null ? { new: () => startChat(conversationAgent?.id) } : {}),
+    ...(engineSwitch && !engineSwitch.disabled ? { model: openModelDialog } : {}),
+    ...(remoteAgent ? { computer: toggleLivePanel } : threadAgent && threadComputer ? { computer: () => setPanel(panel === "computer" ? null : "computer") } : {}),
+    ...(fullAccess ? { usage: () => setPanel("usage") } : {}),
+    ...(skillAgent ? { skills: () => setPanel("skills") } : {}),
+    ...(threadId !== null && transcript.runningTurnId !== null ? { stop: () => void stop() } : {}),
+  };
+
   const renderSidebar = (rail: boolean, sheet = false) => (
     <Sidebar
       agents={agents}
@@ -1363,6 +1399,12 @@ export function ChatApp() {
   // A conversation is open (not a room, not one that failed to open): its transcript scrolls under
   // the top bar.
   const scrollUnder = !home && (roomId === null || agents === null) && stream.connection !== "failed";
+  // Files dropped anywhere on an open conversation's column go to the next message (FileDrop.tsx);
+  // while an answer runs (or a message is being sent) they wait, as with paste.
+  const fileDrop = useFileDrop({
+    onFiles: scrollUnder ? addFiles : undefined,
+    blocked: transcript.runningTurnId !== null || sending,
+  });
 
   // A call answered on another device while this page watched: said where its card was.
   const elsewhereItem = threadId !== null && stream.threadId === threadId && stream.openedAt !== null
@@ -1625,7 +1667,8 @@ export function ChatApp() {
         />
       )}
       <div className={home ? (sidebarInline ? "flex min-h-0 flex-1" : "flex min-h-0 flex-1 bg-surface") : scrollUnder ? "flex min-h-0 flex-1 pt-(--chat-under)" : "flex min-h-0 flex-1"}>
-        <main id="conversation" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col outline-none">
+        <main id="conversation" tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col outline-none" {...fileDrop.handlers}>
+          {fileDrop.over && <DropOverlay blocked={transcript.runningTurnId !== null || sending} />}
           {/* Active rooms share the chat workspace; RoomView keeps only create/edit in a dialog. */}
           {roomId !== null && agents !== null && (
             <RoomView
@@ -1763,6 +1806,7 @@ export function ChatApp() {
             onSaveAsSkill={canSaveSkill ? () => { setSkillSeed({ source: { thread_id: threadId!, turn_id: skillTurnId! }, nonce: Date.now() }); setPanel("skills"); } : undefined}
             state={currentState}
             modelSwitch={engineSwitch ? { label: engineSwitch.label, disabled: engineSwitch.disabled, onClick: openModelDialog } : undefined}
+            commands={slashCommands}
             above={
               <DockedApproval
                 approvals={pendingApprovals(transcript)}
