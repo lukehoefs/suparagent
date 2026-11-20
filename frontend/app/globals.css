@@ -686,3 +686,34 @@ body::before {
   0%, 100% { box-shadow: 0 0 0 var(--ring-halo-rest, 2px) color-mix(in srgb, var(--warning-line) 26%, transparent); }
   50% { box-shadow: 0 0 0 var(--ring-halo-peak, 5px) color-mix(in srgb, var(--warning-line) 8%, transparent); }
 }
+
+/* ---- Redesign 2.3: an agent's accent tint (lib/agent-accent.ts, components/ui/AgentTheme.tsx) ----
+   Identity, not status: a subtree that belongs to one agent (its chat header and log, its card)
+   gets three colours from that agent's identity colour, set on the subtree by AgentTheme:
+   --agent-accent, a mark (2 to 3 px edges, small dots and icons) that holds 3:1 on every ground;
+   --agent-accent-soft, a faint fill behind text, where every text colour keeps 4.5:1; and
+   --agent-accent-line, a decorative hairline. The identity colours are dark in both themes (they
+   carry white initials), so the dark theme lifts the mark toward white by --agent-lift. Outside an
+   agent's subtree the three are neutral. scripts/check-contrast.mjs checks the mark and the text on
+   the soft fill for all ten identities in both themes, reading the values below; keep each value
+   block's first line as it is (the checker finds the block by it). Tints, never floods: no buttons,
+   no body text, and status colours keep their meaning. bg-agent-soft, border-agent-line and
+   bg-agent / text-agent are the utilities. */
+:root {
+  --agent-lift: 0%;
+  --agent-soft-mix: 5%;
+  --agent-line-mix: 32%;
+  --agent-accent: var(--ink-faint);
+  --agent-accent-soft: transparent;
+  --agent-accent-line: var(--line);
+}
+:root[data-theme="dark"] {
+  --agent-lift: 45%;
+  --agent-soft-mix: 9%;
+  --agent-line-mix: 40%;
+}
+@theme inline {
+  --color-agent: var(--agent-accent);
+  --color-agent-soft: var(--agent-accent-soft);
+  --color-agent-line: var(--agent-accent-line);
+}
