@@ -2,6 +2,7 @@
 
 import React, { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { Lockup, Mark } from "@/components/ui/Logo";
 import { useSearchParams } from "next/navigation";
 import {
   BookOpen,
@@ -235,10 +236,9 @@ function DocsView() {
           </button>
 
           <Link href="/chat/" className="flex items-center gap-2.5 font-semibold text-ink">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-xs font-bold text-sm">
-              S
-            </span>
-            <span className="wordmark text-sm hidden sm:inline">lukethomas</span>
+            {/* The brand: the mark alone on a phone, the lockup from sm up; one image named "lukethomas". */}
+            <Mark size={28} className="sm:hidden" />
+            <Lockup height={24} className="hidden sm:block" />
             <span className="rounded-md bg-accent-bg px-1.5 py-0.5 text-[11px] font-semibold text-accent-text border border-accent/20">
               DOCS
             </span>

@@ -10,6 +10,7 @@ import { ConnectClaude } from "@/components/ConnectClaude";
 import { ConnectGitHub } from "@/components/ConnectGitHub";
 import { SubmitTask } from "@/components/SubmitTask";
 import { Banner } from "@/components/ui/Banner";
+import { Lockup } from "@/components/ui/Logo";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { useT } from "@/lib/use-i18n";
 
@@ -95,7 +96,7 @@ function Home() {
     <div className="flex min-h-screen flex-col items-center bg-inset px-4 py-12">
       <main className="w-full max-w-lg space-y-4">
         <div className="mb-6 text-center">
-          <h1 className="wordmark text-xl">lukethomas</h1>
+          <h1 className="flex justify-center text-ink"><Lockup height={28} /></h1>
           <p className="text-sm text-muted">
             Connect your accounts, then submit a task.
           </p>

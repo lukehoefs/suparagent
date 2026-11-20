@@ -6,6 +6,7 @@
  */
 
 import type { AppNotification, NotificationPreferences } from "./api";
+import { withBase } from "./paths.ts";
 
 // In-memory set of notification IDs that have already triggered an OS alert during this session.
 const notifiedIds = new Set<number>();
@@ -156,7 +157,8 @@ export function showNotificationAlert({
       const notif = new Notification(title, {
         body: cleanBody,
         tag,
-        icon: "/favicon.ico",
+        // The app icon, under the base path a deployment may serve the pages from.
+        icon: withBase("/icon-192.png"),
         silent,
       });
       if (onClick) {
