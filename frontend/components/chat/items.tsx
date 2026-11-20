@@ -327,11 +327,12 @@ export function ApprovalRequest({
   const entries = Object.entries(item.input);
   const heading = toolHeading(item.tool, item.summary);
   const toolName = isComputerTool(item.tool) ? toolLabel(item.tool) : toolDisplayName(item.tool, item.summary);
-  // On a phone (design: MobileChat.html) the card is the question, the input and the answers: no
-  // pill above it (the header says Waiting for you), Allow once and Deny side by side, the other
-  // allows full width under them, and no A and D keys.
+  // On a phone (design: MobileChat.html) the card is the question, the input and the answers, at
+  // most 240 px tall so the conversation stays in view: no pill (the header says Waiting for you),
+  // the input on one line until tapped, what the tool does on one line after its risk, Allow once
+  // and Deny side by side and the further allows under them, and no A and D keys.
   const compact = useMediaQuery(PHONE, false);
-  // On a phone the quoted value shows two lines until tapped, so the card leaves the chat in view.
+  // On a phone the quoted value shows one line until tapped.
   const [quoteWhole, setQuoteWhole] = useState(false);
   // A one-line text value reads in quotes, as the tool row shows it; the quotes are not part of
   // what runs, so a screen reader is not given them.
@@ -351,7 +352,7 @@ export function ApprovalRequest({
       role="group"
       aria-label={t("approvalCard.needed")}
       aria-describedby={shortcuts && !compact ? `${item.key}-keys` : undefined}
-      className={cn("flex flex-col rounded-card border border-warning-line bg-raised text-body shadow-float", WAITING_WASH, compact ? "gap-2.5 p-3.5" : "gap-3 px-4 py-3.5")}
+      className={cn("flex flex-col rounded-card border border-warning-line bg-raised text-body shadow-float", WAITING_WASH, compact ? "gap-2 p-3" : "gap-3 px-4 py-3.5")}
     >
       <div className="flex items-start gap-2.5">
         <ToolIcon heading={heading} tone="waiting" size={compact ? 24 : 28} className={compact ? undefined : "-my-0.5"} />
@@ -380,7 +381,7 @@ export function ApprovalRequest({
               type="button"
               aria-expanded={quoteWhole}
               onClick={() => setQuoteWhole((whole) => !whole)}
-              className={cn("cursor-pointer break-words text-left", !quoteWhole && "line-clamp-2")}
+              className={cn("cursor-pointer break-words text-left", !quoteWhole && "line-clamp-1")}
             >
               {quoted(single)}
             </button>
@@ -400,10 +401,10 @@ export function ApprovalRequest({
         </div>
       )}
       {(tag || aboutText) && (compact ? (
-        // One quiet line on a phone: what the tool does, then its risk as a word and its icon.
-        <p className="text-small text-muted">
-          {aboutText && <span>{aboutText}</span>}
-          {tag && <StatusText status={tag.tone} className={cn("align-middle", aboutText && "ml-2")}>{t(tag.key)}</StatusText>}
+        // One quiet line on a phone: the risk as a word and its icon first, then what the tool does.
+        <p className="flex min-w-0 items-center gap-2 text-small text-muted">
+          {tag && <StatusText status={tag.tone} className="shrink-0">{t(tag.key)}</StatusText>}
+          {aboutText && <span className="min-w-0 truncate" title={aboutText}>{aboutText}</span>}
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-2 text-small text-muted">
