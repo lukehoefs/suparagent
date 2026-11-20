@@ -212,6 +212,7 @@ function Today() {
               loading={running.data === null && !running.failed}
               failed={running.failed}
               agentName={agentName}
+              now={now}
               format={format}
             />
             <RoutineResultsSection

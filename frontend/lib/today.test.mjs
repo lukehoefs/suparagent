@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  activityHref, allowAllGroups, calendarEvents, collapseActivity, calendarNote, calendarRows, conversationHref, dayKey, doneToday, dueTasks, firstDayOfWeek, firstName, greeting,
+  activityHref, allowAllGroups, calendarEvents, collapseActivity, calendarNote, calendarRows, conversationHref, dayKey, doneToday, dueTasks, elapsedSince, firstDayOfWeek, firstName, greeting,
   greetingPart, homeHref, monthCells, namesLine, requestLine, routineLabel, routineResults, runStatus, runThreadName, runningItems, runsCoverToday, safeZone, startOfDay, todayMood, waitingActionKey, waitingCount, waitingItems,
-  weekdayOrder, zonedParts,
+  stepLine, weekdayOrder, workingCards, zonedParts,
 } from "./today.ts";
 
 const TZ = "America/Tijuana";
@@ -496,4 +496,43 @@ test("the line under the greeting says what waits first, then what works", () =>
   assert.equal(todayMood(0, 0), "quiet");
   assert.equal(todayMood(0, null), null);
   assert.equal(todayMood(null, null), null);
+});
+
+// --- working now -------------------------------------------------------------------------------
+
+test("working now is one card per agent, newest first, with how long it has been at it", () => {
+  const item = (key, agentId, startedAt, step = null) => ({ key, threadId: 1, agentId, title: null, routineName: null, startedAt, href: "/chat?thread=1", step });
+  const cards = workingCards([
+    item("turn:5", 7, "2026-11-20T10:30:00Z", "Searching the web"),
+    item("turn:4", 3, "2026-11-20T10:20:00Z"),
+    item("turn:3", 7, "2026-11-20T09:00:00Z"),
+    item("turn:2", null, "2026-11-20T08:00:00Z"),
+    item("turn:1", null, "2026-11-20T07:00:00Z"),
+  ]);
+  assert.deepEqual(cards.map((card) => [card.key, card.turns.map((turn) => turn.key), card.since]), [
+    ["agent:7", ["turn:5", "turn:3"], "2026-11-20T09:00:00Z"],
+    ["agent:3", ["turn:4"], "2026-11-20T10:20:00Z"],
+    ["turn:2", ["turn:2"], "2026-11-20T08:00:00Z"],
+    ["turn:1", ["turn:1"], "2026-11-20T07:00:00Z"],
+  ]);
+  assert.deepEqual(workingCards([]), []);
+});
+
+test("a running answer carries its current step, and the card says it plainly", () => {
+  const items = runningItems([turn(1, [], { current_step: "  Searching the web  " }), turn(2)], [], []);
+  assert.deepEqual(items.map((item) => item.step), ["Searching the web", null]);
+  assert.deepEqual(stepLine("Reading the pricing page"), { text: "Reading the pricing page" });
+  assert.deepEqual(stepLine("mcp__composio__GMAIL_FETCH_EMAILS"), { name: "Gmail" });
+  assert.deepEqual(stepLine("mcp__searxng__searxng_web_search"), { name: "Web search" });
+  assert.deepEqual(stepLine("Bash"), { name: "Bash" });
+  assert.equal(stepLine("  "), null);
+  assert.equal(stepLine(null), null);
+});
+
+test("how long an agent has been working reads in minutes, then hours and minutes", () => {
+  const now = new Date("2026-11-20T12:00:00Z");
+  assert.equal(elapsedSince("2026-11-20T11:59:30Z", now), null);
+  assert.deepEqual(elapsedSince("2026-11-20T11:48:00Z", now), { hours: 0, minutes: 12 });
+  assert.deepEqual(elapsedSince("2026-11-20T09:55:00Z", now), { hours: 2, minutes: 5 });
+  assert.equal(elapsedSince("not a date", now), null);
 });

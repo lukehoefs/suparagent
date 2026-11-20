@@ -7,6 +7,7 @@ import type { NeedsYouRow, NeedsYouSnapshot } from "./needs-you";
 import type { WorkItem } from "./planner-api";
 import { isAddress, toolArgument } from "./chat-page.ts";
 import { rowAction } from "./needs-you.ts";
+import { appOf } from "./tool-groups.ts";
 
 // --- what the server sends (GET /today/running, GET /today/brief, GET /today/summary) -----------
 
@@ -346,7 +347,8 @@ export function waitingCount(running: readonly RunningTurn[] | null, brief: read
 
 // --- running now -------------------------------------------------------------------------------
 
-export type RunningItem = { key: string; threadId: number; agentId: number | null; title: string | null; routineName: string | null; startedAt: string; href: string };
+// `step`: what the answer is doing this moment (RunningTurn.current_step), or null.
+export type RunningItem = { key: string; threadId: number; agentId: number | null; title: string | null; routineName: string | null; startedAt: string; href: string; step: string | null };
 
 // A routine run's conversation is titled "<routine> · <when it was due>" (routine_service:
 // "%a %d %b %H:%M %Z", or "now" when it had no due time). A run's title without that suffix (one
@@ -406,9 +408,54 @@ export function runningItems(
       return {
         key: `turn:${turn.turn_id}`, threadId: turn.thread_id, agentId: turn.agent_id, title: turn.title,
         routineName: taskByThread.get(turn.thread_id) ?? (routine !== null ? routineLabel(routine, taskTitles) : null),
-        startedAt: turn.started_at, href: conversationHref(turn),
+        startedAt: turn.started_at, href: conversationHref(turn), step: turn.current_step?.trim() || null,
       };
     });
+}
+
+// One card of "Working now": an agent and the answers it is working on, newest first; `since` is
+// when the oldest of them started (how long the agent has been at it).
+export type WorkingCard = { key: string; agentId: number | null; turns: RunningItem[]; since: string };
+
+/** The running answers as one card per agent, in the order the agents' newest answers started
+ * (newest first). An answer without an agent is a card of its own. */
+export function workingCards(items: readonly RunningItem[]): WorkingCard[] {
+  const cards = new Map<string, WorkingCard>();
+  const at = (iso: string) => {
+    const ms = Date.parse(iso);
+    return Number.isNaN(ms) ? 0 : ms;
+  };
+  for (const item of items) {
+    const key = item.agentId === null ? item.key : `agent:${item.agentId}`;
+    const card = cards.get(key) ?? { key, agentId: item.agentId, turns: [], since: item.startedAt };
+    card.turns.push(item);
+    if (at(item.startedAt) < at(card.since)) card.since = item.startedAt;
+    cards.set(key, card);
+  }
+  const newest = (card: WorkingCard) => Math.max(...card.turns.map((turn) => at(turn.startedAt)));
+  for (const card of cards.values()) card.turns.sort((a, b) => at(b.startedAt) - at(a.startedAt));
+  return [...cards.values()].sort((a, b) => newest(b) - newest(a));
+}
+
+/** How long since `iso` in whole hours and minutes, as Working now's cards say it (the page
+ * writes the units in its language); null under a minute ("Just started") or for a bad date. */
+export function elapsedSince(iso: string, now: Date): { hours: number; minutes: number } | null {
+  const ms = now.getTime() - Date.parse(iso);
+  if (!Number.isFinite(ms) || ms < 60_000) return null;
+  const minutes = Math.floor(ms / 60_000);
+  return { hours: Math.floor(minutes / 60), minutes: minutes % 60 };
+}
+
+/** The step line of a Working now card: the server's one-line summary as it is, or, when it sent
+ * only a tool's raw name ("mcp__composio__GMAIL_FETCH"), the app it belongs to ("Gmail"), else the
+ * tool's own last part. Null when there is no step yet. */
+export function stepLine(step: string | null | undefined): { text: string } | { name: string } | null {
+  const value = (step ?? "").trim();
+  if (!value) return null;
+  if (/\s/.test(value)) return { text: value };
+  const tool = value.split("__").pop() || value;
+  const app = appOf(tool);
+  return { name: app === "Other" ? tool : app };
 }
 
 // --- the hero strip ----------------------------------------------------------------------------

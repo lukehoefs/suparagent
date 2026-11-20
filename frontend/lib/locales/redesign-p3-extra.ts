@@ -25,6 +25,13 @@ const en = {
   "today.needs.allowedChat": "Always allowing {tool} in this chat",
   "today.needs.onceOnly": "Allowed {tool} this once only: {reason}",
   "today.needs.stopFailed": "Could not stop allowing it. Try again in its chat.",
+  "today.working.title": "Working now",
+  "today.working.justNow": "Just started",
+  "today.working.elapsed": "Working for {time}",
+  "today.working.using": "Using {name}",
+  "today.working.more": "Also working on {count} more",
+  "today.working.screen": "{name}’s computer screen",
+  "today.working.lastSeen": "Last seen {time}",
 } as const;
 type Keys = keyof typeof en;
 
@@ -49,6 +56,13 @@ const de: Record<Keys, string> = {
   "today.needs.allowedChat": "{tool} ist in diesem Chat jetzt immer erlaubt",
   "today.needs.onceOnly": "{tool} nur dieses eine Mal erlaubt: {reason}",
   "today.needs.stopFailed": "Die Erlaubnis konnte nicht aufgehoben werden. Versuche es im Chat erneut.",
+  "today.working.title": "Arbeitet gerade",
+  "today.working.justNow": "Gerade gestartet",
+  "today.working.elapsed": "Arbeitet seit {time}",
+  "today.working.using": "Nutzt {name}",
+  "today.working.more": "Arbeitet noch an {count} weiteren",
+  "today.working.screen": "Bildschirm des Computers von {name}",
+  "today.working.lastSeen": "Zuletzt gesehen {time}",
 };
 
 const es: Record<Keys, string> = {
@@ -72,6 +86,13 @@ const es: Record<Keys, string> = {
   "today.needs.allowedChat": "{tool} queda permitido siempre en este chat",
   "today.needs.onceOnly": "{tool} permitido solo esta vez: {reason}",
   "today.needs.stopFailed": "No se pudo dejar de permitirlo. Inténtalo de nuevo en su chat.",
+  "today.working.title": "Trabajando ahora",
+  "today.working.justNow": "Recién empezado",
+  "today.working.elapsed": "Trabajando desde hace {time}",
+  "today.working.using": "Usando {name}",
+  "today.working.more": "También trabaja en {count} más",
+  "today.working.screen": "Pantalla del ordenador de {name}",
+  "today.working.lastSeen": "Visto por última vez {time}",
 };
 
 const fr: Record<Keys, string> = {
@@ -95,6 +116,13 @@ const fr: Record<Keys, string> = {
   "today.needs.allowedChat": "{tool} est désormais toujours autorisé dans ce chat",
   "today.needs.onceOnly": "{tool} autorisé cette fois seulement : {reason}",
   "today.needs.stopFailed": "Impossible de retirer l’autorisation. Réessayez dans son chat.",
+  "today.working.title": "Au travail",
+  "today.working.justNow": "Vient de commencer",
+  "today.working.elapsed": "Au travail depuis {time}",
+  "today.working.using": "Utilise {name}",
+  "today.working.more": "Travaille aussi sur {count} autres",
+  "today.working.screen": "Écran de l’ordinateur de {name}",
+  "today.working.lastSeen": "Vu pour la dernière fois {time}",
 };
 
 const it: Record<Keys, string> = {
@@ -118,6 +146,13 @@ const it: Record<Keys, string> = {
   "today.needs.allowedChat": "{tool} è ora sempre consentito in questa chat",
   "today.needs.onceOnly": "{tool} consentito solo questa volta: {reason}",
   "today.needs.stopFailed": "Impossibile revocare il permesso. Riprova nella sua chat.",
+  "today.working.title": "Al lavoro ora",
+  "today.working.justNow": "Appena iniziato",
+  "today.working.elapsed": "Al lavoro da {time}",
+  "today.working.using": "Usa {name}",
+  "today.working.more": "Sta lavorando anche ad altri {count}",
+  "today.working.screen": "Schermo del computer di {name}",
+  "today.working.lastSeen": "Visto l’ultima volta {time}",
 };
 
 const ja: Record<Keys, string> = {
@@ -141,6 +176,13 @@ const ja: Record<Keys, string> = {
   "today.needs.allowedChat": "このチャットでは今後 {tool} を常に許可します",
   "today.needs.onceOnly": "{tool} を今回だけ許可しました: {reason}",
   "today.needs.stopFailed": "許可を取り消せませんでした。チャットでもう一度お試しください。",
+  "today.working.title": "作業中",
+  "today.working.justNow": "開始したばかり",
+  "today.working.elapsed": "{time}前から作業中",
+  "today.working.using": "{name} を使用中",
+  "today.working.more": "ほかに {count} 件で作業中",
+  "today.working.screen": "{name} のコンピューター画面",
+  "today.working.lastSeen": "最終確認 {time}",
 };
 
 const ko: Record<Keys, string> = {
@@ -164,6 +206,13 @@ const ko: Record<Keys, string> = {
   "today.needs.allowedChat": "이 채팅에서 이제 {tool}을(를) 항상 허용합니다",
   "today.needs.onceOnly": "{tool}을(를) 이번 한 번만 허용했습니다: {reason}",
   "today.needs.stopFailed": "허용을 중지하지 못했습니다. 해당 채팅에서 다시 시도하세요.",
+  "today.working.title": "지금 일하는 중",
+  "today.working.justNow": "방금 시작",
+  "today.working.elapsed": "{time}째 작업 중",
+  "today.working.using": "{name} 사용 중",
+  "today.working.more": "그 밖에 {count}건 작업 중",
+  "today.working.screen": "{name}의 컴퓨터 화면",
+  "today.working.lastSeen": "마지막 확인 {time}",
 };
 
 const nl: Record<Keys, string> = {
@@ -187,6 +236,13 @@ const nl: Record<Keys, string> = {
   "today.needs.allowedChat": "{tool} is nu altijd toegestaan in deze chat",
   "today.needs.onceOnly": "{tool} alleen deze keer toegestaan: {reason}",
   "today.needs.stopFailed": "Kon de toestemming niet intrekken. Probeer het opnieuw in de chat.",
+  "today.working.title": "Nu aan het werk",
+  "today.working.justNow": "Net begonnen",
+  "today.working.elapsed": "Al {time} bezig",
+  "today.working.using": "Gebruikt {name}",
+  "today.working.more": "Werkt ook aan nog {count}",
+  "today.working.screen": "Scherm van de computer van {name}",
+  "today.working.lastSeen": "Laatst gezien {time}",
 };
 
 const pl: Record<Keys, string> = {
@@ -210,6 +266,13 @@ const pl: Record<Keys, string> = {
   "today.needs.allowedChat": "{tool} jest teraz zawsze dozwolone w tym czacie",
   "today.needs.onceOnly": "Zezwolono na {tool} tylko ten jeden raz: {reason}",
   "today.needs.stopFailed": "Nie udało się cofnąć zgody. Spróbuj ponownie w czacie.",
+  "today.working.title": "Pracują teraz",
+  "today.working.justNow": "Dopiero zaczął",
+  "today.working.elapsed": "Pracuje od {time}",
+  "today.working.using": "Używa: {name}",
+  "today.working.more": "Pracuje też nad {count} innymi",
+  "today.working.screen": "Ekran komputera: {name}",
+  "today.working.lastSeen": "Ostatnio widziany {time}",
 };
 
 const pt: Record<Keys, string> = {
@@ -233,6 +296,13 @@ const pt: Record<Keys, string> = {
   "today.needs.allowedChat": "{tool} agora sempre permitido neste chat",
   "today.needs.onceOnly": "{tool} permitido só desta vez: {reason}",
   "today.needs.stopFailed": "Não foi possível parar de permitir. Tente de novo no chat.",
+  "today.working.title": "Trabalhando agora",
+  "today.working.justNow": "Acabou de começar",
+  "today.working.elapsed": "Trabalhando há {time}",
+  "today.working.using": "Usando {name}",
+  "today.working.more": "Também trabalhando em mais {count}",
+  "today.working.screen": "Tela do computador de {name}",
+  "today.working.lastSeen": "Visto pela última vez {time}",
 };
 
 const ru: Record<Keys, string> = {
@@ -256,6 +326,13 @@ const ru: Record<Keys, string> = {
   "today.needs.allowedChat": "{tool} теперь всегда разрешён в этом чате",
   "today.needs.onceOnly": "{tool} разрешён только в этот раз: {reason}",
   "today.needs.stopFailed": "Не удалось отменить разрешение. Попробуйте ещё раз в чате.",
+  "today.working.title": "Сейчас работают",
+  "today.working.justNow": "Только начал",
+  "today.working.elapsed": "Работает уже {time}",
+  "today.working.using": "Использует {name}",
+  "today.working.more": "Работает ещё над {count}",
+  "today.working.screen": "Экран компьютера: {name}",
+  "today.working.lastSeen": "Последний кадр {time}",
 };
 
 const tr: Record<Keys, string> = {
@@ -279,6 +356,13 @@ const tr: Record<Keys, string> = {
   "today.needs.allowedChat": "{tool} artık bu sohbette her zaman izinli",
   "today.needs.onceOnly": "{tool} yalnızca bu seferlik izinli: {reason}",
   "today.needs.stopFailed": "İzin geri alınamadı. Sohbetinde yeniden deneyin.",
+  "today.working.title": "Şu an çalışıyor",
+  "today.working.justNow": "Yeni başladı",
+  "today.working.elapsed": "{time} süredir çalışıyor",
+  "today.working.using": "{name} kullanıyor",
+  "today.working.more": "{count} işte daha çalışıyor",
+  "today.working.screen": "{name} bilgisayar ekranı",
+  "today.working.lastSeen": "Son görülme {time}",
 };
 
 const zh: Record<Keys, string> = {
@@ -302,6 +386,13 @@ const zh: Record<Keys, string> = {
   "today.needs.allowedChat": "此对话中今后始终允许 {tool}",
   "today.needs.onceOnly": "仅这一次允许 {tool}：{reason}",
   "today.needs.stopFailed": "无法取消允许，请在对应对话中重试。",
+  "today.working.title": "正在工作",
+  "today.working.justNow": "刚开始",
+  "today.working.elapsed": "已工作 {time}",
+  "today.working.using": "正在使用 {name}",
+  "today.working.more": "另外还在处理 {count} 项",
+  "today.working.screen": "{name} 的电脑屏幕",
+  "today.working.lastSeen": "最后画面 {time}",
 };
 
 export const redesignP3Messages = { en, de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, zh };
