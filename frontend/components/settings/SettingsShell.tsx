@@ -260,7 +260,8 @@ function SettingsFrame({ children }: { children: ReactNode }) {
         {/* A search result or a #setting-… address focuses the block it names (focusAnchor). That
             block is not a control, so it gets a soft tinted ring instead of the full focus outline:
             enough to show where the jump landed without boxing the whole card in heavy navy. */}
-        <div ref={pageColumn} className="flex min-w-0 max-w-[820px] flex-1 flex-col gap-5 [&_[tabindex='-1']:focus-visible]:outline-accent-bg">
+        {/* Up to 1040 px wide (cards and lists use the room; fields inside stay at 480 px), with 20 px between cards. */}
+        <div ref={pageColumn} className="flex min-w-0 max-w-[1040px] flex-1 flex-col gap-5 [&_[tabindex='-1']:focus-visible]:outline-accent-bg">
           {/* The open page's title and summary: the heading that names it (cards are h3 below it).
               Every entry in the list opens a page of its own (lib/settings-nav.ts), so every page has one. */}
           <div className="min-w-0">

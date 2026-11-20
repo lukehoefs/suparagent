@@ -204,7 +204,7 @@ function ItemHeader({ source, item, first, view, agentIds }: { source: MatrixSou
         {/* A tool's name is cut to its column (the design's 104 px) instead of widening it; the whole name is in the title.
             It sets its own 13 px line (the design's font shorthand), not the table's 18 px one. */}
         <span
-          className={cn("truncate text-[11px] leading-[13px] text-ink", apps ? "max-w-full font-medium" : "block w-[92px] text-center font-mono")}
+          className={cn("truncate text-2xs leading-[14px] text-ink", apps ? "max-w-full font-medium" : "block w-[92px] text-center font-mono")}
           title={item.hint ? `${text}\n${item.hint}` : text}
         >
           {text}
@@ -280,8 +280,8 @@ function ItemCell({ source, item, agent, first, view, focusId }: { source: Matri
           data-focus={focusId}
           onChange={() => view.onToggle([key])}
         />
-        {lock === "load_failed" ? <StatusText status="denied" className="text-[11px]">{lockText(lock, t)}</StatusText> : null}
-        {failed ? <StatusText status="denied" className="text-[11px]">{t("permissions.cell.failedShort")}</StatusText> : null}
+        {lock === "load_failed" ? <StatusText status="denied" className="text-2xs">{lockText(lock, t)}</StatusText> : null}
+        {failed ? <StatusText status="denied" className="text-2xs">{t("permissions.cell.failedShort")}</StatusText> : null}
       </label>
     </td>
   );

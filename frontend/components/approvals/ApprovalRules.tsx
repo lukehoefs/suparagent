@@ -7,7 +7,7 @@ import { api, ApiError, type ListedRule } from "@/lib/api";
 import { isConversationAllow } from "@/lib/approval-card";
 import { ruleSummary } from "@/lib/approval-rules";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { BUTTON, FIELD, FIELD_BOX } from "./styles";
+import { DENY, FIELD, FIELD_BOX } from "./styles";
 import { SaveBar } from "@/components/settings/SaveBar";
 import { SavedConfirmation, useSavedConfirmation } from "@/components/settings/SavedConfirmation";
 import { LANGUAGE_TAGS } from "@/lib/i18n";
@@ -148,7 +148,7 @@ export function ApprovalRules({
                 )}
               </div>
               <button
-                className={BUTTON}
+                className={DENY}
                 disabled={busy}
                 aria-label={t("approvals.removeRule", { command: nameOf(rule) })}
                 onClick={() => setRemoving(rule)}

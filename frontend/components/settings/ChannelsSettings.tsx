@@ -7,6 +7,7 @@ import { ConnectTelegram } from "@/components/ConnectTelegram";
 import { Applies } from "@/components/settings/Applies";
 import { SettingsCard } from "@/components/settings/SettingsCard";
 import { Banner } from "@/components/ui/Banner";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ApiError } from "@/lib/api";
 import { auth } from "@/lib/auth";
 import { useT } from "@/lib/use-i18n";
@@ -16,6 +17,8 @@ function ChannelsContent() {
   const { session, setUserId } = useSession();
   const userId = session?.user_id ?? null;
   const [identityError, setIdentityError] = useState<string | null>(null);
+  // Disconnecting forgets which Telegram account is yours, so it asks first.
+  const [confirming, setConfirming] = useState(false);
 
   const handleLinked = async (identity: { link_code: string } | { guest: true }) => {
     setIdentityError(null);
@@ -23,16 +26,18 @@ function ChannelsContent() {
       const { user_id } = await auth.setIdentity(identity);
       setUserId(user_id);
     } catch (err) {
-      setIdentityError(err instanceof ApiError ? `Could not save who you are. ${err.message}` : "Could not save who you are.");
+      setIdentityError(err instanceof ApiError ? t("settingsDanger.telegram.saveFailed", { reason: err.message }) : t("settingsDanger.telegram.saveFailedPlain"));
     }
   };
+
+  const askDisconnect = () => setConfirming(true);
 
   const handleReset = async () => {
     setIdentityError(null);
     try {
       await auth.clearIdentity();
     } catch (err) {
-      setIdentityError(err instanceof ApiError ? `Could not start over. ${err.message}` : "Could not start over.");
+      setIdentityError(err instanceof ApiError ? t("settingsDanger.telegram.disconnectFailed", { reason: err.message }) : t("settingsDanger.telegram.disconnectFailedPlain"));
       return;
     }
     setUserId(null);
@@ -52,9 +57,19 @@ function ChannelsContent() {
           description={t("channels.telegramDescription")}
           action={<Applies when="now" />}
         >
-          <ConnectTelegram userId={userId} onLinked={handleLinked} onReset={handleReset} variant="settings" />
+          <ConnectTelegram userId={userId} onLinked={handleLinked} onReset={askDisconnect} variant="settings" />
+          {identityError && <Banner tone="danger" onDismiss={() => setIdentityError(null)}>{identityError}</Banner>}
         </SettingsCard>
-        {identityError && <Banner tone="danger">{identityError}</Banner>}
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={t("settingsDanger.telegram.title")}
+          description={t("settingsDanger.telegram.body")}
+          confirmLabel={t("channels.disconnect")}
+          cancelLabel={t("common.cancel")}
+          danger
+          onConfirm={() => { setConfirming(false); void handleReset(); }}
+        />
       </section>
 
       <div

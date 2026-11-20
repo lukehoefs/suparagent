@@ -132,7 +132,7 @@ export function ConnectTelegram({
               : t("channels.notConnected")}
           </p>
           {!linkCode && (connected ? (
-            <UiButton variant="ghost" onClick={onReset}>
+            <UiButton variant="deny" onClick={onReset}>
               {t("channels.disconnect")}
             </UiButton>
           ) : (

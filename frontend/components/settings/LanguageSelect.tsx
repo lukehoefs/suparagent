@@ -31,7 +31,7 @@ export function LanguageSelect({ compact = false }: { compact?: boolean }) {
         leadingIcon={<Languages size={16} aria-hidden="true" />}
         triggerLabel={
           <>
-            <span className="text-[11px] font-semibold uppercase sm:hidden">{choice}</span>
+            <span className="text-2xs font-semibold uppercase sm:hidden">{choice}</span>
             <span className="hidden truncate text-xs font-medium sm:inline">
               {LANGUAGE_LABELS[choice]}
             </span>

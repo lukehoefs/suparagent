@@ -68,7 +68,7 @@ export function HandOverCard({ roster, me }: { roster: Person[]; me: Person }) {
           </div>
           <p className="text-small text-muted">
             {t("members.handOverEffect")}{" "}
-            <code className="break-all rounded-inner bg-code px-1 py-0.5 font-mono text-[12px] text-ink">python -m app.auth.cli set-passphrase</code>
+            <code className="break-all rounded-inner bg-code px-1 py-0.5 font-mono text-2xs text-ink">python -m app.auth.cli set-passphrase</code>
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             {confirming && <Button variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>{t("members.cancel")}</Button>}

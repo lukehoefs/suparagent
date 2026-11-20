@@ -31,8 +31,10 @@ import { request } from "@/lib/api";
 import { clearAndReload } from "@/lib/swr";
 import { copyToClipboard } from "@/lib/clipboard";
 import { identityVar } from "@/lib/identity";
+import { useT } from "@/lib/use-i18n";
 import { Applies } from "./Applies";
 import { LanguageSettings } from "./LanguageSettings";
+import { SettingsCard } from "./SettingsCard";
 import { SaveBar } from "./SaveBar";
 import { SavedConfirmation, useSavedConfirmation } from "./SavedConfirmation";
 import { ThemeCard } from "./ThemeCard";
@@ -114,7 +116,7 @@ function ProfileSettingsSkeleton() {
   return (
     <div className="space-y-8 animate-pulse" aria-label="Loading profile">
       {/* 1. Hero Skeleton */}
-      <div className="flex flex-col gap-4 rounded-xl border border-line bg-raised p-6 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-card border border-line bg-raised p-6 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-4 min-w-0">
           <div className="size-[76px] rounded-full bg-line/60 shrink-0" />
           <div className="space-y-2 min-w-0">
@@ -131,17 +133,17 @@ function ProfileSettingsSkeleton() {
       {/* 2. KPI Summary Tiles Skeleton */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
         {[...Array(5)].map((_, i) => (
-          <div key={i} className="h-24 rounded-xl border border-line bg-raised/50 p-4" />
+          <div key={i} className="h-24 rounded-card border border-line bg-raised/50 p-4" />
         ))}
       </div>
 
       {/* 3. Heatmap Skeleton */}
-      <div className="h-44 rounded-xl border border-line bg-raised/50 p-5" />
+      <div className="h-44 rounded-card border border-line bg-raised/50 p-5" />
 
       {/* 4. Grid Skeleton */}
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="h-48 rounded-xl border border-line bg-raised/50 p-5" />
-        <div className="h-48 rounded-xl border border-line bg-raised/50 p-5" />
+        <div className="h-48 rounded-card border border-line bg-raised/50 p-5" />
+        <div className="h-48 rounded-card border border-line bg-raised/50 p-5" />
       </div>
     </div>
   );
@@ -180,6 +182,7 @@ function defaultEmptyStats(): ProfileStats {
 
 /* ─── Main Profile Settings Component ─── */
 export function ProfileSettings() {
+  const t = useT();
   const confirmation = useSavedConfirmation();
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -247,7 +250,7 @@ export function ProfileSettings() {
       await request("/desktop-account/logout", { method: "POST" });
       clearAndReload();
     } catch (err) {
-      setError(err instanceof Error ? `Could not sign out: ${err.message}` : "Could not sign out.");
+      setError(err instanceof Error ? t("privacy.app.signOutFailed", { reason: err.message }) : t("privacy.app.signOutFailedPlain"));
       setSigningOut(false);
       setSignOutOpen(false);
     }
@@ -275,13 +278,13 @@ export function ProfileSettings() {
       <section
         aria-label="Profile Header"
         data-setting-id="setting-profile-details"
-        className="flex flex-col gap-4 rounded-xl border border-line bg-raised p-6 sm:flex-row sm:items-center sm:justify-between"
+        className="flex flex-col gap-4 rounded-card border border-line bg-raised p-6 sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="flex items-center gap-4 min-w-0">
           <UserAvatar user={{ name: accountName, avatar_url: profile?.avatar_url, email: profile?.email }} className="size-[76px]" />
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <h3 className="truncate text-xl font-semibold text-ink">{accountName}</h3>
+              <h3 className="truncate text-h2 text-ink">{accountName}</h3>
               {profile?.is_admin && <Badge tone="accent">Admin</Badge>}
             </div>
             {profile?.email && <p className="truncate text-sm text-muted">{profile.email}</p>}
@@ -308,32 +311,32 @@ export function ProfileSettings() {
       {statsLoading ? (
         <section aria-label="Loading statistics" data-setting-id="setting-profile-summary" className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 animate-pulse">
           {[...Array(5)].map((_, i) => (
-            <div key={i} className="h-24 rounded-xl border border-line bg-raised/50 p-4" />
+            <div key={i} className="h-24 rounded-card border border-line bg-raised/50 p-4" />
           ))}
         </section>
       ) : displayStats ? (
         <section aria-label="Annual summary statistics" data-setting-id="setting-profile-summary">
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5">
-            <div className="group rounded-xl border border-line bg-raised p-4 transition-colors hover:border-line/80">
+            <div className="rounded-card border border-line bg-raised p-4">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
                 <Zap size={14} className="text-accent-text" />
                 <span>Tokens</span>
               </dt>
               <dd className="mt-2">
-                <span className="text-2xl font-bold tracking-tight text-ink">
+                <span className="text-heading text-ink">
                   {formatCompact(displayStats.tokens)}
                 </span>
                 <span className="block text-2xs text-faint mt-0.5">Past year</span>
               </dd>
             </div>
 
-            <div className="group rounded-xl border border-line bg-raised p-4 transition-colors hover:border-line/80">
+            <div className="rounded-card border border-line bg-raised p-4">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
                 <Activity size={14} className="text-accent-text" />
                 <span>Peak day</span>
               </dt>
               <dd className="mt-2">
-                <span className="text-2xl font-bold tracking-tight text-ink">
+                <span className="text-heading text-ink">
                   {displayStats.peak ? formatCompact(displayStats.peak.tokens) : "–"}
                 </span>
                 <span className="block text-2xs text-faint mt-0.5">
@@ -342,26 +345,26 @@ export function ProfileSettings() {
               </dd>
             </div>
 
-            <div className="group rounded-xl border border-line bg-raised p-4 transition-colors hover:border-line/80">
+            <div className="rounded-card border border-line bg-raised p-4">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
                 <Calendar size={14} className="text-accent-text" />
                 <span>Messages</span>
               </dt>
               <dd className="mt-2">
-                <span className="text-2xl font-bold tracking-tight text-ink">
+                <span className="text-heading text-ink">
                   {formatCompact(displayStats.messages)}
                 </span>
                 <span className="block text-2xs text-faint mt-0.5">Past year</span>
               </dd>
             </div>
 
-            <div className="group rounded-xl border border-line bg-raised p-4 transition-colors hover:border-line/80">
+            <div className="rounded-card border border-line bg-raised p-4">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
                 <Flame size={14} className="text-accent-text" />
                 <span>Current streak</span>
               </dt>
               <dd className="mt-2">
-                <span className="text-2xl font-bold tracking-tight text-ink">
+                <span className="text-heading text-ink">
                   {displayStats.currentStreak} {displayStats.currentStreak === 1 ? "day" : "days"}
                 </span>
                 <span className="block text-2xs text-faint mt-0.5">
@@ -371,13 +374,13 @@ export function ProfileSettings() {
             </div>
 
             {/* The fifth card spans both columns on a phone, so it does not sit alone in a half. */}
-            <div className="group rounded-xl border border-line bg-raised p-4 transition-colors hover:border-line/80 max-sm:col-span-2">
+            <div className="rounded-card border border-line bg-raised p-4 max-sm:col-span-2">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
                 <Flame size={14} className="text-accent-text" />
                 <span>Longest streak</span>
               </dt>
               <dd className="mt-2">
-                <span className="text-2xl font-bold tracking-tight text-ink">
+                <span className="text-heading text-ink">
                   {displayStats.longestStreak} {displayStats.longestStreak === 1 ? "day" : "days"}
                 </span>
                 <span className="block text-2xs text-faint mt-0.5 truncate">
@@ -396,10 +399,10 @@ export function ProfileSettings() {
         <section
           aria-label="Activity on this computer"
           data-setting-id="setting-profile-activity"
-          className="space-y-3 rounded-xl border border-line bg-raised p-5"
+          className="space-y-3 rounded-card border border-line bg-raised p-5"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-ink">Activity on this computer</h3>
+            <h3 className="text-title text-ink">Activity on this computer</h3>
             <span className="text-xs text-muted">
               {displayStats.activeDays} active {displayStats.activeDays === 1 ? "day" : "days"} in the past year
             </span>
@@ -413,8 +416,8 @@ export function ProfileSettings() {
       {displayStats && (
         <div className="grid gap-6 md:grid-cols-2">
           {/* Insights Box */}
-          <section data-setting-id="setting-profile-insights" className="space-y-3 rounded-xl border border-line bg-raised p-5">
-            <h3 className="text-sm font-semibold text-ink">Insights</h3>
+          <section data-setting-id="setting-profile-insights" className="space-y-3 rounded-card border border-line bg-raised p-5">
+            <h3 className="text-title text-ink">Insights</h3>
             <dl className="divide-y divide-line/60 text-sm">
               <div className="flex items-center justify-between py-2.5">
                 <dt className="text-muted">Most used provider</dt>
@@ -460,9 +463,9 @@ export function ProfileSettings() {
           </section>
 
           {/* Most Active Teammates */}
-          <section data-setting-id="setting-profile-teammates" className="space-y-3 rounded-xl border border-line bg-raised p-5">
+          <section data-setting-id="setting-profile-teammates" className="space-y-3 rounded-card border border-line bg-raised p-5">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-ink">Most active teammates</h3>
+              <h3 className="text-title text-ink">Most active teammates</h3>
               <Bot size={16} className="text-muted" />
             </div>
 
@@ -471,7 +474,7 @@ export function ProfileSettings() {
                 {displayStats.teammates.slice(0, 4).map((row, idx) => (
                   <li key={row.agent.id} className="flex items-center justify-between py-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-surface border border-line text-xs font-semibold text-ink">
+                      <div className="flex size-7 shrink-0 items-center justify-center rounded-inner border border-line bg-surface text-xs font-semibold text-ink tabular-nums">
                         {idx + 1}
                       </div>
                       <span className="truncate font-medium text-ink">{row.agent.name}</span>
@@ -493,9 +496,9 @@ export function ProfileSettings() {
 
       {/* 5. Model Distribution Breakdown */}
       {displayStats && displayStats.models && displayStats.models.length > 0 && (
-        <section aria-label="Model usage distribution" data-setting-id="setting-profile-models" className="space-y-3 rounded-xl border border-line bg-raised p-5">
+        <section aria-label="Model usage distribution" data-setting-id="setting-profile-models" className="space-y-3 rounded-card border border-line bg-raised p-5">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-ink">Model Distribution</h3>
+            <h3 className="text-title text-ink">Model Distribution</h3>
             <Cpu size={16} className="text-muted" />
           </div>
 
@@ -510,7 +513,7 @@ export function ProfileSettings() {
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-line/50">
                   <div
-                    className="h-full rounded-full transition-all duration-500"
+                    className="h-full rounded-full motion-safe:transition-[width] motion-safe:duration-200"
                     style={{
                       width: `${Math.max(2, Math.round(m.share * 100))}%`,
                       backgroundColor: providerColor(m.provider),
@@ -523,35 +526,26 @@ export function ProfileSettings() {
         </section>
       )}
 
-      {/* 6. Connected Account Section */}
-      <section data-setting-id="setting-profile-account" className="space-y-3 rounded-xl border border-line bg-raised p-5">
-        <h3 className="text-sm font-semibold text-ink">Connected Account</h3>
-        <p className="text-xs text-muted">
-          Your profile, conversations, and engine credentials remain bound to your local device.
-        </p>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line/60 bg-surface p-3.5">
-          <div>
-            <div className="text-sm font-medium text-ink">
-              {profile?.email || "Local Profile"}
+      {/* 6. The account this profile is bound to: signing out (deny, then a confirmation) and,
+          apart from it, resetting the profile (typed confirmation). */}
+      <div data-setting-id="setting-profile-account">
+        <SettingsCard title={t("privacy.profile.title")} description={t("privacy.profile.body")}>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-body font-medium text-ink">{profile?.email || t("privacy.profile.local")}</p>
+              <p className="text-small text-muted">{t(profile?.email ? "privacy.profile.email" : "privacy.profile.instance")}</p>
             </div>
-            <div className="text-xs text-muted">
-              {profile?.email ? "Signed in with email account" : "Local instance"}
-            </div>
+            {profile?.email && (
+              <Button variant="deny" onClick={() => setSignOutOpen(true)}>{t("privacy.signOut")}</Button>
+            )}
           </div>
           {profile?.email && (
-            <Button variant="secondary" onClick={() => setSignOutOpen(true)}>
-              Sign out
-            </Button>
+            <div className="flex flex-col items-start border-t border-line pt-4">
+              <DesktopAccountDanger kind="reset" onDone={clearAndReload} />
+            </div>
           )}
-        </div>
-
-        {profile?.email && (
-          <div className="pt-2">
-            <DesktopAccountDanger kind="reset" onDone={clearAndReload} />
-          </div>
-        )}
-      </section>
+        </SettingsCard>
+      </div>
 
       {/* Edit Profile Dialog */}
       <ProfileEditDialog
@@ -589,9 +583,10 @@ export function ProfileSettings() {
       <ConfirmDialog
         open={signOutOpen}
         onOpenChange={setSignOutOpen}
-        title="Sign out of lukethomas"
-        description="Signing out locks your local profile. Your conversations and engine credentials remain safe on this computer."
-        confirmLabel="Sign out"
+        title={t("privacy.profile.signOutTitle")}
+        description={t("privacy.profile.signOutBody")}
+        confirmLabel={t("privacy.signOut")}
+        cancelLabel={t("common.cancel")}
         danger
         loading={signingOut}
         onConfirm={handleSignOut}
@@ -924,7 +919,7 @@ function ProfileShareDialog({
     >
       <div className="space-y-4">
         {/* Preview Card */}
-        <div className="rounded-xl border border-line bg-surface p-5 space-y-3 font-sans">
+        <div className="rounded-card border border-line bg-surface p-5 space-y-3 font-sans">
           <div className="flex items-center gap-3">
             <UserAvatar user={{ name, avatar_url: profile?.avatar_url }} className="size-11" />
             <div>
@@ -934,21 +929,21 @@ function ProfileShareDialog({
           </div>
 
           <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-            <div className="rounded-lg bg-raised p-2.5 border border-line/60">
+            <div className="rounded-field border border-line/60 bg-raised p-2.5">
               <div className="text-muted">Tokens</div>
               <div className="text-base font-bold text-ink">{formatCompact(stats.tokens)}</div>
             </div>
-            <div className="rounded-lg bg-raised p-2.5 border border-line/60">
+            <div className="rounded-field border border-line/60 bg-raised p-2.5">
               <div className="text-muted">Streak</div>
               <div className="text-base font-bold text-ink">{stats.currentStreak} Days</div>
             </div>
-            <div className="rounded-lg bg-raised p-2.5 border border-line/60">
+            <div className="rounded-field border border-line/60 bg-raised p-2.5">
               <div className="text-muted">Peak Day</div>
               <div className="text-base font-bold text-ink">
                 {stats.peak ? formatCompact(stats.peak.tokens) : "–"}
               </div>
             </div>
-            <div className="rounded-lg bg-raised p-2.5 border border-line/60">
+            <div className="rounded-field border border-line/60 bg-raised p-2.5">
               <div className="text-muted">Top Model</div>
               <div className="text-xs font-semibold text-ink truncate mt-0.5">
                 {stats.models[0]?.model || "None"}
