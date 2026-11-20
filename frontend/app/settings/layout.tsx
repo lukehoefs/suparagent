@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { AuthGate } from "@/components/AuthGate";
+import { PageFallback } from "@/components/shell/PageFallback";
 import { AppShell } from "@/components/shell/AppShell";
 import { SettingsShell } from "@/components/settings/SettingsShell";
 
@@ -9,8 +10,8 @@ import { SettingsShell } from "@/components/settings/SettingsShell";
 // renders before the session is known.
 export default function SettingsLayout({ children }: LayoutProps<"/settings">) {
   return (
-    <Suspense fallback={<p className="p-6 text-center text-sm text-muted">Loading…</p>}>
-      <AuthGate>
+    <Suspense fallback={<PageFallback />}>
+      <AuthGate fallback={<PageFallback />}>
         <AppShell>
           <SettingsShell>{children}</SettingsShell>
         </AppShell>

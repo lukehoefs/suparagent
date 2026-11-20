@@ -43,11 +43,12 @@ async function setupPending(): Promise<boolean> {
 // Renders its children once the browser is known to be signed in (or is the
 // desktop app, or trusted on this machine); sends it to the sign-in page otherwise.
 //
-// The first page of a visit waits for the check (a spinner). After that the confirmed session is kept in memory (lib/session-memory.ts), so a move to another part of
+// The first page of a visit waits for the check, showing `fallback` (the frames pass their
+// PageFallback; a spinner by default). After that the confirmed session is kept in memory (lib/session-memory.ts), so a move to another part of
 // the app, which mounts a new gate, shows the page at once and checks the session again in the
 // background. Moving between pages under one gate asks only the per-page setup question again.
 // A 401 from any read still signs out (lib/api.ts calls the handler set here).
-export function AuthGate({ children }: { children: ReactNode }) {
+export function AuthGate({ children, fallback }: { children: ReactNode; fallback?: ReactNode }) {
   const t = useT();
   const pathname = usePathname();
   const router = useRouter();
@@ -171,7 +172,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  if (!ready) return <div className="flex justify-center p-10 text-sm text-muted"><Spinner label={t("auth.loading")} /></div>;
+  if (!ready) return fallback ?? <div className="flex justify-center p-10 text-sm text-muted"><Spinner label={t("auth.loading")} /></div>;
   if (account && !account.signed_in) return <DesktopAccountLogin status={account} onSignedIn={() => { setReady(false); setRetry((n) => n + 1); }} />;
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

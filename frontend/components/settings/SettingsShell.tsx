@@ -9,6 +9,7 @@ import { SETTINGS_NAV_GROUPS, activeSettingsPage } from "@/lib/settings-nav";
 import { SETTINGS_REGISTRY, settingsControlMatches, shouldExpandBeforeSettingsFocus } from "@/lib/settings-registry";
 import { useT } from "@/lib/use-i18n";
 import { useAppShell } from "@/components/shell/AppShell";
+import { usePageIn } from "@/components/shell/usePageIn";
 import { Badge } from "@/components/ui/Badge";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
@@ -108,6 +109,8 @@ function SettingsFrame({ children }: { children: ReactNode }) {
   const [navOpenAt, setNavOpenAt] = useState<string | null>(null);
   const navOpen = navOpenAt === pathname;
   const pendingFocus = useRef<(() => void) | null>(null);
+  // The frame stays while the settings page changes, so only the page's column eases in then.
+  const pageColumn = usePageIn<HTMLDivElement>(active.href);
   const focusAnchor = useCallback((anchorId: string) => {
     pendingFocus.current?.();
     const entry = SETTINGS_REGISTRY.find((item) => item.anchorId === anchorId);
@@ -189,7 +192,7 @@ function SettingsFrame({ children }: { children: ReactNode }) {
   if (active.wide) {
     // Its own h1, summary and "All settings" link are the page's (PermissionsSettings).
     return (
-      <div className="@container flex flex-col gap-6 px-4 pb-10 pt-5 sm:px-8 sm:pt-7">
+      <div ref={pageColumn} className="@container flex flex-col gap-6 px-4 pb-10 pt-5 sm:px-8 sm:pt-7">
         <SettingsErrorBoundary key={active.href}>{children}</SettingsErrorBoundary>
       </div>
     );
@@ -255,7 +258,7 @@ function SettingsFrame({ children }: { children: ReactNode }) {
         {/* A search result or a #setting-… address focuses the block it names (focusAnchor). That
             block is not a control, so it gets a soft tinted ring instead of the full focus outline:
             enough to show where the jump landed without boxing the whole card in heavy navy. */}
-        <div className="flex min-w-0 max-w-[820px] flex-1 flex-col gap-5 [&_[tabindex='-1']:focus-visible]:outline-accent-bg">
+        <div ref={pageColumn} className="flex min-w-0 max-w-[820px] flex-1 flex-col gap-5 [&_[tabindex='-1']:focus-visible]:outline-accent-bg">
           {/* The open page's title and summary: the heading that names it (cards are h3 below it).
               Every entry in the list opens a page of its own (lib/settings-nav.ts), so every page has one. */}
           <div className="min-w-0">

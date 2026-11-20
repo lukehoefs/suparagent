@@ -13,6 +13,7 @@ import { collaboration, type TeamState } from "@/lib/collaboration";
 import type { NeedsYouRow } from "@/lib/needs-you";
 import { useShellAgents, useShellAttention, useShellComputers, useShellTeam, useShellThreads } from "@/lib/shell-data";
 import { currentShellPage, TODAY_HREF } from "@/lib/shell-nav";
+import { pageMotionKey } from "@/lib/page-motion";
 import { SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
 import { useT } from "@/lib/use-i18n";
 import { useSession } from "@/components/AuthGate";
@@ -28,6 +29,7 @@ import { MobileMenu } from "./MobileMenu";
 import { Sidebar } from "./Sidebar";
 import { SidebarFrame } from "./SidebarFrame";
 import { useTeamPanelHost } from "./teamPanel";
+import { usePageIn } from "./usePageIn";
 import { useWaiting } from "./useWaiting";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 
@@ -260,6 +262,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const currentPage = currentShellPage(pathname);
   // A page an agent made is marked too (its sidebar key is page:<id>, lib/ui-config.ts).
   const customPage = pathname?.startsWith("/custom") ? params.get("id") : null;
+  // The page eases in when it mounts and each time the page changes (not between settings pages:
+  // their frame stays, and SettingsShell eases its page column in instead).
+  const contentRef = usePageIn<HTMLElement>(pageMotionKey(pathname, customPage));
   // The phone bar's "N waiting" pill (design: MobileToday.html, on Today too) opens Today, owner
   // and admin only. It counts what Today lists under "Waiting for you" from the reads the sidebar's
   // band and the command palette share (components/shell/useWaiting.ts), so all of them and
@@ -357,7 +362,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {/* Offline: on the page colour, as part of the page under it, never on a canvas strip that
               cuts the banner's corners against the page. Hidden while online. */}
           <div className="shrink-0 bg-surface px-4 pt-3 empty:hidden"><OfflineBanner /></div>
-          <main id="content" className="min-h-0 flex-1 overflow-y-auto bg-surface">{children}</main>
+          <main ref={contentRef} id="content" className="min-h-0 flex-1 animate-page-in overflow-y-auto bg-surface">{children}</main>
         </div>
       </div>
       {teamOpen && agents !== null && <TeamPanel agents={agents} onClose={() => setTeamOpen(false)} onChanged={() => { refreshAgents(); refreshTeam(); }} />}

@@ -665,3 +665,16 @@ body::before {
 @keyframes toast-out {
   to { opacity: 0; transform: translateY(4px) scale(0.98); }
 }
+
+/* ---- Redesign 5.7 (shell): a page eases in (components/shell/usePageIn.ts) ----
+   Opacity and 4 px up in 160 ms: AppShell's content slot when the page changes, and the Settings
+   page column when the settings page changes. A stand-in with the name the motion block (Redesign
+   5.4) gives its page-in: when both are merged, keep one. `backwards`, so nothing stays on the
+   element once it ends (a kept transform or opacity would hold a containing block or a stacking
+   context over the whole page). Under reduced motion the global rule above shortens it to nothing. */
+@theme inline {
+  --animate-page-in: page-in 160ms var(--ease-ui) backwards;
+}
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
