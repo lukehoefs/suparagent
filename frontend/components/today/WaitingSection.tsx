@@ -2,55 +2,48 @@
 
 import { AlertTriangle, Check, ChevronRight, Gauge, KeyRound, Repeat } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useEffect, useId, useRef, useState } from "react";
-import { api, ApiError } from "@/lib/api";
-import { aboutSentence, allowAllNote, parseRisk, riskTag, showAllowAll, toolDisplayName } from "@/lib/approval-card";
+import { Fragment, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { api, ApiError, type ApprovalScope } from "@/lib/api";
+import { aboutSentence, allowAllNote, parseRisk, riskTag, scopeIsExact, showAllowAll, toolDisplayName } from "@/lib/approval-card";
 import { isScreenInput } from "@/lib/approvals";
+import { approvalShortcut } from "@/lib/chat-state";
 import { cn } from "@/lib/cn";
 import { isComputerTool, toolLabel } from "@/lib/computers";
 import { can } from "@/lib/permissions";
+import { relativeTime } from "@/lib/relative-time";
 import { allowAllGroups, requestLine, type WaitingApproval, type WaitingItem, type WaitingRow } from "@/lib/today";
 import { useT } from "@/lib/use-i18n";
 import { useSession } from "@/components/AuthGate";
+import { ApprovalAnswers, type AnswerKey, type ApprovalDecision } from "@/components/approvals/ApprovalAnswers";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
+import { WAITING_WASH } from "@/components/ui/control-styles";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
 import { SECTION_IDS } from "./TodayHero";
-import { SectionEmpty, SectionNote, TodaySection } from "./TodaySection";
+import { SectionEmpty, SectionNote, TODAY_CARD, TodaySection } from "./TodaySection";
+import type { TodayFormat } from "./useTodayFormat";
 
-// On a phone each waiting item is its own card, the call above its answers (MobileToday.html); on
-// a wide screen it is a row of the section card, the answers on the right and centred against the
-// text (Today.html). Either way a call is its face and two lines: the sentence and what it asks
-// for. Opened details and notes take a line of their own under the row.
-const ITEM = "flex min-w-0 flex-col gap-2.5 rounded-card border border-warning-line bg-raised bg-[linear-gradient(180deg,color-mix(in_srgb,var(--warning-bg)_60%,transparent),transparent_75%)] p-3.5 sm:bg-none sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-2 sm:rounded-none sm:border-0 sm:border-b sm:border-line sm:bg-transparent sm:px-4 sm:py-3 sm:last:border-b-0";
-// The text beside the answers. On a phone it is as tall as its lines; in the wide row it is at
-// least 176 px wide, so the text, "Allow" and "Deny" share one line in a 340 px card.
-const TEXT = "flex min-w-0 flex-col sm:flex-1 sm:basis-44";
-// The face and the two lines, the face centred against them.
-const HEAD = "flex min-w-0 items-center gap-2.5";
-// 30 px on a phone (MobileToday.html), 24 px in the wide row; the initial scales with the face.
-const FACE = "max-sm:size-[30px]";
-const HEADLINE = "text-body text-ink sm:text-label";
-// The line under the sentence (what the call asks for): one line on a phone (MobileToday.html),
-// up to two in the wide row (Today.html), so a search is read whole.
-const QUOTE = "text-small text-muted max-sm:truncate sm:line-clamp-2 sm:break-words";
-// Under the row in the wide layout, whatever comes before it in the reading order.
-const BELOW = "sm:order-last sm:basis-full";
-// The answers and links: full width and 44 px on a phone, side by side on a wide screen.
-const ACTIONS = "flex gap-2 sm:ml-auto sm:shrink-0";
-const ACTION = "max-sm:h-touch max-sm:flex-1";
-// The same box as a phone's card, for what the section says when it lists nothing.
-const PLAIN = "rounded-card border border-line bg-raised sm:rounded-none sm:border-0 sm:bg-transparent";
-// Cards apart on a phone, one card on a wide screen: the list and the notes under it.
-const NOTES = "flex flex-col gap-4 sm:gap-0";
+// Each item is its own card (design: preview.png, "Needs you"): a call that waits on an answer here
+// wears the amber edge and wash of the chat's approval card, with its answers right on it; a
+// question, an engine to sign in or a routine to fix is a plain card with its one link.
+const CARD = "relative flex min-w-0 scroll-mt-20 flex-col gap-3 p-3.5 sm:p-4";
+const CALL = cn(CARD, "group/approval rounded-card border border-warning-line bg-raised shadow-1", WAITING_WASH);
+const PLAIN_ITEM = cn(CARD, TODAY_CARD);
+// The face and the lines beside it, the face on the first line.
+const HEAD = "flex min-w-0 items-start gap-3";
+const HEADLINE = "text-body text-ink";
+// A row's one link: beside the text on a wide card, full width and 44 px under it on a phone.
+const ROW_ACTION = "max-sm:h-touch max-sm:w-full";
 // Marks where a translated sentence puts the agent's name or the tool.
 const NAME = "\u0001";
 const TOOL = "\u0000";
 // Where focus goes after "Allow all" when its button stays: back to the button.
 const ALLOW_ALL = "\u0002allow-all";
+
+type RowRef = (key: string) => (node: HTMLLIElement | null) => void;
 
 export function WaitingSection({
   items,
@@ -59,7 +52,11 @@ export function WaitingSection({
   briefFailed,
   more,
   agentName,
+  hidden,
+  onHide,
   onAnswered,
+  now,
+  format,
 }: {
   items: WaitingItem[];
   loading: boolean;
@@ -70,21 +67,25 @@ export function WaitingSection({
   // What else waits that the brief left out.
   more: number;
   agentName: (id: number | null) => string | null;
+  // Answered here, and hidden until the next read drops them (the page keeps the set, so the strip's
+  // count drops at once too).
+  hidden: ReadonlySet<string>;
+  onHide: (keys: readonly string[]) => void;
   // An approval was answered here (or turned out to be answered already): read again.
   onAnswered: () => void;
+  now: Date;
+  format: TodayFormat;
 }) {
   const t = useT();
   const toast = useToast();
   const { session } = useSession();
   const mayAnswer = can(session?.permissions, "approve");
-  // Answered here, and hidden until the next read drops them.
-  const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
   const [allowingAll, setAllowingAll] = useState(false);
   // What the last "Allow all" left for its own answer, or why it failed.
   const [allNote, setAllNote] = useState<{ text: string; failed: boolean } | null>(null);
-  const shown = items.filter((item) => !answered.has(item.key));
+  const shown = items.filter((item) => !hidden.has(item.key));
   // An answered item leaves with the button that had focus: focus goes on to the next item (the
-  // row itself, so a held key cannot answer the next call too), else to the section's heading.
+  // card itself, where A and D answer it), else to the section's heading.
   const rows = useRef(new Map<string, HTMLLIElement>());
   const heading = useRef<HTMLHeadingElement>(null);
   const allButton = useRef<HTMLButtonElement>(null);
@@ -98,6 +99,10 @@ export function WaitingSection({
     const node = target === ALLOW_ALL ? allButton.current : target !== null ? rows.current.get(target) : null;
     (node ?? heading.current)?.focus();
   });
+  const rowRef: RowRef = (key) => (node) => {
+    if (node) rows.current.set(key, node);
+    else rows.current.delete(key);
+  };
   const hide = (keys: readonly string[], keepAllowAll = false) => {
     const gone = new Set(keys);
     const list = latest.current;
@@ -109,12 +114,12 @@ export function WaitingSection({
     const active = document.activeElement;
     const lost = !active || active === document.body || active === allButton.current || keys.some((key) => rows.current.get(key)?.contains(active));
     if (lost) focusNext.current = keepAllowAll ? ALLOW_ALL : (next?.key ?? null);
-    setAnswered((current) => new Set([...current, ...keys]));
+    onHide(keys);
   };
   const partial = runningFailed || briefFailed;
   // One primary action on the page: the allow of the first call that can be answered here.
   const firstCall = shown.find((item): item is WaitingApproval => item.type === "approval" && item.call !== null)?.key ?? null;
-  // "Allow all N" (MobileToday.html): every call listed that can be answered here, once each.
+  // "Allow all N": every call listed that can be answered here, once each.
   const callCount = allowAllGroups(shown).reduce((sum, group) => sum + group.ids.length, 0);
   const offerAllowAll = mayAnswer && showAllowAll(callCount);
 
@@ -156,105 +161,85 @@ export function WaitingSection({
     if (allowed > 0 || skipped > 0) onAnswered();
   };
 
-  // A phone shows the count once, in the app bar's "N waiting" pill (AppShell). A flex box, so the
-  // 22 px pill sets the header's height (no line box around it).
-  const count = shown.length > 0 ? (
-    <span role="img" aria-label={t("today.waiting.count", { count: shown.length })} className="flex max-sm:hidden">
-      <StatusPill status="waiting" dot={false}>{shown.length}</StatusPill>
-    </span>
-  ) : null;
-  const badge = offerAllowAll || count ? (
-    <span className="flex shrink-0 items-center gap-2">
-      {offerAllowAll && (
-        // The phone's shortcut; on a wide screen each row's answers sit right beside it.
-        <Button ref={allButton} variant="ghost" loading={allowingAll} onClick={() => void allowAll()} className="text-muted hover:text-ink sm:hidden">
-          {t("approvalCard.allowAll", { count: callCount })}
-        </Button>
-      )}
-      {count}
-    </span>
+  // Every call listed, allowed once each: beside the title, where the strip above already says how
+  // many wait.
+  const badge = offerAllowAll ? (
+    <Button ref={allButton} variant="ghost" size="sm" loading={allowingAll} title={t("approvalCard.allowAllHint")} onClick={() => void allowAll()} className="-mr-2 text-muted hover:text-ink">
+      {t("approvalCard.allowAll", { count: callCount })}
+    </Button>
   ) : null;
 
-  let body;
+  let body: ReactNode;
   if (loading) {
+    // The shape of a call's card: the face and two lines, the quoted request, two answers.
     body = (
-      <div role="status" className={cn(PLAIN, "flex flex-col gap-2 p-4")}>
+      <div role="status" aria-busy="true" className={cn(PLAIN_ITEM, "gap-3")}>
         <span className="sr-only">{t("today.loading")}</span>
-        <Skeleton className="h-10" />
-        <Skeleton className="h-10" />
+        <div className={HEAD}>
+          <Skeleton className="size-8 shrink-0 rounded-full" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2 pt-1">
+            <Skeleton className="h-3.5 w-4/5" />
+            <Skeleton className="h-3 w-2/5" />
+          </div>
+        </div>
+        <Skeleton className="h-9 rounded-field" />
+        <div className="flex gap-2">
+          <Skeleton className="h-9 w-28 rounded-field" />
+          <Skeleton className="h-9 w-16 rounded-field" />
+        </div>
       </div>
     );
   } else if (runningFailed && briefFailed) {
-    body = <div className={PLAIN}><SectionNote tone="danger">{t("today.waiting.loadFailed")}</SectionNote></div>;
+    body = <div className={TODAY_CARD}><SectionNote tone="danger">{t("today.waiting.loadFailed")}</SectionNote></div>;
   } else {
     // The all-clear only when both reads came in and nothing was left out: otherwise what did
     // load, and what could not be.
     const notes = partial || more > 0 ? (
-      <div className={cn(NOTES, shown.length > 0 && "sm:border-t sm:border-line")}>
-        {partial && <div className={PLAIN}><SectionNote tone="danger">{t("today.waiting.partialFailed")}</SectionNote></div>}
-        {more > 0 && <div className={PLAIN}><SectionNote>{t("today.waiting.more", { count: more })}</SectionNote></div>}
+      <div className={TODAY_CARD}>
+        {partial && <SectionNote tone="danger">{t("today.waiting.partialFailed")}</SectionNote>}
+        {more > 0 && <SectionNote>{t("today.waiting.more", { count: more })}</SectionNote>}
       </div>
     ) : null;
     const allowAllLine = allNote && shown.length > 0 ? (
-      <div className={cn(PLAIN, "sm:border-b sm:border-line")}>
-        <p role={allNote.failed ? "alert" : "status"} className={cn("px-4 py-3 text-label", allNote.failed ? "text-danger" : "text-muted")}>{allNote.text}</p>
-      </div>
+      <p role={allNote.failed ? "alert" : "status"} className={cn("text-label", allNote.failed ? "text-danger" : "text-muted")}>{allNote.text}</p>
     ) : null;
     body = shown.length === 0 ? (
       notes ?? (
-        <div className={PLAIN}>
+        <div className={TODAY_CARD}>
           <SectionEmpty icon={Check} title={t("today.waiting.emptyTitle")} description={t("today.waiting.emptyBody")} />
         </div>
       )
     ) : (
-      <div className={NOTES}>
+      <>
         {allowAllLine}
-        <ul className="flex flex-col gap-4 sm:gap-0">
-          {shown.map((item) => (
-            <li
+        <ul className="flex flex-col gap-3">
+          {shown.map((item, index) => item.type === "approval" ? (
+            <ApprovalItem
               key={item.key}
-              tabIndex={-1}
-              ref={(node) => {
-                if (node) rows.current.set(item.key, node);
-                else rows.current.delete(item.key);
+              item={item}
+              index={index}
+              rowRef={rowRef(item.key)}
+              name={agentName(item.agentId)}
+              primary={item.key === firstCall}
+              mayAnswer={mayAnswer}
+              now={now}
+              format={format}
+              onDone={(gone) => {
+                setAllNote(null);
+                if (gone) hide([item.key]);
+                onAnswered();
               }}
-              // A question's card is one link on a phone, in the neutral hairline: amber stays for
-              // the calls that wait on an answer here (MobileToday.html).
-              className={cn(ITEM, item.type === "question" && "max-sm:relative max-sm:border-line")}
-            >
-              {item.type === "approval" ? (
-                <ApprovalItem
-                  item={item}
-                  name={agentName(item.agentId)}
-                  primary={item.key === firstCall}
-                  mayAnswer={mayAnswer}
-                  onDone={(gone) => {
-                    setAllNote(null);
-                    if (gone) hide([item.key]);
-                    onAnswered();
-                  }}
-                />
-              ) : (
-                <RowItem item={item} name={agentName(item.agentId)} />
-              )}
-            </li>
+            />
+          ) : (
+            <RowItem key={item.key} item={item} index={index} rowRef={rowRef(item.key)} name={agentName(item.agentId)} />
           ))}
         </ul>
         {notes}
-      </div>
+      </>
     );
   }
-  // While something waits, the section wears the amber wash of an approval card (as the chat's card
-  // and the sign-in's picture of one do): on each card on a phone, on the whole section when wide.
   return (
-    <TodaySection
-      id={SECTION_IDS.waiting}
-      title={t("today.waiting.title")}
-      badge={badge}
-      headingRef={heading}
-      cards
-      className={shown.length > 0 ? "sm:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--warning-bg)_60%,transparent),transparent_75%)]" : undefined}
-    >
+    <TodaySection id={SECTION_IDS.waiting} title={t("today.needs.title")} badge={badge} headingRef={heading} cards>
       {body}
     </TodaySection>
   );
@@ -268,43 +253,68 @@ function Sentence({ template, name, tool }: { template: string; name: string; to
       {template.split(/(\u0000|\u0001)/).map((part, index) => (
         <Fragment key={index}>
           {/* The tool's name moves to the next line whole, and breaks only where it cannot fit one. */}
-          {part === NAME ? <strong className="font-semibold">{name}</strong> : part === TOOL ? <span className="break-words font-mono">{tool}</span> : part}
+          {part === NAME ? <strong className="font-semibold">{name}</strong> : part === TOOL ? <span className="break-words font-mono text-[0.9375em]">{tool}</span> : part}
         </Fragment>
       ))}
     </>
   );
 }
 
-function ApprovalItem({ item, name, primary, mayAnswer, onDone }: { item: WaitingApproval; name: string | null; primary: boolean; mayAnswer: boolean; onDone: (gone: boolean) => void }) {
+// "4 min ago", with the exact time on hover and for assistive tech's <time>.
+function Ago({ iso, now, format }: { iso: string | null; now: Date; format: TodayFormat }) {
+  const t = useT();
+  if (!iso) return null;
+  const rel = relativeTime(iso, now.getTime());
+  if (!rel) return null;
+  const text = "key" in rel ? t(rel.key, "n" in rel ? { n: rel.n } : undefined) : rel.date;
+  return <time dateTime={iso} title={format.when(iso, now)} className="tabular-nums">{text}</time>;
+}
+
+function ApprovalItem({
+  item,
+  index,
+  rowRef,
+  name,
+  primary,
+  mayAnswer,
+  now,
+  format,
+  onDone,
+}: {
+  item: WaitingApproval;
+  index: number;
+  rowRef: (node: HTMLLIElement | null) => void;
+  name: string | null;
+  primary: boolean;
+  mayAnswer: boolean;
+  now: Date;
+  format: TodayFormat;
+  onDone: (gone: boolean) => void;
+}) {
   const t = useT();
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState<AnswerKey | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const textId = useId();
   const detailsId = useId();
-  const detailsLabelId = useId();
-  const quoteId = useId();
   const who = name || t("approval.yourAgent");
   const call = item.call;
+  const style = { "--list-index": index } as CSSProperties;
 
   if (!call) {
     // Only the brief knows of it, not what it would run: it is answered in its conversation.
     return (
-      <>
-        <div className={TEXT}>
-          <div className={HEAD}>
-            <Avatar agentId={item.agentId} name={name} size="sm" status="waiting" edge="raised" className={FACE} />
-            <div className="min-w-0 flex-1">
-              <p className={HEADLINE}><Sentence template={t("today.waiting.asks", { name: NAME })} name={who} /></p>
-              <p className={QUOTE}>{item.summary}</p>
-            </div>
+      <li ref={rowRef} tabIndex={-1} style={style} className={cn(CALL, "motion-safe:animate-list-in sm:flex-row sm:items-center")}>
+        <div className={cn(HEAD, "flex-1")}>
+          <Avatar agentId={item.agentId} name={name} size="md" status="waiting" edge="raised" />
+          <div className="min-w-0 flex-1">
+            <p className={HEADLINE}><Sentence template={t("today.waiting.asks", { name: NAME })} name={who} /></p>
+            <p className="mt-0.5 line-clamp-2 break-words text-small text-muted">{item.summary}</p>
           </div>
         </div>
-        <div className={ACTIONS}>
-          <LinkButton href={item.href} className={ACTION}>{t("today.waiting.openChat")}</LinkButton>
-        </div>
-      </>
+        <LinkButton href={item.href} className={ROW_ACTION}>{t("today.waiting.openChat")}</LinkButton>
+      </li>
     );
   }
 
@@ -312,10 +322,10 @@ function ApprovalItem({ item, name, primary, mayAnswer, onDone }: { item: Waitin
   const aboutRule = aboutSentence(call.tool, call.tool_summary, call.kind);
   const about = aboutRule ? ("key" in aboutRule ? t(aboutRule.key) : aboutRule.text) : null;
   const tag = riskTag(parseRisk(call.risk));
-  // A call that changes, deletes or sends says so beside its tool; a read-only one in its details.
+  // A call that changes, deletes or sends says so on its meta line; a read-only one in its details.
   const warning = tag && tag.tone !== "done" ? tag : null;
   const quietTag = tag && tag.tone === "done" ? tag : null;
-  // What it asks for (Today.html: the quoted search); without that, what the tool does.
+  // What it asks for (the quoted search, the command, the address); without that, what the tool does.
   const request = requestLine(call.tool, call.input, call.summary, tool);
   const second = request ? (request.quoted ? t("chatPage.tool.quoted", { text: request.text }) : request.text) : about;
   const aboutInDetails = request ? about : null;
@@ -323,14 +333,35 @@ function ApprovalItem({ item, name, primary, mayAnswer, onDone }: { item: Waitin
   const summary = call.summary?.trim() && call.summary.trim() !== request?.text ? call.summary.trim() : null;
   const entries = Object.entries(call.input ?? {});
   const hasDetails = Boolean(quietTag || aboutInDetails || summary || entries.length > 0);
+  const screenInput = isScreenInput(call.tool);
 
-  const answer = async (decision: "allow" | "deny") => {
-    setBusy(true);
+  const answer = async (decision: ApprovalDecision, scope: ApprovalScope = "once") => {
+    if (sending) return;
+    setSending(decision === "deny" ? "deny" : scope);
     setError(null);
     try {
-      await api.answerThreadApproval(item.threadId, call.id, decision);
-      // Green is for what was allowed; a denial is the person's own choice, said in grey.
-      toast(t(decision === "allow" ? "today.waiting.allowed" : "today.waiting.denied", { tool }), decision === "allow" ? "success" : "info");
+      const result = await api.answerThreadApproval(item.threadId, call.id, decision, false, scope);
+      if (decision === "deny") {
+        // Green is for what was allowed; a denial is the person's own choice, said in grey.
+        toast(t("today.waiting.denied", { tool }), "info");
+      } else if (scope !== "once" && result?.scope_error) {
+        // The server allowed it once only (this call's reach could not be saved): say so and why.
+        toast(t("today.needs.onceOnly", { tool, reason: result.scope_error }), "info");
+      } else if (scope !== "once") {
+        const ruleId = result?.scope_rule_id ?? null;
+        toast(t(scope === "hour" ? "today.needs.allowedHour" : "today.needs.allowedChat", { tool }), "success", ruleId === null ? undefined : {
+          action: {
+            label: t("approvalCard.stopAllowing"),
+            onClick: () => {
+              api.deleteApprovalRule(ruleId, item.threadId)
+                .then(() => toast(t("approvalCard.allowUndone"), "info"))
+                .catch(() => toast(t("today.needs.stopFailed"), "danger"));
+            },
+          },
+        });
+      } else {
+        toast(t("today.waiting.allowed", { tool }), "success");
+      }
       onDone(true);
     } catch (err) {
       if (err instanceof ApiError && err.code === "approval_not_waiting") {
@@ -340,69 +371,61 @@ function ApprovalItem({ item, name, primary, mayAnswer, onDone }: { item: Waitin
         setError(err instanceof ApiError && err.status === 403 ? err.message : t("approvalCard.answerError"));
       }
     } finally {
-      setBusy(false);
+      setSending(null);
     }
   };
 
-  const detailsLabel = t(open ? "today.waiting.hideDetails" : "today.waiting.details");
+  // A and D answer the call whose card has focus (as the chat's docked card does), never while
+  // typing, with a modifier or a held key.
+  const onKeyDown = (event: KeyboardEvent<HTMLLIElement>) => {
+    if (!mayAnswer || sending) return;
+    const decision = approvalShortcut({
+      key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey, shiftKey: event.shiftKey,
+      repeat: event.repeat, target: event.target as HTMLElement,
+    });
+    if (!decision) return;
+    event.preventDefault();
+    void answer(decision);
+  };
+
   return (
-    <>
-      <div className={TEXT}>
-        {/* `relative`: on a phone the sentence's link covers all of this, one tap target. */}
-        <div className={cn(HEAD, "relative")}>
-          <Avatar agentId={item.agentId} name={name} size="sm" status="waiting" edge="raised" className={FACE} />
-          <div className="min-w-0 flex-1">
-            <p id={textId} className={HEADLINE}>
-              {/* The sentence opens the conversation it was asked in (the design has no line for
-                  it). On a phone its link covers the face and both lines, a 44 px target. */}
-              <Link
-                href={item.href}
-                className="rounded-inner underline-offset-2 hover:underline max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1 max-sm:after:content-['']"
-              >
-                <Sentence template={t("approval.wantsToUse", { name: NAME, tool: TOOL })} name={who} tool={tool} />
-                {item.title && <span className="sr-only"> ({t("today.waiting.in", { title: item.title })})</span>}
-              </Link>
-              {warning && (
-                <>
-                  {" "}
-                  <StatusPill status={warning.tone} className="h-5 px-2 align-middle">{t(warning.key)}</StatusPill>
-                </>
-              )}
-            </p>
-            {hasDetails ? (
-              <>
-                {second && <p className="truncate text-small text-muted sm:hidden">{second}</p>}
-                {/* In the wide row the line under the sentence also opens the rest of the call, so
-                    the details need no line of their own; on a phone they are in the conversation.
-                    A chevron after it says it opens, at rest too (a tablet has no hover), and its
-                    name says what it does before what it quotes: "Show details “…”". */}
-                <button
-                  type="button"
-                  aria-expanded={open}
-                  aria-controls={detailsId}
-                  aria-labelledby={second ? `${detailsLabelId} ${quoteId}` : undefined}
-                  onClick={() => setOpen((value) => !value)}
-                  className="group/details flex w-full min-w-0 cursor-pointer items-end gap-1 rounded-inner text-left text-small text-muted underline-offset-2 hover:text-ink max-sm:hidden"
-                >
-                  {second ? (
-                    <>
-                      <span id={detailsLabelId} className="sr-only">{detailsLabel}</span>
-                      <span id={quoteId} className="line-clamp-2 min-w-0 break-words group-hover/details:underline">{second}</span>
-                    </>
-                  ) : (
-                    <span className="min-w-0 truncate group-hover/details:underline">{detailsLabel}</span>
-                  )}
-                  <ChevronRight size={12} strokeWidth={1.7} aria-hidden="true" className={cn("mb-[3px] shrink-0 text-faint transition-transform", open && "rotate-90")} />
-                </button>
-              </>
-            ) : (
-              second && <p className={QUOTE}>{second}</p>
-            )}
-          </div>
+    <li ref={rowRef} tabIndex={-1} style={style} onKeyDown={onKeyDown} className={cn(CALL, "motion-safe:animate-list-in")}>
+      <div className={HEAD}>
+        <Avatar agentId={item.agentId} name={name} size="md" status="waiting" edge="raised" />
+        <div className="min-w-0 flex-1">
+          <p id={textId} className={HEADLINE}>
+            {/* The sentence opens the conversation it was asked in. */}
+            <Link href={item.href} className="rounded-inner underline-offset-2 hover:underline">
+              <Sentence template={t("approval.wantsToUse", { name: NAME, tool: TOOL })} name={who} tool={tool} />
+              {item.title && <span className="sr-only"> ({t("today.waiting.in", { title: item.title })})</span>}
+            </Link>
+          </p>
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted">
+            {warning && <StatusPill status={warning.tone} className="h-5 px-2">{t(warning.key)}</StatusPill>}
+            <Ago iso={call.created_at} now={now} format={format} />
+          </p>
         </div>
       </div>
+      {second && (hasDetails ? (
+        // What it asks for, in the inset well the chat's card uses; it also opens the rest of the
+        // call (every argument, what the tool does). Its name says what it does before what it
+        // quotes: "Show details “…”".
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={detailsId}
+          onClick={() => setOpen((value) => !value)}
+          className="group/details flex w-full min-w-0 cursor-pointer items-start gap-2 rounded-field bg-inset px-3 py-2 text-left text-small text-ink transition-colors duration-(--dur-fast) hover:bg-hover"
+        >
+          <span className="sr-only">{t(open ? "today.waiting.hideDetails" : "today.waiting.details")}</span>
+          <span className="line-clamp-2 min-w-0 flex-1 break-words">{second}</span>
+          <ChevronRight size={14} strokeWidth={1.7} aria-hidden="true" className={cn("mt-0.5 shrink-0 text-faint transition-transform duration-(--dur-fast)", open && "rotate-90")} />
+        </button>
+      ) : (
+        <p className="line-clamp-2 break-words rounded-field bg-inset px-3 py-2 text-small text-ink">{second}</p>
+      ))}
       {open && (
-        <div id={detailsId} className={cn(BELOW, "flex min-w-0 flex-col gap-2 sm:pl-[34px]")}>
+        <div id={detailsId} className="flex min-w-0 flex-col gap-2">
           {(quietTag || aboutInDetails) && (
             <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-muted">
               {quietTag && <StatusPill status={quietTag.tone} className="h-5 px-2">{t(quietTag.key)}</StatusPill>}
@@ -411,7 +434,7 @@ function ApprovalItem({ item, name, primary, mayAnswer, onDone }: { item: Waitin
           )}
           {summary && <p className="break-words text-small text-muted">{summary}</p>}
           {entries.length > 0 && (
-            <dl className="flex flex-col gap-1.5 rounded-field bg-inset px-2.5 py-2 font-mono text-small">
+            <dl className="flex flex-col gap-1.5 rounded-field border border-line px-3 py-2 font-mono text-small">
               {entries.map(([key, value]) => (
                 <div key={key} className="min-w-0">
                   <dt className="text-muted">{key}</dt>
@@ -423,75 +446,62 @@ function ApprovalItem({ item, name, primary, mayAnswer, onDone }: { item: Waitin
         </div>
       )}
       {mayAnswer ? (
-        <div className={ACTIONS}>
-          <Button variant={primary ? "primary" : "secondary"} className={ACTION} disabled={busy} aria-describedby={textId} onClick={() => void answer("allow")}>
-            {/* One answer here, so it is just "Allow" (once); a screen tool's covers the turn. */}
-            {isScreenInput(call.tool) ? t("approval.allowThisTurn") : t("approval.allow")}
-          </Button>
-          <Button variant="deny" className={ACTION} disabled={busy} aria-describedby={textId} onClick={() => void answer("deny")}>
-            {t("approval.deny")}
-          </Button>
-        </div>
+        <ApprovalAnswers
+          answers={call.scopes}
+          screenInput={screenInput}
+          exact={scopeIsExact(call.tool, call.kind)}
+          scope={sending}
+          primary={primary}
+          shortcuts="focus"
+          describedBy={textId}
+          onAnswer={(decision, scope) => void answer(decision, scope)}
+        />
       ) : (
-        <p className={cn(BELOW, "text-small text-muted")}>{t("approvalCard.noPermission")}</p>
+        <p className="text-small text-muted">{t("approvalCard.noPermission")}</p>
       )}
-      {error && <p role="alert" className={cn(BELOW, "text-small text-danger")}>{error}</p>}
-    </>
+      {error && <p role="alert" className="text-small text-danger">{error}</p>}
+    </li>
   );
 }
 
 const ROW_ICONS = { signed_out: KeyRound, out_of_credit: Gauge, usage_limit: Gauge, routine: Repeat } as const;
 
-function RowItem({ item, name }: { item: WaitingRow; name: string | null }) {
+function RowItem({ item, index, rowRef, name }: { item: WaitingRow; index: number; rowRef: (node: HTMLLIElement | null) => void; name: string | null }) {
   const t = useT();
   const { row } = item;
   const Icon = ROW_ICONS[row.kind as keyof typeof ROW_ICONS] ?? AlertTriangle;
-  // On a phone a question is one card that opens its conversation, "Answer" in accent text at its
-  // right (MobileToday.html; the li is `relative` for it). In the wide row it has an Answer button
-  // like the other rows (Today.html).
-  const cardHref = item.type === "question" ? item.href : null;
   return (
-    <>
-      <div className={TEXT}>
-        <div className={HEAD}>
-          {item.agentId !== null ? (
-            <Avatar agentId={item.agentId} name={name} size="sm" status="waiting" edge="raised" className={FACE} />
+    <li
+      ref={rowRef}
+      tabIndex={-1}
+      style={{ "--list-index": index } as CSSProperties}
+      className={cn(PLAIN_ITEM, "motion-safe:animate-list-in sm:flex-row sm:items-center sm:gap-4")}
+    >
+      <div className={cn(HEAD, "flex-1")}>
+        {item.agentId !== null ? (
+          <Avatar agentId={item.agentId} name={name} size="md" status="waiting" edge="raised" />
+        ) : (
+          <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-warning-bg text-warning-on">
+            <Icon size={15} strokeWidth={1.8} />
+          </span>
+        )}
+        <div className="min-w-0 flex-1">
+          {item.type === "question" ? (
+            <>
+              <p className={HEADLINE}>
+                <Sentence template={t("today.waiting.question", { name: NAME })} name={name || t("approval.yourAgent")} />
+              </p>
+              <p className="mt-0.5 line-clamp-2 break-words text-small text-muted">{row.title}</p>
+            </>
           ) : (
-            <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-inset text-muted max-sm:size-[30px]">
-              <Icon size={13} strokeWidth={1.7} />
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            {item.type === "question" ? (
-              <>
-                <p className={HEADLINE}>
-                  <Sentence template={t("today.waiting.question", { name: NAME })} name={name || t("approval.yourAgent")} />
-                </p>
-                <p className="line-clamp-2 break-words text-small text-muted">{row.title}</p>
-              </>
-            ) : (
-              <>
-                <p className={cn(HEADLINE, "break-words font-medium")}>{row.title}</p>
-                {row.detail && <p className="break-words text-small text-muted">{row.detail}</p>}
-              </>
-            )}
-          </div>
-          {cardHref !== null && (
-            <Link
-              href={cardHref}
-              // The whole card is the link (as on RoutineCard), its focus ring drawn around the card.
-              className="shrink-0 text-body font-medium text-accent-text after:absolute after:inset-0 after:rounded-card after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus sm:hidden"
-            >
-              {t(item.actionKey)}
-            </Link>
+            <>
+              <p className={cn(HEADLINE, "break-words font-medium")}>{row.title}</p>
+              {row.detail && <p className="mt-0.5 break-words text-small text-muted">{row.detail}</p>}
+            </>
           )}
         </div>
       </div>
-      {item.href && (
-        <div className={cn(ACTIONS, cardHref !== null && "max-sm:hidden")}>
-          <LinkButton href={item.href} className={ACTION}>{t(item.actionKey)}</LinkButton>
-        </div>
-      )}
-    </>
+      {item.href && <LinkButton href={item.href} className={ROW_ACTION}>{t(item.actionKey)}</LinkButton>}
+    </li>
   );
 }

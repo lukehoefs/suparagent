@@ -2,11 +2,16 @@ import type { LucideIcon } from "lucide-react";
 import { useId, type ReactNode, type Ref } from "react";
 import { cn } from "@/lib/cn";
 import { EmptyState } from "@/components/ui/EmptyState";
+import type { StarterItem } from "@/components/ui/Starters";
 
-// One section of the Today page. On a wide screen it is a card with its title in a header row
-// (Today.html); on a phone the title sits above and the rows below it in their own card
-// (MobileToday.html). `cards`: each row is its own card on a phone (the waiting approvals).
-// `headingRef`: the heading can take focus, for when the row that had it is gone.
+// The card every list on Today sits in: the card radius, a hairline and step 1's shadow.
+export const TODAY_CARD = "rounded-card border border-line bg-raised shadow-1";
+
+// One section of the Today page (design: preview.png, "Needs you" and "Working now"): its title
+// above, in the display face, and what it lists below. A list is one card whose rows are divided by
+// hairlines (routine results, due tasks), and fills the height its grid row gives it, so the two
+// cards of a row end level. `cards`: each item is its own card instead (the calls that wait, the
+// agents at work). `headingRef`: the heading can take focus, for when the row that had it is gone.
 export function TodaySection({
   id: anchor,
   title,
@@ -29,16 +34,23 @@ export function TodaySection({
 }) {
   const id = useId();
   return (
-    <section id={anchor} aria-labelledby={id} className={cn("flex min-w-0 scroll-mt-20 flex-col gap-4 sm:gap-0 sm:rounded-card sm:border sm:border-line sm:bg-raised", className)}>
-      {/* In the card, as tall as the 21 px title or the 22 px count beside it, with 14 px above and below. */}
-      <div className="flex min-h-6 items-center justify-between gap-2 sm:min-h-0 sm:border-b sm:border-line sm:px-4 sm:py-3.5">
-        <h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="text-h3 font-semibold text-ink sm:text-body">{title}</h2>
+    <section id={anchor} aria-labelledby={id} className={cn("flex min-w-0 scroll-mt-20 flex-col gap-3", className)}>
+      {/* As tall as a small button, so a header with one ("Allow all") is as tall as one without. */}
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined} className="text-h3 text-ink">{title}</h2>
         {badge}
       </div>
-      <div className={cn("flex min-w-0 flex-col", !cards && "rounded-card border border-line bg-raised sm:rounded-none sm:border-0 sm:bg-transparent")}>
-        {children}
-      </div>
-      {footer ? <div className="px-0 sm:border-t sm:border-line sm:px-4 sm:py-3">{footer}</div> : null}
+      {cards ? (
+        <div className="flex min-w-0 flex-col gap-3">
+          {children}
+          {footer}
+        </div>
+      ) : (
+        <div className={cn(TODAY_CARD, "flex min-w-0 flex-1 flex-col overflow-hidden")}>
+          <div className="flex min-w-0 flex-1 flex-col">{children}</div>
+          {footer ? <div className="border-t border-line px-4 py-3">{footer}</div> : null}
+        </div>
+      )}
     </section>
   );
 }
@@ -52,9 +64,31 @@ export function SectionNote({ children, tone = "muted" }: { children: ReactNode;
   );
 }
 
-// What a section shows while it has nothing to list: the same block in all four cards (one icon
-// size, centred, a title and a line of why), so an empty morning reads as calm, not as four
-// different kinds of blank.
-export function SectionEmpty({ icon: Icon, title, description }: { icon: LucideIcon; title: string; description: string }) {
-  return <EmptyState headingLevel={3} icon={<Icon size={24} strokeWidth={1.7} />} title={title} description={description} className="py-8" />;
+// What a section shows while it has nothing to list: the same calm block in every card (one icon
+// or drawing, centred, a title and a line of why, and up to three starters), so an empty morning
+// reads as calm, not as four different kinds of blank.
+export function SectionEmpty({
+  icon: Icon,
+  illustration,
+  title,
+  description,
+  suggestions,
+}: {
+  icon?: LucideIcon;
+  illustration?: ReactNode;
+  title: string;
+  description: string;
+  suggestions?: readonly StarterItem[];
+}) {
+  return (
+    <EmptyState
+      headingLevel={3}
+      icon={Icon ? <Icon size={24} strokeWidth={1.7} /> : undefined}
+      illustration={illustration}
+      title={title}
+      description={description}
+      suggestions={suggestions}
+      className="my-auto py-8"
+    />
+  );
 }

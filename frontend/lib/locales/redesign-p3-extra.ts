@@ -20,6 +20,11 @@ const en = {
   "today.mood.waiting": "Some work is waiting on you.",
   "today.mood.working": "Your agents are at work. Nothing needs you.",
   "today.mood.quiet": "All quiet. Nothing needs you right now.",
+  "today.needs.title": "Needs you",
+  "today.needs.allowedHour": "Allowed {tool} in this chat for an hour",
+  "today.needs.allowedChat": "Always allowing {tool} in this chat",
+  "today.needs.onceOnly": "Allowed {tool} this once only: {reason}",
+  "today.needs.stopFailed": "Could not stop allowing it. Try again in its chat.",
 } as const;
 type Keys = keyof typeof en;
 
@@ -39,6 +44,11 @@ const de: Record<Keys, string> = {
   "today.mood.waiting": "Etwas wartet auf dich.",
   "today.mood.working": "Deine Agenten arbeiten. Nichts braucht dich.",
   "today.mood.quiet": "Alles ruhig. Gerade braucht dich nichts.",
+  "today.needs.title": "Braucht dich",
+  "today.needs.allowedHour": "{tool} in diesem Chat für eine Stunde erlaubt",
+  "today.needs.allowedChat": "{tool} ist in diesem Chat jetzt immer erlaubt",
+  "today.needs.onceOnly": "{tool} nur dieses eine Mal erlaubt: {reason}",
+  "today.needs.stopFailed": "Die Erlaubnis konnte nicht aufgehoben werden. Versuche es im Chat erneut.",
 };
 
 const es: Record<Keys, string> = {
@@ -57,6 +67,11 @@ const es: Record<Keys, string> = {
   "today.mood.waiting": "Hay trabajo esperándote.",
   "today.mood.working": "Tus agentes están trabajando. Nada te necesita.",
   "today.mood.quiet": "Todo tranquilo. Ahora mismo nada te necesita.",
+  "today.needs.title": "Te necesita",
+  "today.needs.allowedHour": "{tool} permitido en este chat durante una hora",
+  "today.needs.allowedChat": "{tool} queda permitido siempre en este chat",
+  "today.needs.onceOnly": "{tool} permitido solo esta vez: {reason}",
+  "today.needs.stopFailed": "No se pudo dejar de permitirlo. Inténtalo de nuevo en su chat.",
 };
 
 const fr: Record<Keys, string> = {
@@ -75,6 +90,11 @@ const fr: Record<Keys, string> = {
   "today.mood.waiting": "Du travail vous attend.",
   "today.mood.working": "Vos agents travaillent. Rien ne vous attend.",
   "today.mood.quiet": "Tout est calme. Rien ne vous attend pour l’instant.",
+  "today.needs.title": "Requiert votre attention",
+  "today.needs.allowedHour": "{tool} autorisé dans ce chat pendant une heure",
+  "today.needs.allowedChat": "{tool} est désormais toujours autorisé dans ce chat",
+  "today.needs.onceOnly": "{tool} autorisé cette fois seulement : {reason}",
+  "today.needs.stopFailed": "Impossible de retirer l’autorisation. Réessayez dans son chat.",
 };
 
 const it: Record<Keys, string> = {
@@ -93,6 +113,11 @@ const it: Record<Keys, string> = {
   "today.mood.waiting": "C’è del lavoro che aspetta te.",
   "today.mood.working": "I tuoi agenti sono al lavoro. Niente ha bisogno di te.",
   "today.mood.quiet": "Tutto tranquillo. Per ora niente ha bisogno di te.",
+  "today.needs.title": "Ha bisogno di te",
+  "today.needs.allowedHour": "{tool} consentito in questa chat per un’ora",
+  "today.needs.allowedChat": "{tool} è ora sempre consentito in questa chat",
+  "today.needs.onceOnly": "{tool} consentito solo questa volta: {reason}",
+  "today.needs.stopFailed": "Impossibile revocare il permesso. Riprova nella sua chat.",
 };
 
 const ja: Record<Keys, string> = {
@@ -111,6 +136,11 @@ const ja: Record<Keys, string> = {
   "today.mood.waiting": "あなたの対応を待っている作業があります。",
   "today.mood.working": "エージェントが作業中です。対応が必要なものはありません。",
   "today.mood.quiet": "静かです。いま対応が必要なものはありません。",
+  "today.needs.title": "あなたの対応が必要",
+  "today.needs.allowedHour": "このチャットで {tool} を1時間許可しました",
+  "today.needs.allowedChat": "このチャットでは今後 {tool} を常に許可します",
+  "today.needs.onceOnly": "{tool} を今回だけ許可しました: {reason}",
+  "today.needs.stopFailed": "許可を取り消せませんでした。チャットでもう一度お試しください。",
 };
 
 const ko: Record<Keys, string> = {
@@ -129,6 +159,11 @@ const ko: Record<Keys, string> = {
   "today.mood.waiting": "내 응답을 기다리는 일이 있습니다.",
   "today.mood.working": "에이전트가 일하는 중입니다. 내가 할 일은 없습니다.",
   "today.mood.quiet": "조용합니다. 지금은 할 일이 없습니다.",
+  "today.needs.title": "내가 할 일",
+  "today.needs.allowedHour": "이 채팅에서 {tool}을(를) 1시간 동안 허용했습니다",
+  "today.needs.allowedChat": "이 채팅에서 이제 {tool}을(를) 항상 허용합니다",
+  "today.needs.onceOnly": "{tool}을(를) 이번 한 번만 허용했습니다: {reason}",
+  "today.needs.stopFailed": "허용을 중지하지 못했습니다. 해당 채팅에서 다시 시도하세요.",
 };
 
 const nl: Record<Keys, string> = {
@@ -147,6 +182,11 @@ const nl: Record<Keys, string> = {
   "today.mood.waiting": "Er wacht werk op jou.",
   "today.mood.working": "Je agents zijn aan het werk. Niets heeft je nodig.",
   "today.mood.quiet": "Alles rustig. Er heeft je nu niets nodig.",
+  "today.needs.title": "Heeft je nodig",
+  "today.needs.allowedHour": "{tool} een uur lang toegestaan in deze chat",
+  "today.needs.allowedChat": "{tool} is nu altijd toegestaan in deze chat",
+  "today.needs.onceOnly": "{tool} alleen deze keer toegestaan: {reason}",
+  "today.needs.stopFailed": "Kon de toestemming niet intrekken. Probeer het opnieuw in de chat.",
 };
 
 const pl: Record<Keys, string> = {
@@ -165,6 +205,11 @@ const pl: Record<Keys, string> = {
   "today.mood.waiting": "Coś czeka na ciebie.",
   "today.mood.working": "Twoi agenci pracują. Nic cię nie potrzebuje.",
   "today.mood.quiet": "Spokój. Teraz nic cię nie potrzebuje.",
+  "today.needs.title": "Potrzebuje ciebie",
+  "today.needs.allowedHour": "Zezwolono na {tool} w tym czacie na godzinę",
+  "today.needs.allowedChat": "{tool} jest teraz zawsze dozwolone w tym czacie",
+  "today.needs.onceOnly": "Zezwolono na {tool} tylko ten jeden raz: {reason}",
+  "today.needs.stopFailed": "Nie udało się cofnąć zgody. Spróbuj ponownie w czacie.",
 };
 
 const pt: Record<Keys, string> = {
@@ -183,6 +228,11 @@ const pt: Record<Keys, string> = {
   "today.mood.waiting": "Há trabalho esperando por você.",
   "today.mood.working": "Seus agentes estão trabalhando. Nada precisa de você.",
   "today.mood.quiet": "Tudo calmo. Nada precisa de você agora.",
+  "today.needs.title": "Precisa de você",
+  "today.needs.allowedHour": "{tool} permitido neste chat por uma hora",
+  "today.needs.allowedChat": "{tool} agora sempre permitido neste chat",
+  "today.needs.onceOnly": "{tool} permitido só desta vez: {reason}",
+  "today.needs.stopFailed": "Não foi possível parar de permitir. Tente de novo no chat.",
 };
 
 const ru: Record<Keys, string> = {
@@ -201,6 +251,11 @@ const ru: Record<Keys, string> = {
   "today.mood.waiting": "Кое-что ждёт вашего ответа.",
   "today.mood.working": "Агенты работают. От вас ничего не нужно.",
   "today.mood.quiet": "Всё спокойно. Сейчас от вас ничего не нужно.",
+  "today.needs.title": "Нужно ваше решение",
+  "today.needs.allowedHour": "{tool} разрешён в этом чате на час",
+  "today.needs.allowedChat": "{tool} теперь всегда разрешён в этом чате",
+  "today.needs.onceOnly": "{tool} разрешён только в этот раз: {reason}",
+  "today.needs.stopFailed": "Не удалось отменить разрешение. Попробуйте ещё раз в чате.",
 };
 
 const tr: Record<Keys, string> = {
@@ -219,6 +274,11 @@ const tr: Record<Keys, string> = {
   "today.mood.waiting": "Sizi bekleyen işler var.",
   "today.mood.working": "Ajanlarınız çalışıyor. Sizi bekleyen bir şey yok.",
   "today.mood.quiet": "Her şey sakin. Şu an sizi bekleyen bir şey yok.",
+  "today.needs.title": "Size ihtiyaç var",
+  "today.needs.allowedHour": "{tool} bu sohbette bir saatliğine izinli",
+  "today.needs.allowedChat": "{tool} artık bu sohbette her zaman izinli",
+  "today.needs.onceOnly": "{tool} yalnızca bu seferlik izinli: {reason}",
+  "today.needs.stopFailed": "İzin geri alınamadı. Sohbetinde yeniden deneyin.",
 };
 
 const zh: Record<Keys, string> = {
@@ -237,6 +297,11 @@ const zh: Record<Keys, string> = {
   "today.mood.waiting": "有工作在等你处理。",
   "today.mood.working": "智能体正在工作，没有需要你处理的事。",
   "today.mood.quiet": "一切安静，现在没有需要你处理的事。",
+  "today.needs.title": "需要你处理",
+  "today.needs.allowedHour": "已在此对话中允许 {tool} 一小时",
+  "today.needs.allowedChat": "此对话中今后始终允许 {tool}",
+  "today.needs.onceOnly": "仅这一次允许 {tool}：{reason}",
+  "today.needs.stopFailed": "无法取消允许，请在对应对话中重试。",
 };
 
 export const redesignP3Messages = { en, de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, zh };

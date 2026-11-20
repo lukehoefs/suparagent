@@ -84,6 +84,8 @@ function Today() {
   const now = useNow();
   const { agents } = useAppShell();
   const [tick, setTick] = useState(0);
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(() => new Set());
+  const hideAnswered = useCallback((keys: readonly string[]) => setAnswered((current) => new Set([...current, ...keys])), []);
   const [refreshing, setRefreshing] = useState(false);
   // The next brief read re-reads connected apps (the Refresh button).
   const freshApps = useRef(false);
@@ -134,7 +136,9 @@ function Today() {
   const names = useMemo(() => new Map((agents ?? []).map((agent) => [agent.id, agent.name])), [agents]);
   const agentName = useCallback((id: number | null) => (id === null ? null : names.get(id) ?? null), [names]);
 
-  const waiting = waitingItems(running.data, brief.data?.items ?? null);
+  // Answered here and hidden until the next read drops them: the section and the strip both leave
+  // them out at once.
+  const waiting = waitingItems(running.data, brief.data?.items ?? null).filter((item) => !answered.has(item.key));
   // The calls that wait come from what is running; without that, from the brief.
   const waitingLoading = (running.data === null && !running.failed) || (brief.data === null && !brief.failed);
   const runList = runs.data?.runs ?? null;
@@ -187,7 +191,7 @@ function Today() {
             above another: never three and one. The cards of a row stretch to one height, so the
             next row starts under the taller. */}
         <div className="@container min-w-0 flex-[999_1_520px]">
-          <div className="grid gap-4 @2xl:grid-cols-2">
+          <div className="grid gap-x-5 gap-y-7 @2xl:grid-cols-2">
             <WaitingSection
               items={waiting}
               loading={waitingLoading}
@@ -197,7 +201,11 @@ function Today() {
               briefFailed={brief.failed && brief.data === null}
               more={brief.data?.more ?? 0}
               agentName={agentName}
+              hidden={answered}
+              onHide={hideAnswered}
               onAnswered={() => { running.reload(); brief.reload(); }}
+              now={now}
+              format={format}
             />
             <RunningSection
               items={runningList}
