@@ -32,6 +32,11 @@ const en = {
   "today.working.more": "Also working on {count} more",
   "today.working.screen": "{name}’s computer screen",
   "today.working.lastSeen": "Last seen {time}",
+  "today.activity.today": "Today",
+  "today.activity.yesterday": "Yesterday",
+  "today.activity.showMore": "Show more",
+  "today.activity.emptyTitle": "No activity yet",
+  "today.activity.emptyBody": "Finished routines, tasks coming due and anything that needs you will show up here.",
 } as const;
 type Keys = keyof typeof en;
 
@@ -63,6 +68,11 @@ const de: Record<Keys, string> = {
   "today.working.more": "Arbeitet noch an {count} weiteren",
   "today.working.screen": "Bildschirm des Computers von {name}",
   "today.working.lastSeen": "Zuletzt gesehen {time}",
+  "today.activity.today": "Heute",
+  "today.activity.yesterday": "Gestern",
+  "today.activity.showMore": "Mehr anzeigen",
+  "today.activity.emptyTitle": "Noch keine Aktivität",
+  "today.activity.emptyBody": "Erledigte Routinen, fällige Aufgaben und alles, was dich braucht, erscheinen hier.",
 };
 
 const es: Record<Keys, string> = {
@@ -93,6 +103,11 @@ const es: Record<Keys, string> = {
   "today.working.more": "También trabaja en {count} más",
   "today.working.screen": "Pantalla del ordenador de {name}",
   "today.working.lastSeen": "Visto por última vez {time}",
+  "today.activity.today": "Hoy",
+  "today.activity.yesterday": "Ayer",
+  "today.activity.showMore": "Mostrar más",
+  "today.activity.emptyTitle": "Aún no hay actividad",
+  "today.activity.emptyBody": "Aquí aparecerán las rutinas terminadas, las tareas que vencen y todo lo que te necesite.",
 };
 
 const fr: Record<Keys, string> = {
@@ -123,6 +138,11 @@ const fr: Record<Keys, string> = {
   "today.working.more": "Travaille aussi sur {count} autres",
   "today.working.screen": "Écran de l’ordinateur de {name}",
   "today.working.lastSeen": "Vu pour la dernière fois {time}",
+  "today.activity.today": "Aujourd’hui",
+  "today.activity.yesterday": "Hier",
+  "today.activity.showMore": "Afficher plus",
+  "today.activity.emptyTitle": "Aucune activité pour l’instant",
+  "today.activity.emptyBody": "Les routines terminées, les tâches à échéance et tout ce qui requiert votre attention apparaîtront ici.",
 };
 
 const it: Record<Keys, string> = {
@@ -153,6 +173,11 @@ const it: Record<Keys, string> = {
   "today.working.more": "Sta lavorando anche ad altri {count}",
   "today.working.screen": "Schermo del computer di {name}",
   "today.working.lastSeen": "Visto l’ultima volta {time}",
+  "today.activity.today": "Oggi",
+  "today.activity.yesterday": "Ieri",
+  "today.activity.showMore": "Mostra altro",
+  "today.activity.emptyTitle": "Ancora nessuna attività",
+  "today.activity.emptyBody": "Qui compariranno le routine finite, le attività in scadenza e tutto ciò che ha bisogno di te.",
 };
 
 const ja: Record<Keys, string> = {
@@ -183,6 +208,11 @@ const ja: Record<Keys, string> = {
   "today.working.more": "ほかに {count} 件で作業中",
   "today.working.screen": "{name} のコンピューター画面",
   "today.working.lastSeen": "最終確認 {time}",
+  "today.activity.today": "今日",
+  "today.activity.yesterday": "昨日",
+  "today.activity.showMore": "さらに表示",
+  "today.activity.emptyTitle": "まだアクティビティはありません",
+  "today.activity.emptyBody": "完了したルーティン、期限が近いタスク、あなたの対応が必要なものがここに表示されます。",
 };
 
 const ko: Record<Keys, string> = {
@@ -213,6 +243,11 @@ const ko: Record<Keys, string> = {
   "today.working.more": "그 밖에 {count}건 작업 중",
   "today.working.screen": "{name}의 컴퓨터 화면",
   "today.working.lastSeen": "마지막 확인 {time}",
+  "today.activity.today": "오늘",
+  "today.activity.yesterday": "어제",
+  "today.activity.showMore": "더 보기",
+  "today.activity.emptyTitle": "아직 활동이 없습니다",
+  "today.activity.emptyBody": "끝난 루틴, 마감이 다가온 작업, 내가 할 일이 여기에 표시됩니다.",
 };
 
 const nl: Record<Keys, string> = {
@@ -243,6 +278,11 @@ const nl: Record<Keys, string> = {
   "today.working.more": "Werkt ook aan nog {count}",
   "today.working.screen": "Scherm van de computer van {name}",
   "today.working.lastSeen": "Laatst gezien {time}",
+  "today.activity.today": "Vandaag",
+  "today.activity.yesterday": "Gisteren",
+  "today.activity.showMore": "Meer tonen",
+  "today.activity.emptyTitle": "Nog geen activiteit",
+  "today.activity.emptyBody": "Afgeronde routines, taken die eraan komen en alles wat je nodig heeft, verschijnen hier.",
 };
 
 const pl: Record<Keys, string> = {
@@ -273,6 +313,11 @@ const pl: Record<Keys, string> = {
   "today.working.more": "Pracuje też nad {count} innymi",
   "today.working.screen": "Ekran komputera: {name}",
   "today.working.lastSeen": "Ostatnio widziany {time}",
+  "today.activity.today": "Dziś",
+  "today.activity.yesterday": "Wczoraj",
+  "today.activity.showMore": "Pokaż więcej",
+  "today.activity.emptyTitle": "Brak aktywności",
+  "today.activity.emptyBody": "Tu pojawią się zakończone rutyny, zbliżające się terminy zadań i wszystko, co cię potrzebuje.",
 };
 
 const pt: Record<Keys, string> = {
@@ -303,6 +348,11 @@ const pt: Record<Keys, string> = {
   "today.working.more": "Também trabalhando em mais {count}",
   "today.working.screen": "Tela do computador de {name}",
   "today.working.lastSeen": "Visto pela última vez {time}",
+  "today.activity.today": "Hoje",
+  "today.activity.yesterday": "Ontem",
+  "today.activity.showMore": "Mostrar mais",
+  "today.activity.emptyTitle": "Nenhuma atividade ainda",
+  "today.activity.emptyBody": "Rotinas concluídas, tarefas a vencer e tudo o que precisa de você aparecerão aqui.",
 };
 
 const ru: Record<Keys, string> = {
@@ -333,6 +383,11 @@ const ru: Record<Keys, string> = {
   "today.working.more": "Работает ещё над {count}",
   "today.working.screen": "Экран компьютера: {name}",
   "today.working.lastSeen": "Последний кадр {time}",
+  "today.activity.today": "Сегодня",
+  "today.activity.yesterday": "Вчера",
+  "today.activity.showMore": "Показать ещё",
+  "today.activity.emptyTitle": "Пока ничего не произошло",
+  "today.activity.emptyBody": "Здесь появятся завершённые рутины, задачи с близким сроком и всё, что требует вашего решения.",
 };
 
 const tr: Record<Keys, string> = {
@@ -363,6 +418,11 @@ const tr: Record<Keys, string> = {
   "today.working.more": "{count} işte daha çalışıyor",
   "today.working.screen": "{name} bilgisayar ekranı",
   "today.working.lastSeen": "Son görülme {time}",
+  "today.activity.today": "Bugün",
+  "today.activity.yesterday": "Dün",
+  "today.activity.showMore": "Daha fazla göster",
+  "today.activity.emptyTitle": "Henüz etkinlik yok",
+  "today.activity.emptyBody": "Biten rutinler, süresi yaklaşan görevler ve size ihtiyaç duyan her şey burada görünür.",
 };
 
 const zh: Record<Keys, string> = {
@@ -393,6 +453,11 @@ const zh: Record<Keys, string> = {
   "today.working.more": "另外还在处理 {count} 项",
   "today.working.screen": "{name} 的电脑屏幕",
   "today.working.lastSeen": "最后画面 {time}",
+  "today.activity.today": "今天",
+  "today.activity.yesterday": "昨天",
+  "today.activity.showMore": "显示更多",
+  "today.activity.emptyTitle": "还没有动态",
+  "today.activity.emptyBody": "完成的例行任务、即将到期的任务以及需要你处理的事都会显示在这里。",
 };
 
 export const redesignP3Messages = { en, de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, zh };

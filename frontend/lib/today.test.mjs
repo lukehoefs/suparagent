@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  activityHref, allowAllGroups, calendarEvents, collapseActivity, calendarNote, calendarRows, conversationHref, dayKey, doneToday, dueTasks, elapsedSince, firstDayOfWeek, firstName, greeting,
+  activityDays, activityHref, activityKind, activityRowCount, allowAllGroups, calendarEvents, collapseActivity, calendarNote, calendarRows, conversationHref, dayKey, doneToday, dueTasks, elapsedSince, firstDayOfWeek, firstName, greeting,
   greetingPart, homeHref, monthCells, namesLine, requestLine, routineLabel, routineResults, runStatus, runThreadName, runningItems, runsCoverToday, safeZone, startOfDay, todayMood, waitingActionKey, waitingCount, waitingItems,
   stepLine, weekdayOrder, workingCards, zonedParts,
 } from "./today.ts";
@@ -535,4 +535,32 @@ test("how long an agent has been working reads in minutes, then hours and minute
   assert.deepEqual(elapsedSince("2026-11-20T11:48:00Z", now), { hours: 0, minutes: 12 });
   assert.deepEqual(elapsedSince("2026-11-20T09:55:00Z", now), { hours: 2, minutes: 5 });
   assert.equal(elapsedSince("not a date", now), null);
+});
+
+// --- the activity timeline ---------------------------------------------------------------------
+
+test("activity kinds give each entry its icon; anything new is plain", () => {
+  assert.deepEqual(["routine_completed", "routine_failed", "routine_missed", "routine_interrupted", "routine_needs_input", "task_due", "needs_you", "incident", "escalation", "something_new"].map(activityKind),
+    ["done", "failed", "failed", "failed", "needs", "due", "needs", "alert", "alert", "other"]);
+});
+
+test("the activity timeline folds repeats and groups the rows by day, newest first", () => {
+  const now = new Date("2026-11-20T18:00:00Z"); // 10:00 in Tijuana
+  const note = (id, title, created_at, over = {}) => ({ id, kind: "routine_failed", title, thread_id: null, routine_id: 5, created_at, ...over });
+  const feed = [
+    note(9, "Backup failed", "2026-11-20T17:00:00Z"),
+    note(8, "Report ready", "2026-11-20T09:00:00Z", { kind: "routine_completed" }), // 01:00 today in Tijuana
+    note(7, "Backup failed", "2026-11-20T07:00:00Z"), // still yesterday in Tijuana: folds into today's row
+    note(6, "Task due: quote", "2026-11-20T06:00:00Z", { kind: "task_due", routine_id: null }),
+    note(5, "Old one", "2026-11-17T12:00:00Z", { routine_id: 6 }),
+  ];
+  const days = activityDays(feed, 10, now, TZ);
+  assert.deepEqual(days.map((day) => [day.day, day.when, day.groups.map((group) => [group.item.id, group.count])]), [
+    ["2026-11-20", "today", [[9, 2], [8, 1]]],
+    ["2026-11-19", "yesterday", [[6, 1]]],
+    ["2026-11-17", "earlier", [[5, 1]]],
+  ]);
+  assert.deepEqual(activityDays(feed, 2, now, TZ).map((day) => day.groups.length), [2]);
+  assert.equal(activityRowCount(feed), 4);
+  assert.deepEqual(activityDays([], 5, now, TZ), []);
 });

@@ -34,10 +34,9 @@ import { WaitingSection } from "./WaitingSection";
 // How often each part is read again while the tab shows. What runs changes fastest.
 const RUNNING_EVERY_MS = 15_000;
 const EVERY_MS = 60_000;
-// The design's short feed; the whole feed is the workspace menu's Notifications. More is read than
-// shown, so repeats can fold into one row (ActivityCard) and still leave three different rows.
-const ACTIVITY_SHOWN = 3;
-const ACTIVITY_READ = 20;
+// The activity timeline reads the latest entries of the feed (the whole feed is the workspace
+// menu's Notifications); repeats fold into one row, and "Show more" reveals the rest of what was read.
+const ACTIVITY_READ = 40;
 
 export function TodayPage() {
   const t = useT();
@@ -102,26 +101,29 @@ function Today() {
     return () => document.removeEventListener("visibilitychange", ping);
   }, []);
 
-  const running = usePolled<RunningTurn[]>(todayApi.running, RUNNING_EVERY_MS, true, tick);
-  const brief = usePolled<TodayBrief>(() => {
+  // Each read is kept in the client cache (usePolled), so coming back to Today paints the last
+  // answers at once. What runs and what waits never shows from an answer that failed to refresh.
+  const live = { keepOnError: false };
+  const running = usePolled<RunningTurn[]>("/today/running", todayApi.running, RUNNING_EVERY_MS, true, tick, live);
+  const brief = usePolled<TodayBrief>("/today/brief", () => {
     const refresh = freshApps.current;
     freshApps.current = false;
     const read = todayApi.brief(refresh);
     return refresh ? read.finally(() => setRefreshing(false)) : read;
-  }, EVERY_MS, true, tick);
-  const routines = usePolled<Routine[]>(api.listRoutines, EVERY_MS, true, tick);
+  }, EVERY_MS, true, tick, live);
+  const routines = usePolled<Routine[]>("/routines", api.listRoutines, EVERY_MS, true, tick);
   // A short page of runs, and the long one only when the short one may not reach back to today.
   const today = dayKey(now, format.timeZone) ?? "";
-  const runs = usePolled<TodayRuns>(() => todayApi.todayRuns(today, format.timeZone), EVERY_MS, true, tick);
-  const board = usePolled<TaskBoard>(async () => {
+  const runs = usePolled<TodayRuns>(`/routines/runs?day=${today}&tz=${format.timeZone}`, () => todayApi.todayRuns(today, format.timeZone), EVERY_MS, true, tick);
+  const board = usePolled<TaskBoard>("/planner/board+items", async () => {
     const found = await planner.board();
     return { board: found, items: await planner.items(found.id) };
   }, EVERY_MS, true, tick);
-  const activity = usePolled<AppNotification[]>(() => api.listNotifications(ACTIVITY_READ), EVERY_MS, true, tick);
+  const activity = usePolled<AppNotification[]>(`/notifications?limit=${ACTIVITY_READ}`, () => api.listNotifications(ACTIVITY_READ), EVERY_MS, true, tick);
   // What was finished since the start of the person's day. An older server has no such route: the
   // strip then counts what this page read itself (lib/today.ts doneToday).
   const since = startOfDay(now, format.timeZone).toISOString();
-  const summary = usePolled<TodaySummary>(() => todayApi.summary(since), EVERY_MS, true, tick);
+  const summary = usePolled<TodaySummary>(`/today/summary?since=${since}`, () => todayApi.summary(since), EVERY_MS, true, tick);
   // The shell counts what waits from the same two reads (components/shell/useWaiting.ts): hand it
   // this page's, so the sidebar's band, the phone pill and the palette match the badge between polls.
   useEffect(() => { if (running.data) shareRunningTurns(running.data); }, [running.data]);
@@ -238,7 +240,6 @@ function Today() {
           <CalendarCard now={now} format={format} events={events} source={brief.data?.sources?.calendar} />
           <ActivityCard
             items={activity.data}
-            shown={ACTIVITY_SHOWN}
             loading={activity.data === null && !activity.failed}
             failed={activity.failed}
             now={now}

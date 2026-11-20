@@ -225,6 +225,60 @@ export function collapseActivity<T extends Pick<AppNotification, "id" | "kind" |
   return [...groups.values()].slice(0, limit);
 }
 
+// What kind of thing an activity entry is, for its icon (the title always says it in words): a
+// routine that finished, one that failed, was interrupted or missed its time, a task coming due,
+// something that needs the person, an incident or escalation, or anything else.
+export type ActivityKind = "done" | "failed" | "due" | "needs" | "alert" | "other";
+
+const ACTIVITY_KINDS: Record<string, ActivityKind> = {
+  routine_completed: "done",
+  routine_failed: "failed",
+  routine_interrupted: "failed",
+  routine_missed: "failed",
+  routine_needs_input: "needs",
+  task_due: "due",
+  needs_you: "needs",
+  incident: "alert",
+  escalation: "alert",
+};
+
+export function activityKind(kind: string): ActivityKind {
+  return ACTIVITY_KINDS[kind] ?? "other";
+}
+
+export type ActivityDay<T> = { day: string; when: "today" | "yesterday" | "earlier"; groups: ActivityGroup<T>[] };
+
+/**
+ * The activity timeline: the feed with repeats folded (collapseActivity), at most `limit` rows,
+ * grouped by the day each row's newest entry happened in `timeZone`, newest day first. Each day
+ * says whether it is today, yesterday or earlier (its heading); `day` is YYYY-MM-DD.
+ */
+export function activityDays<T extends Pick<AppNotification, "id" | "kind" | "title" | "thread_id" | "routine_id" | "created_at">>(
+  items: readonly T[],
+  limit: number,
+  now: Date,
+  timeZone: string,
+): ActivityDay<T>[] {
+  const today = dayKey(now, timeZone);
+  const yesterday = dayKey(now.getTime() - 86_400_000, timeZone);
+  const days: ActivityDay<T>[] = [];
+  for (const group of collapseActivity(items, limit)) {
+    const day = dayKey(group.item.created_at, timeZone) ?? "";
+    let bucket = days.find((entry) => entry.day === day);
+    if (!bucket) {
+      bucket = { day, when: day === today ? "today" : day === yesterday ? "yesterday" : "earlier", groups: [] };
+      days.push(bucket);
+    }
+    bucket.groups.push(group);
+  }
+  return days.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
+}
+
+/** How many rows the feed folds into (so "Show more" knows whether there is more to show). */
+export function activityRowCount(items: readonly Pick<AppNotification, "id" | "kind" | "title" | "thread_id" | "routine_id">[]): number {
+  return collapseActivity(items, Number.POSITIVE_INFINITY).length;
+}
+
 // --- waiting for you ---------------------------------------------------------------------------
 
 export type WaitingApproval = {
