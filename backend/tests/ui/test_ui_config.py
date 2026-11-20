@@ -183,6 +183,40 @@ async def test_history_shows_each_versions_colours_and_the_apps_own(sessions, ow
     assert set(body["defaults"]["light"]) == set(body["defaults"]["dark"]) == set(ui.THEME_TOKENS)
 
 
+def test_a_saved_look_that_the_new_defaults_made_faint_loads_without_that_colour():
+    # Each passed against the dark defaults before the redesign; each fails against today's.
+    saved = {"theme": {"light": {"accent": "#1d4ed8"}, "dark": {"bubble-user": "#767676", "bg-surface": "#3d3d3d",
+                                                               "accent-bg": "#3b3680", "accent": "#1d4ed8"}}}
+    with pytest.raises(ui.UiConfigError):
+        ui.normalize(saved)
+    out = ui.load(saved)
+    assert out["theme"] == {"light": {"accent": "#1d4ed8"}, "dark": {"accent": "#1d4ed8"}}
+    ui.normalize(out)  # what is left passes the full check
+
+
+async def test_a_look_saved_under_the_old_defaults_still_reads_and_can_still_be_changed(sessions, owner):
+    old = {"theme": {"light": {}, "dark": {"bubble-user": "#767676", "accent-text": "#c4b5fd"}},
+           "nav": {"order": [], "hidden": [], "labels": {}}, "pages": [{"id": "sales", "title": "Sales", "html": "<p>x</p>"}]}
+    async with sessions() as db:
+        db.add(UiRevision(owner_id=owner, config=old, summary="old", source="agent", actor="Hoefs"))
+        await db.commit()
+
+    async with _client(sessions, owner) as client:
+        response = await client.get("/api/v1/ui-config")
+        assert response.status_code == 200
+        assert response.json()["config"]["theme"]["dark"] == {"accent-text": "#c4b5fd"}
+        assert (await client.get("/api/v1/ui-config/pages/sales")).status_code == 200
+
+    # The ui tools read the same way, so an agent's next change saves on top of it.
+    async with sessions() as db:
+        config, _ = await ui.current(db, owner)
+        new, _ = ui.set_theme(config, "light", {"accent": "#1d4ed8", "accent-text": "#1d4ed8"})
+        row = await ui.save(db, owner, new, summary="blue", source="agent", actor="Hoefs")
+        await db.commit()
+    assert row.config["theme"]["light"]["accent"] == "#1d4ed8"
+    assert row.config["theme"]["dark"] == {"accent-text": "#c4b5fd"}
+
+
 def test_a_version_saved_without_a_theme_still_lists_with_empty_colours():
     row = UiRevision(id=7, owner_id="x", summary="old", source="agent", actor="A", config={"pages": []})
     assert ui.revision_out(row)["theme"] == {"light": {}, "dark": {}}

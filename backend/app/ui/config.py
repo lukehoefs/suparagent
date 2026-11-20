@@ -29,7 +29,10 @@ import re
 
 from sqlalchemy import delete, select
 
+from app.core.logging import get_logger
 from app.db.models import UiRevision
+
+logger = get_logger(__name__)
 
 KEEP = 100
 MAX_PAGES = 20
@@ -116,17 +119,52 @@ def _effective(mode: str, overrides: dict) -> dict:
     return values
 
 
+def _failing_pair(mode: str, overrides: dict) -> tuple[str, str, dict, float] | None:
+    """The first pair that is too faint in this mode, with the colours it was checked on."""
+    values = _effective(mode, overrides)
+    for text, background in CONTRAST_PAIRS:
+        ratio = contrast(values[text], values[background])
+        if ratio < MIN_CONTRAST:
+            return text, background, values, ratio
+    return None
+
+
 def _check_theme(theme: dict) -> None:
     for mode in MODES:
-        values = _effective(mode, theme.get(mode, {}))
-        for text, background in CONTRAST_PAIRS:
-            ratio = contrast(values[text], values[background])
-            if ratio < MIN_CONTRAST:
-                raise UiConfigError(
-                    f"In {mode} mode, {text} ({values[text]}) on {background} ({values[background]}) has a "
-                    f"contrast of {ratio:.1f}:1; text must stay at {MIN_CONTRAST}:1 or more to be readable. "
-                    "Pick a darker or lighter colour, or change both together."
-                )
+        failing = _failing_pair(mode, theme.get(mode, {}))
+        if failing is None:
+            continue
+        text, background, values, ratio = failing
+        raise UiConfigError(
+            f"In {mode} mode, {text} ({values[text]}) on {background} ({values[background]}) has a "
+            f"contrast of {ratio:.1f}:1; text must stay at {MIN_CONTRAST}:1 or more to be readable. "
+            "Pick a darker or lighter colour, or change both together."
+        )
+
+
+def _repair_theme(theme: dict) -> list[str]:
+    """Drops, in place, the saved overrides that the app's own colours have since made too faint.
+
+    A look is checked when it is saved, against the defaults of that day. When the defaults change
+    (the redesign's dimmer dark accent text, say), an override that passed then can fail now. Reading
+    must never fail on that, or every screen and every ui tool would break until someone reset the
+    look: the override that no longer holds is left out instead (its partner keeps the default).
+    Returns the dropped ones as "mode token"."""
+    dropped: list[str] = []
+    for mode in MODES:
+        overrides = theme.get(mode) or {}
+        while (failing := _failing_pair(mode, overrides)) is not None:
+            text, background, _, _ = failing
+            # accent-2 follows the accent when it is not set itself, so its pair blames the accent.
+            culprits = [t for t in (text, background) if t in overrides]
+            if not culprits and "accent-2" in (text, background) and "accent" in overrides:
+                culprits = ["accent"]
+            if not culprits:  # the defaults themselves fail: nothing saved can be blamed
+                break
+            for token in culprits:
+                overrides.pop(token, None)
+                dropped.append(f"{mode} {token}")
+    return dropped
 
 
 # -- validation ------------------------------------------------------------------------
@@ -143,8 +181,11 @@ def _text(value, limit: int, what: str) -> str:
     return value
 
 
-def normalize(config) -> dict:
-    """A complete, checked config. Raises UiConfigError with a plain reason."""
+def normalize(config, *, check_contrast: bool = True) -> dict:
+    """A complete, checked config. Raises UiConfigError with a plain reason.
+
+    check_contrast=False skips the readability check (and only that): load() uses it for a version
+    that was checked when it was saved."""
     if not isinstance(config, dict):
         raise UiConfigError("The UI config must be an object.")
     out = empty()
@@ -164,7 +205,8 @@ def normalize(config) -> dict:
             if not isinstance(colour, str) or not _HEX.match(colour):
                 raise UiConfigError(f"{token} must be a hex colour like #2563eb.")
             out["theme"][mode][token] = colour.lower()
-    _check_theme(out["theme"])
+    if check_contrast:
+        _check_theme(out["theme"])
 
     pages_in = config.get("pages") or []
     if not isinstance(pages_in, list):
@@ -294,9 +336,22 @@ async def latest(db, owner_id: str) -> UiRevision | None:
     )
 
 
+def load(config, *, owner_id: str | None = None, revision_id: int | None = None) -> dict:
+    """A saved version as the app shows it. Its readability was checked when it was saved; colours
+    the app's own defaults have since made too faint are left out (logged), never an error, so a
+    look saved before a change of defaults still reads, and an agent can still change it."""
+    out = normalize(config, check_contrast=False)
+    dropped = _repair_theme(out["theme"])
+    if dropped:
+        logger.info("ui_config_overrides_dropped", owner_id=owner_id, revision_id=revision_id, dropped=dropped)
+    return out
+
+
 async def current(db, owner_id: str) -> tuple[dict, int | None]:
     row = await latest(db, owner_id)
-    return (normalize(row.config) if row else empty()), (row.id if row else None)
+    if row is None:
+        return empty(), None
+    return load(row.config, owner_id=owner_id, revision_id=row.id), row.id
 
 
 async def save(db, owner_id: str, config: dict, *, summary: str, source: str, actor: str,
@@ -344,7 +399,9 @@ async def restore(db, owner_id: str, revision_id: int | None, *, source: str, ac
         if target is None:
             raise UiConfigError(f"There is no saved version {revision_id}.")
         summary = f"Went back to version {target.id}: {target.summary}"
-    return await save(db, owner_id, target.config, summary=summary, source=source, actor=actor,
+    # An older version is brought back as the app can show it today (see load()).
+    config = load(target.config, owner_id=owner_id, revision_id=target.id)
+    return await save(db, owner_id, config, summary=summary, source=source, actor=actor,
                       agent_id=agent_id, restored_from=target.id)
 
 
