@@ -292,43 +292,83 @@ html {
   --shadow-1: var(--shadow-1-value);
   --shadow-2: var(--shadow-2-value);
   --shadow-3: var(--shadow-3-value);
-  /* Type scale from the design tokens, with captions a step up: small 13/18, label 13/18, body
-     14/21, heading-3 17/24, heading-2 20/26, heading-1 24/36. The page heading takes the 1.5 line
-     height the design screens render it with (36 px), so every page header matches them. caption,
-     title and heading are the older names. Captions and helper text at the design's 12 px read as
-     too small, so small, caption and Tailwind's own xs (still the most used caption class) are all
-     13 px, on the same 18 px line, so a row sized for 12 px text keeps its height. Body text (body,
-     and Tailwind's sm) is 14 px. */
+  /* Type: one scale, 12 / 13 / 14 / 16 / 20 / 24 / 32 / 40. Inter for the interface and prose,
+     Geist for headings and display (the base rule below puts it on h1-h3 and the heading steps).
+     Each step carries its line height and tracking (tighter as the size grows), and the heading
+     steps their weight, 600; an explicit font-*, leading-* or tracking-* utility on a call site
+     still wins. Captions and helper text at 12 px read as too small, so small, caption, label and
+     Tailwind's own xs (still the most used caption class) are 13 px on an 18 px line, and body
+     text (body, and Tailwind's sm) is 14 px. 2xs (12 px) is for timestamps, badges and overlines.
+     label sets no weight, so its call sites keep theirs. The page heading (h1) takes a 36 px line,
+     the height of the control row beside it; heading is its older name on a 32 px line, and title
+     the older name of h3. Chat prose is 16 on 28, held to a readable measure (max-w-measure). */
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1rem;
+  --text-2xs--letter-spacing: 0.01em;
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.125rem;
-  --text-sm: 0.875rem;
-  --text-sm--line-height: 1.3125rem;
+  --text-xs--letter-spacing: -0.003em;
   --text-caption: 0.8125rem;
   --text-caption--line-height: 1.125rem;
+  --text-caption--letter-spacing: -0.003em;
   --text-small: 0.8125rem;
   --text-small--line-height: 1.125rem;
+  --text-small--letter-spacing: -0.003em;
   --text-label: 0.8125rem;
   --text-label--line-height: 1.125rem;
+  --text-label--letter-spacing: -0.003em;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.3125rem;
+  --text-sm--letter-spacing: -0.006em;
   --text-body: 0.875rem;
   --text-body--line-height: 1.3125rem;
-  --text-title: 1.0625rem;
+  --text-body--letter-spacing: -0.006em;
+  --text-lead: 1rem;
+  --text-lead--line-height: 1.5rem;
+  --text-lead--letter-spacing: -0.011em;
+  --text-title: 1rem;
   --text-title--line-height: 1.5rem;
-  --text-h3: 1.0625rem;
+  --text-title--letter-spacing: -0.012em;
+  --text-title--font-weight: 600;
+  --text-h3: 1rem;
   --text-h3--line-height: 1.5rem;
+  --text-h3--letter-spacing: -0.012em;
+  --text-h3--font-weight: 600;
   --text-h2: 1.25rem;
-  --text-h2--line-height: 1.625rem;
+  --text-h2--line-height: 1.75rem;
+  --text-h2--letter-spacing: -0.018em;
+  --text-h2--font-weight: 600;
   --text-heading: 1.5rem;
-  --text-heading--line-height: 1.875rem;
+  --text-heading--line-height: 2rem;
+  --text-heading--letter-spacing: -0.022em;
+  --text-heading--font-weight: 600;
   --text-h1: 1.5rem;
   --text-h1--line-height: 2.25rem;
+  --text-h1--letter-spacing: -0.022em;
+  --text-h1--font-weight: 600;
+  --text-d2: 2rem;
+  --text-d2--line-height: 2.5rem;
+  --text-d2--letter-spacing: -0.028em;
+  --text-d2--font-weight: 600;
+  --text-d1: 2.5rem;
+  --text-d1--line-height: 3rem;
+  --text-d1--letter-spacing: -0.032em;
+  --text-d1--font-weight: 600;
+  --text-chat: 1rem;
+  --text-chat--line-height: 1.75rem;
+  --text-chat--letter-spacing: -0.011em;
   --spacing-control-sm: 1.75rem;
   --spacing-control-md: 2rem;
   --spacing-control: 2.25rem;
   --spacing-touch: 2.75rem;
-  --text-chat: 0.9375rem;
-  --text-chat--line-height: 1.75rem;
+  /* The readable line for chat prose and the user's bubble (max-w-measure); tables, code and tool
+     output break out to the full column. */
+  --container-measure: 68ch;
   --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
   --font-sans: var(--font-inter), Inter, system-ui, sans-serif;
+  /* Geist from next/font (app/layout.tsx), falling back to Inter. No Geist Mono: an undefined
+     var() would void the whole stack, so code keeps the system monospace stack. */
+  --font-display: var(--font-geist), Geist, var(--font-inter), Inter, system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Monaco, Consolas, monospace;
   --animate-pop-in: pop-in var(--dur-base) var(--ease-ui);
   --animate-fade-in: fade-in var(--dur-base) var(--ease-ui);
@@ -422,6 +462,11 @@ body::before {
      asks for its own weight keeps it. */
   svg.lucide[stroke-width="2"] {
     stroke-width: 1.7;
+  }
+  /* Headings and the heading steps take the display face (Geist) without touching call sites;
+     a font-sans or font-mono utility on the element still wins (utilities sort after base). */
+  h1, h2, h3, .text-h1, .text-h2, .text-h3, .text-title, .text-heading, .text-d1, .text-d2 {
+    font-family: var(--font-display);
   }
 }
 

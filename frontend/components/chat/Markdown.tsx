@@ -121,20 +121,25 @@ function CodeBlock({ lang, text, closed }: { lang: string; text: string; closed:
   );
 }
 
-const HEADING_SIZE = ["", "text-h2", "text-h3", "text-body", "text-body", "text-label", "text-label"];
+// Levels 1 and 2 take the heading steps; deeper ones keep the prose size around them (16 px in the
+// chat, 14 in a room), in semibold, so a heading is never smaller than the text under it.
+const HEADING_SIZE = ["", "text-h2", "text-h3", "", "", "", ""];
+
+// Prose blocks keep a readable line (max-w-measure, 68ch); tables and code use the full column.
+const MEASURE = "max-w-measure";
 
 function renderBlock(block: Block, key: number): ReactNode {
   switch (block.type) {
     case "paragraph":
       return (
-        <p key={key} className="my-2 whitespace-pre-wrap break-words first:mt-0 last:mb-0">
+        <p key={key} className={`my-2 whitespace-pre-wrap break-words first:mt-0 last:mb-0 ${MEASURE}`}>
           {renderInline(block.children)}
         </p>
       );
     case "heading":
       return (
         // A heading that opens the answer sits at the transcript's own gap (first:mt-0), as paragraphs do.
-        <p key={key} role="heading" aria-level={block.level} className={`mt-4 mb-1 font-semibold first:mt-0 ${HEADING_SIZE[block.level]}`}>
+        <p key={key} role="heading" aria-level={block.level} className={`mt-4 mb-1 font-semibold first:mt-0 ${MEASURE} ${HEADING_SIZE[block.level]}`}>
           {renderInline(block.children)}
         </p>
       );
@@ -142,7 +147,7 @@ function renderBlock(block: Block, key: number): ReactNode {
       return <CodeBlock key={key} lang={block.lang} text={block.text} closed={block.closed} />;
     case "quote":
       return (
-        <blockquote key={key} className="my-2 border-l-2 border-line pl-3 text-muted">
+        <blockquote key={key} className={`my-2 border-l-2 border-line pl-3 text-muted ${MEASURE}`}>
           {block.blocks.map(renderBlock)}
         </blockquote>
       );
@@ -152,7 +157,7 @@ function renderBlock(block: Block, key: number): ReactNode {
         <Tag
           key={key}
           start={block.ordered ? block.start : undefined}
-          className={`my-2 space-y-1 pl-5 ${block.ordered ? "list-decimal" : "list-disc"}`}
+          className={`my-2 space-y-1 pl-5 ${MEASURE} ${block.ordered ? "list-decimal" : "list-disc"}`}
         >
           {block.items.map((item, i) => (
             <li key={i} className="break-words">

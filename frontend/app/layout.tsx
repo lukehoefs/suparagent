@@ -1,15 +1,22 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Geist, Inter } from "next/font/google";
 import { ToastProvider } from "@/components/ui/Toast";
 import { LANGUAGE_INIT_SCRIPT } from "@/lib/i18n";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import { SettingsShortcutMount } from "@/lib/use-settings-shortcut";
 import "./globals.css";
 
-// Inter throughout (design tokens); code uses the system monospace stack in globals.css.
+// Inter for the interface and prose, Geist for headings and display type (--font-display in
+// globals.css); code uses the system monospace stack. next/font downloads both at build time and
+// serves them with the app, so the static export needs no font requests at run time.
 const inter = Inter({
   variable: "--font-inter",
   subsets: ["latin"],
+});
+const geist = Geist({
+  variable: "--font-geist",
+  subsets: ["latin"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -36,7 +43,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${inter.variable} h-full antialiased`}
+      className={`${inter.variable} ${geist.variable} h-full antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

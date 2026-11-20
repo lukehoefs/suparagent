@@ -8,8 +8,9 @@ import { extendTailwindMerge } from "tailwind-merge";
 const twMerge = extendTailwindMerge({
   extend: {
     theme: {
-      text: ["caption", "small", "label", "body", "title", "h1", "h2", "h3", "heading", "chat"],
+      text: ["2xs", "caption", "small", "label", "body", "lead", "title", "h1", "h2", "h3", "heading", "d1", "d2", "chat"],
       spacing: ["control-sm", "control-md", "control", "touch"],
+      container: ["measure"],
       radius: ["field", "card", "pill", "inner", "chat"],
       shadow: ["card", "pop", "float", "1", "2", "3", "accent"],
     },

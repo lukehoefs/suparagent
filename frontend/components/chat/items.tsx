@@ -156,7 +156,7 @@ export function UserMessage({
           onChange={(event) => setDraft(event.target.value)}
           rows={Math.min(8, Math.max(2, draft.split("\n").length))}
           aria-label={t("branch.edit")}
-          className="w-full max-w-[88%] rounded-2xl border border-line bg-surface px-4 py-2.5 text-[15px] leading-relaxed text-ink sm:max-w-[80%]"
+          className="w-full max-w-[88%] rounded-2xl border border-line bg-surface px-4 py-2.5 text-chat text-ink sm:max-w-[80%]"
         />
         <div className="flex gap-2">
           <Button variant="ghost" onClick={() => { setEditing(false); setDraft(item.text); }} disabled={busy}>
@@ -199,7 +199,7 @@ export function UserMessage({
           )}
         </div>
         {/* A hairline edge so the bubble holds its shape on the white page, not only its fill. */}
-        <p className="min-w-0 whitespace-pre-wrap break-words rounded-[20px] border border-bubble-line bg-bubble px-4 py-2.5 text-body text-ink">
+        <p className="min-w-0 max-w-measure whitespace-pre-wrap break-words rounded-[20px] border border-bubble-line bg-bubble px-4 py-2.5 text-chat text-ink">
           {item.text}
         </p>
       </div>
@@ -240,7 +240,7 @@ export function AssistantMessage({
   const t = useT();
   const timeStr = formatMessageTime(ts, t);
   return (
-    <div className="group/msg relative max-w-full text-body">
+    <div className="group/msg relative max-w-full text-chat">
       <Markdown text={text} threadId={live ? null : threadId} workspacePath={live ? null : workspacePath} />
       {live && <span aria-hidden="true" className="animate-pulse text-muted motion-reduce:animate-none">▍</span>}
       {!live && text && (

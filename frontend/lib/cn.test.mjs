@@ -17,3 +17,13 @@ test("cn knows the theme's elevation steps and the brand gradient", () => {
   assert.equal(cn("bg-accent", "bg-raised"), "bg-raised");
   assert.equal(cn("bg-accent-gradient", "bg-none"), "bg-none");
 });
+
+test("cn knows the type steps and the reading measure", () => {
+  // A size step is a font size, not a colour, so a text colour stays beside it.
+  for (const step of ["text-2xs", "text-lead", "text-d1", "text-d2", "text-chat", "text-h1"]) {
+    assert.equal(cn(step, "text-muted"), `${step} text-muted`);
+  }
+  assert.equal(cn("text-body", "text-chat"), "text-chat");
+  assert.equal(cn("text-d2", "text-d1"), "text-d1");
+  assert.equal(cn("max-w-full", "max-w-measure"), "max-w-measure");
+});
