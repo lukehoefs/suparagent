@@ -89,11 +89,11 @@ function PageShape() {
 function ChatShape() {
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 shrink-0 items-center gap-3 px-4 sm:px-6">
+      <div className="flex h-14 shrink-0 items-center gap-3 px-4 sm:px-6 md:h-18">
         <Skeleton className="size-8 shrink-0 rounded-full" />
         <Skeleton className="h-4 w-40" />
       </div>
-      <div className="mx-auto flex w-full max-w-[760px] flex-col gap-3.5 px-4 py-8 sm:px-6">
+      <div className="mx-auto flex w-full max-w-[65rem] flex-col gap-3.5 px-4 py-8 sm:px-6">
         <Skeleton className="ml-auto h-9 w-[55%]" />
         <Skeleton className="h-2.5 w-[90%]" />
         <Skeleton className="h-2.5 w-3/4" />

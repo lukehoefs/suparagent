@@ -2,7 +2,7 @@
 
 import * as RadixDialog from "@radix-ui/react-dialog";
 import { PanelRightClose, PanelRightOpen, X } from "lucide-react";
-import { useRef, useState, type ReactElement, type ReactNode } from "react";
+import { createContext, useRef, useState, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import {
   PANEL_DEFAULT,
@@ -20,6 +20,17 @@ import { Tooltip } from "@/components/ui/Tooltip";
 
 const CLOSE = "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted hover:bg-hover hover:text-ink touch:size-11";
 const KEY_STEP = 16;
+// The header's height matches the chat header's (ChatHeader, min-h-18 beside it), so the two hairlines
+// run on as one line across the window.
+const HEADER = "flex min-h-18 shrink-0 items-center gap-2 border-b border-line px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]";
+
+// True while the panel beside the chat is folded to its icon strip: its contents stay mounted but
+// hidden, so something live inside (a computer's screen) can pause until it shows again.
+export const InspectorCollapsed = createContext(false);
+
+// A key pressed on a computer's live screen in control belongs to that computer (RfbCanvas marks it
+// data-remote-screen), never to the panel around it: Escape there must not close the panel.
+const fromRemoteScreen = (target: EventTarget | null) => target instanceof Element && target.closest("[data-remote-screen]") !== null;
 
 // An icon-only button's name, shown on hover and keyboard focus. Beside the chat it is the app's
 // tooltip, as on every IconButton; the button then has no title, which would show a second hint. In
@@ -45,11 +56,14 @@ export function Inspector({
   inline,
   solid = false,
   tabs,
+  actions,
   onClose,
   children,
 }: {
   title: string;
   subtitle?: string;
+  // Buttons for this panel's own contents, before the switcher (full screen for a live computer).
+  actions?: ReactNode;
   // True when the screen is wide enough to show it beside the conversation.
   inline: boolean;
   // Something live inside it (a computer's screen): the sheet keeps the glass's edge and shadow but
@@ -84,11 +98,12 @@ export function Inspector({
     ), size === "rail" ? "left" : "bottom", tab.key));
 
   const header = (collapse?: () => void) => (
-    <header className="flex shrink-0 items-center gap-2 border-b border-line px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+    <header className={HEADER}>
       <div className="min-w-0 flex-1">
         <RadixTitle inline={inline}>{title}</RadixTitle>
         {subtitle ? <p className="truncate text-xs text-muted">{subtitle}</p> : null}
       </div>
+      {actions && <div className="flex shrink-0 items-center gap-0.5">{actions}</div>}
       {switcher.length > 0 && <div className="flex shrink-0 items-center gap-0.5">{tabButtons("sm")}</div>}
       {/* Collapse is only offered beside the chat, so it always takes the tooltip. */}
       {collapse && hinted(true, t("inspector.collapse"), (
@@ -131,6 +146,8 @@ export function Inspector({
           aria-describedby={undefined}
           onOpenAutoFocus={() => { opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
           onCloseAutoFocus={(event) => { event.preventDefault(); opener.current?.focus(); }}
+          // Radix hears Escape before the live screen does: keep the remote desktop's Escape for it.
+          onEscapeKeyDown={(event) => { if (fromRemoteScreen(event.target)) event.preventDefault(); }}
           className={cn(
             "fixed inset-y-0 right-0 z-50 flex w-[min(28rem,100vw)] animate-inspector-in flex-col glass-strong pb-[env(safe-area-inset-bottom)] max-sm:glass-solid",
             solid && "glass-solid",
@@ -185,7 +202,7 @@ function ResizablePanel({
     // in and are not reflowed on every frame.
     <aside
       aria-label={title}
-      onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}
+      onKeyDown={(event: KeyboardEvent) => { if (event.key === "Escape" && !event.defaultPrevented && !fromRemoteScreen(event.target)) onClose(); }}
       style={{ width, maxWidth: size.rail ? undefined : "60vw" }}
       className={cn(
         "relative flex shrink-0 animate-inspector-grow flex-col border-l border-line bg-surface motion-reduce:animate-none",
@@ -269,7 +286,9 @@ function ResizablePanel({
           )}
           <div className={cn("flex min-h-0 flex-1 flex-col", size.rail && "hidden")}>
             {header(() => update({ rail: true, width: size.width }))}
-            <div className="min-h-0 flex-1 overflow-y-auto p-4">{children}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              <InspectorCollapsed.Provider value={size.rail}>{children}</InspectorCollapsed.Provider>
+            </div>
           </div>
         </div>
       </div>
@@ -279,6 +298,6 @@ function ResizablePanel({
 
 // Radix needs its own Title inside the overlay version for the dialog's accessible name.
 function RadixTitle({ inline, children }: { inline: boolean; children: ReactNode }) {
-  const cls = "truncate text-[15px] font-semibold";
+  const cls = "truncate text-title";
   return inline ? <h2 className={cls}>{children}</h2> : <RadixDialog.Title className={cls}>{children}</RadixDialog.Title>;
 }

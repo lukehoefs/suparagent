@@ -16,6 +16,7 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { workingPhase } from "@/lib/working-status";
 import { agentRunStarts, awaitingCalls, dateDividerKeys, usageHomes } from "@/lib/chat-page";
 import { WorkingStatus } from "./WorkingStatus";
+import { COLUMN } from "./column";
 import {
   AgentByline,
   ApprovalCard,
@@ -316,7 +317,9 @@ export function Conversation({
           aria-live="off"
           aria-label={t("chat.conversation")}
           className={cn(
-            "mx-auto flex w-full max-w-[760px] flex-col gap-4 px-4 sm:px-6",
+            // The chat's one column (./column.ts): up to 65rem, prose at its 68ch measure inside it.
+            COLUMN,
+            "flex flex-col gap-4",
             underChrome ? "pb-6 pt-[calc(var(--chat-under)_+_1.5rem)]" : "py-6",
             empty && "min-h-full justify-center",
           )}

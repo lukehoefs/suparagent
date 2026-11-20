@@ -14,6 +14,7 @@ import { BUTTON_BASE, Button, VARIANTS } from "@/components/ui/Button";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { PendingAttachments } from "./Attachments";
+import { COLUMN_CONTENT } from "./column";
 
 const MAX_HEIGHT_PX = 200;
 
@@ -616,7 +617,8 @@ export function Composer({
         onAddFiles(Array.from(e.dataTransfer.files));
       }}
     >
-      <div className="mx-auto max-w-[712px]">
+      {/* The transcript's column (./column.ts), so the box, the docked card and the text line up. */}
+      <div className={COLUMN_CONTENT}>
         {above}
         {error && <p role="alert" className="mb-2 text-sm text-danger">{error}</p>}
         {attachNotice && <p role="status" className="mb-2 text-sm text-warning">{attachNotice}</p>}

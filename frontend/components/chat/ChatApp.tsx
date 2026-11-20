@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BarChart3, CalendarDays, Folder, Link2, Monitor, RefreshCw, Search, ShieldCheck, Sparkles, Undo2 } from "lucide-react";
+import { BarChart3, CalendarDays, Folder, Link2, Monitor, MonitorPlay, RefreshCw, Search, ShieldCheck, Sparkles, Undo2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -39,7 +39,6 @@ import { MenuGlyph } from "@/components/ui/MenuGlyph";
 import { ModeLine } from "./ModeLine";
 import { ModeSwitch } from "./ModeSwitch";
 import { AudioLinkDialog } from "./AudioLinkDialog";
-import { LiveComputerSheet } from "./LiveComputerSheet";
 import { useComputerPanel } from "./useComputerPanel";
 import { useNotificationAlerts } from "./useNotificationAlerts";
 import { LiveComputerPanel } from "@/components/computers/LiveComputerPanel";
@@ -78,6 +77,7 @@ import { sidebarAgents } from "@/lib/sidebar";
 import { SidebarFrame } from "@/components/shell/SidebarFrame";
 import { chatState } from "@/lib/chat-state";
 import { DockedApproval } from "./DockedApproval";
+import { COLUMN, COLUMN_CONTENT } from "./column";
 import { AGENTS_HREF, editAgentHref, newAgentHref } from "@/lib/agent-pages";
 
 const LIST_REFRESH_MS = 15_000;
@@ -1200,26 +1200,36 @@ export function ChatApp() {
   const isAdmin = session?.scopes.includes("admin") === true;
   // The agent's cloud computer (the Computer button and the live panel); its routes are the admin's.
   const remoteAgent = headerAgent && headerAgent.remote_computer && fullAccess ? headerAgent : null;
+  // The agent's live computer is one of the right-hand panel's pages (the Inspector's "Live computer"
+  // tab), with the same edge, background and top as the others. Beside the chat (from 1100 px) it
+  // opens by itself while it was left open for this agent (useComputerPanel); on a narrower window it
+  // is the same panel as a sheet, opened only by the button. Another page (?panel=) takes its place
+  // while open, and closing that brings it back.
+  const livePanelInline = useMediaQuery(LIVE_PANEL_INLINE);
+  const [livePanelSaved, saveLivePanel] = useComputerPanel(remoteAgent?.id ?? null);
+  const [sheetAgent, setSheetAgent] = useState<number | null>(null);
+  const livePanelShown = remoteAgent !== null && livePanelInline && livePanelSaved && panel === null;
+  const sheetShown = remoteAgent !== null && !livePanelInline && sheetAgent === remoteAgent.id && panel === null;
+  const liveShown = livePanelShown || sheetShown;
+  const showLive = () => {
+    if (!remoteAgent) return;
+    if (panel !== null) setPanel(null);
+    if (livePanelInline) saveLivePanel(true);
+    else setSheetAgent(remoteAgent.id);
+  };
+  const closeLive = () => {
+    if (livePanelInline) saveLivePanel(false);
+    else setSheetAgent(null);
+  };
+  const toggleLivePanel = () => (liveShown ? closeLive() : showLive());
   // The right-hand panels this conversation can open, for switching between them from the panel itself
   // (its header, or its icon strip when it is dragged narrow: components/shell/Inspector.tsx).
   const inspectorTabs: InspectorTab[] = ([
     fullAccess && { key: "usage", label: t("header.usage"), icon: <BarChart3 size={18} strokeWidth={1.7} aria-hidden="true" />, active: panel === "usage", onSelect: () => setPanel("usage") },
     skillAgent && { key: "skills", label: t("header.skills"), icon: <Sparkles size={18} strokeWidth={1.7} aria-hidden="true" />, active: panel === "skills", onSelect: () => setPanel("skills") },
+    remoteAgent && { key: "live", label: t("computers.panel.title"), icon: <MonitorPlay size={18} strokeWidth={1.7} aria-hidden="true" />, active: liveShown, onSelect: showLive },
     threadAgent && threadComputer && { key: "computer", label: t("chatPage.localComputer"), icon: <Monitor size={18} strokeWidth={1.7} aria-hidden="true" />, active: panel === "computer", onSelect: () => setPanel("computer") },
   ] as (InspectorTab | false | null | undefined)[]).filter((tab): tab is InspectorTab => Boolean(tab));
-  const livePanelInline = useMediaQuery(LIVE_PANEL_INLINE);
-  const [livePanelSaved, saveLivePanel] = useComputerPanel(remoteAgent?.id ?? null);
-  // On a narrow window the panel is a sheet, opened only by the button.
-  const [sheetAgent, setSheetAgent] = useState<number | null>(null);
-  const livePanelShown = remoteAgent !== null && livePanelInline && livePanelSaved && panel === null;
-  const sheetShown = remoteAgent !== null && !livePanelInline && sheetAgent === remoteAgent.id;
-  const toggleLivePanel = () => {
-    if (!remoteAgent) return;
-    if (!livePanelInline) { setSheetAgent(sheetShown ? null : remoteAgent.id); return; }
-    // The inspector and the live panel share the right edge: the button brings the panel back.
-    if (panel !== null) { setPanel(null); saveLivePanel(true); return; }
-    saveLivePanel(!livePanelSaved);
-  };
   const replaceAgent = (next: Agent) => mutateAgents((list) => list?.map((item) => (item.id === next.id ? next : item)) ?? list);
   // Whether a person holds the agent's cloud computer, as the live panel last heard it: kept on the
   // agent, so the header still says so (with Hand back) once the panel is hidden or never opened.
@@ -1292,9 +1302,9 @@ export function ChatApp() {
       } : undefined}
       modelLabel={engineSwitch && !engineSwitch.disabled ? engineSwitch.label : undefined}
       onModel={openModelDialog}
-      computer={remoteAgent ? { open: livePanelShown || sheetShown, onToggle: toggleLivePanel } : undefined}
+      computer={remoteAgent ? { open: liveShown, onToggle: toggleLivePanel } : undefined}
       // The panel says it itself while it shows; hidden, the header keeps the state and Hand back.
-      control={heldComputer && !(livePanelShown || sheetShown) ? { busy: handingBack, onHandBack: () => void handBackFromHeader() } : undefined}
+      control={heldComputer && !liveShown ? { busy: handingBack, onHandBack: () => void handBackFromHeader() } : undefined}
       onSkills={headerAgent ? () => setPanel("skills") : undefined}
       onSoul={headerAgent && isAdmin ? () => router.push(editAgentHref(headerAgent.id, "soul")) : undefined}
       onSettings={headerAgent && isAdmin ? () => router.push(editAgentHref(headerAgent.id)) : undefined}
@@ -1403,7 +1413,8 @@ export function ChatApp() {
   }
 
   // What the right-hand panel shows: its title, whether it stays solid, how it closes, and its body.
-  const inspector: { title: string; solid: boolean; onClose: () => void; body: ReactNode } | null =
+  // `inline`: beside the chat from this width (the live computer's own threshold); else the shared one.
+  const inspector: { title: string; solid: boolean; inline?: boolean; onClose: () => void; body: ReactNode } | null =
     panel === "usage" ? {
       title: t("header.usage"),
       solid: false,
@@ -1431,6 +1442,13 @@ export function ChatApp() {
           engineLabel={engines?.find((engine) => engine.id === threadAgent.provider)?.label ?? threadAgent.provider}
         />
       ),
+    } : liveShown && remoteAgent ? {
+      title: t("computers.panel.title"),
+      // Solid: it holds the computer's live screen, whose every frame would run a blur again.
+      solid: true,
+      inline: livePanelInline,
+      onClose: closeLive,
+      body: <LiveComputerPanel key={remoteAgent.id} agentId={remoteAgent.id} agentName={remoteAgent.name} onControlChange={(held) => setRemoteControl(remoteAgent.id, held)} />,
     } : null;
 
   return (
@@ -1451,13 +1469,14 @@ export function ChatApp() {
       {/* Content sits on bg; the sidebar and app body on side (design tokens). The phone bar on the
           chat home sits on the canvas and its wash, as AppShell's does, so there the page colour
           starts below it. Over a conversation the top bar floats and the transcript scrolls under it:
-          --chat-under is where the transcript and the live panel start, the bar's height plus, from
-          sm up, the design's 24 px of air under it. */}
+          --chat-under is the bar's height, where the transcript starts (it adds its own 24 px of air).
+          The right-hand panel (Inspector) is the row's last child, full height beside this column, so
+          its header and the chat's header share one top edge and one hairline. */}
       <div
         className={cn(
           "relative flex min-w-0 flex-1 flex-col",
           !(home && !sidebarInline) && "bg-surface",
-          scrollUnder && "[--chat-under:var(--chat-top,0px)] sm:[--chat-under:calc(var(--chat-top,0px)_+_1.5rem)]",
+          scrollUnder && "[--chat-under:var(--chat-top,0px)]",
         )}
       >
       {home ? (
@@ -1492,10 +1511,10 @@ export function ChatApp() {
         <div ref={measureChrome} data-under={contentUnder} className={scrollUnder ? "absolute inset-x-0 top-0 z-1 glass-chrome" : "shrink-0"}>
           {buildHeader(true, true)}
           {/* On a phone the header's "Conversational partner" says it (design: MobileChat.html). On a
-              wider window the page keeps the design's 24px of air above and below it (Chat.html).
-              The strip and its air are solid page colour, not glass: the transcript scrolling under
-              a line of small text blurred into a grey smudge behind it. */}
-          {headerAgent && <ModeLine agent={headerAgent} className="hidden sm:flex sm:pt-8" />}
+              wider window it is one compact strip right under the header (no band of air above it).
+              The strip is solid page colour, not glass: the transcript scrolling under a line of
+              small text blurred into a grey smudge behind it. */}
+          {headerAgent && <ModeLine agent={headerAgent} className="hidden sm:flex" />}
           {/* Empty, and hidden, unless one of these shows; over a conversation its hairline ends the bar. */}
           <div className={cn("empty:hidden", scrollUnder && "border-b border-line pb-3")}>
             {/* Offline: sending and answering approvals wait for the connection (as in AppShell). */}
@@ -1605,8 +1624,7 @@ export function ChatApp() {
           disabled={sending}
         />
       )}
-      {sheetShown && remoteAgent && <LiveComputerSheet agentId={remoteAgent.id} agentName={remoteAgent.name} onClose={() => setSheetAgent(null)} onControlChange={(held) => setRemoteControl(remoteAgent.id, held)} />}
-      <div className={home ? (sidebarInline ? "flex min-h-0 flex-1" : "flex min-h-0 flex-1 bg-surface") : scrollUnder ? "flex min-h-0 flex-1 pt-(--chat-under)" : "flex min-h-0 flex-1 sm:mt-6"}>
+      <div className={home ? (sidebarInline ? "flex min-h-0 flex-1" : "flex min-h-0 flex-1 bg-surface") : scrollUnder ? "flex min-h-0 flex-1 pt-(--chat-under)" : "flex min-h-0 flex-1"}>
         <main id="conversation" tabIndex={-1} className="flex min-h-0 min-w-0 flex-1 flex-col outline-none">
           {/* Active rooms share the chat workspace; RoomView keeps only create/edit in a dialog. */}
           {roomId !== null && agents !== null && (
@@ -1655,7 +1673,7 @@ export function ChatApp() {
 
           {thread?.session_state === "broken" && (
             <div className="border-t border-warning/50 bg-warning/10 px-4 py-3 text-sm">
-              <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-3">
+              <div className={cn(COLUMN_CONTENT, "flex flex-wrap items-center gap-3")}>
                 <p className="min-w-0 flex-1 text-ink">
                   The engine can no longer find this conversation&apos;s session, so it cannot continue it. A new
                   session keeps the messages above but starts without them as context.
@@ -1664,19 +1682,19 @@ export function ChatApp() {
                   {resetting ? t("common.starting") : t("chat.startNewSession")}
                 </Button>
               </div>
-              {resetError && <p className="mx-auto mt-2 max-w-3xl text-xs text-danger">{resetError}</p>}
+              {resetError && <p className={cn(COLUMN_CONTENT, "mt-2 text-xs text-danger")}>{resetError}</p>}
             </div>
           )}
 
           {sending && hasAudio && (
-            <p role="status" className="mx-auto flex w-full max-w-[760px] flex-wrap items-center gap-2 px-4 text-small text-muted sm:px-6">
+            <p role="status" className={cn(COLUMN, "flex flex-wrap items-center gap-2 text-small text-muted")}>
               {t("chatPage.audioProcessing")}
               <button type="button" onClick={() => audioAbort.current?.abort()} className="cursor-pointer underline hover:text-ink">{t("chat.cancelAudio")}</button>
             </p>
           )}
           {threadId !== null && threadQueuedFollowUps.length > 0 && (
-            <div className="mx-auto mb-1 w-full max-w-3xl px-3" aria-live="polite">
-              <div className="rounded-field border border-line bg-raised px-3 py-2">
+            <div className="mb-1 px-3 sm:px-6" aria-live="polite">
+              <div className={cn(COLUMN_CONTENT, "rounded-card border border-line bg-raised px-3 py-2 shadow-1")}>
                 <p className="text-xs font-medium text-muted">{t("composer.queuedForNext")}</p>
                 <ul className="mt-1 space-y-1">
                   {threadQueuedFollowUps.map((item) => (
@@ -1764,16 +1782,13 @@ export function ChatApp() {
           />}
           </>}
         </main>
-        {livePanelShown && remoteAgent && (
-          <LiveComputerPanel agentId={remoteAgent.id} agentName={remoteAgent.name} onClose={() => saveLivePanel(false)} onControlChange={(held) => setRemoteControl(remoteAgent.id, held)} className="[scrollbar-width:none] [&::-webkit-scrollbar]:hidden" />
-        )}
       </div>
       </div>
       {/* One Inspector for every panel, so switching between them (its header or icon strip) keeps
           the same panel open with new contents: beside the chat it neither slides in again nor
           gives the chat its width back for a moment. */}
       {inspector && (
-        <Inspector key="inspector" title={inspector.title} inline={inspectorInline} solid={inspector.solid} tabs={inspectorTabs} onClose={inspector.onClose}>
+        <Inspector key="inspector" title={inspector.title} inline={inspector.inline ?? inspectorInline} solid={inspector.solid} tabs={inspectorTabs} onClose={inspector.onClose}>
           {inspector.body}
         </Inspector>
       )}

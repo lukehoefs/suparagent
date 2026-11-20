@@ -1,13 +1,15 @@
 "use client";
 
-// The chat page's right-hand "Live computer" panel (design: Chat.html): the agent's cloud computer,
-// watched live (or its last picture when the live view cannot be shown), its status, and Take
-// control, which pauses the agent and turns the same view into control until you hand back.
-// Renders nothing when the agent has no cloud computer. `onControlChange` hears whether a person
-// holds the computer, so the chat can still say so (and offer Hand back) once the panel is hidden.
+// The chat's "Live computer": the agent's cloud computer, watched live (or its last picture when the
+// live view cannot be shown), its status, and Take control, which pauses the agent and turns the same
+// view into control until you hand back. It is the body of the chat's one right-hand panel
+// (components/shell/Inspector.tsx, the "Live computer" tab), which carries its title, switcher and
+// close, beside the chat or as a sheet over it. `onControlChange` hears whether a person holds the
+// computer, so the chat can still say so (and offer Hand back) once the panel is hidden. Folded to the
+// panel's icon strip (InspectorCollapsed) the live stream pauses, and it opens again when it shows.
 import Link from "next/link";
-import { Info, Maximize2, Minimize2, Monitor, PanelRight } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Info, Maximize2, Minimize2, Monitor } from "lucide-react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/cn";
 import {
   checkRemoteComputer,
@@ -28,24 +30,23 @@ import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { InspectorCollapsed } from "@/components/shell/Inspector";
 import { RemoteScreen, RemoteStatusPill } from "./RemoteScreen";
 import { useFullscreen } from "./useFullscreen";
 import { useRemoteScreenshot } from "./useRemoteScreenshot";
 import { useRemoteViewer } from "./useRemoteViewer";
 
 const LIST_EVERY_MS = 30_000;
-const FRAME = "flex w-[360px] max-w-full shrink-0 flex-col gap-3.5 overflow-y-auto border-l border-line bg-app p-5";
+const BODY = "flex flex-col gap-3.5";
 
 export function LiveComputerPanel({
   agentId,
   agentName,
-  onClose,
   onControlChange,
   className,
 }: {
   agentId: number;
   agentName: string;
-  onClose: () => void;
   onControlChange?: (held: boolean) => void;
   className?: string;
 }) {
@@ -81,22 +82,12 @@ export function LiveComputerPanel({
     return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", read); };
   }, [agentId, tick, clock]);
 
-  if (computer === null) return null;
-
-  const header = (extra?: ReactNode) => (
-    <div className="flex items-center justify-between gap-2">
-      <h2 className="text-body font-semibold text-ink">{t("computers.panel.title")}</h2>
-      <span className="inline-flex items-center gap-1">
-        {extra}
-        <IconButton label={t("computers.panel.hide")} onClick={onClose}><PanelRight size={16} strokeWidth={1.7} aria-hidden="true" /></IconButton>
-      </span>
-    </div>
-  );
+  // The agent's computer went away (or this server has none): say so, rather than an empty panel.
+  if (computer === null) return <p className={cn("text-small text-muted", className)}>{t("liveComputer.none")}</p>;
 
   if (computer === undefined) {
     return (
-      <aside aria-label={t("computers.panel.title")} className={cn(FRAME, className)}>
-        {header()}
+      <div className={cn(BODY, className)}>
         {loadFailed ? (
           <Banner tone="danger" action={<Button size="sm" onClick={refresh}>{t("computers.retry")}</Button>}>{t("computers.panel.loadFailed")}</Banner>
         ) : (
@@ -107,18 +98,17 @@ export function LiveComputerPanel({
             <Skeleton className="h-9 w-full" />
           </div>
         )}
-      </aside>
+      </div>
     );
   }
 
-  return <Loaded key={computer.id} computer={computer} agentName={agentName} className={className} header={header} clock={clock} onChange={setComputer} onRefresh={refresh} />;
+  return <Loaded key={computer.id} computer={computer} agentName={agentName} className={className} clock={clock} onChange={setComputer} onRefresh={refresh} />;
 }
 
 function Loaded({
   computer,
   agentName,
   className,
-  header,
   clock,
   onChange,
   onRefresh,
@@ -126,7 +116,6 @@ function Loaded({
   computer: RemoteComputer;
   agentName: string;
   className?: string;
-  header: (extra?: ReactNode) => ReactNode;
   clock: ChangeClock;
   onChange: (computer: RemoteComputer) => void;
   onRefresh: () => void;
@@ -137,7 +126,9 @@ function Loaded({
   const online = computer.state === "online";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const viewer = useRemoteViewer({ computerId: computer.id, mode, enabled: computer.live_view, onControlLost: onRefresh });
+  // Folded to the panel's icon strip, nobody sees the screen: let the stream go until it shows again.
+  const collapsed = useContext(InspectorCollapsed);
+  const viewer = useRemoteViewer({ computerId: computer.id, mode, enabled: computer.live_view && !collapsed, onControlLost: onRefresh });
   const broken = viewer.status === "failed" || viewer.status === "lost";
   // The last picture stands in while the live view cannot be shown.
   const picture = useRemoteScreenshot(computer.id, online && (!computer.live_view || broken));
@@ -158,8 +149,7 @@ function Loaded({
     : null;
 
   return (
-    <aside aria-label={t("computers.panel.title")} className={cn(FRAME, className)}>
-      {header(fullscreenButton)}
+    <div className={cn(BODY, className)}>
       {/* data-fullscreen-overlay: laid over the page, so any frosted panel ever around it turns its blur
           off, which would otherwise hold this fixed layer inside the panel (the chat's live computer
           sheet is solid). */}
@@ -180,9 +170,11 @@ function Loaded({
           style={fullscreen.active ? undefined : { aspectRatio: viewer.frame ? `${viewer.frame.width} / ${viewer.frame.height}` : "16 / 10" }}
         />
       </div>
-      <div className="flex items-center justify-between gap-2">
-        <RemoteStatusPill state={computer.state} />
-        <span className="truncate text-small text-muted" title={computer.name}>{computer.name}</span>
+      {/* Its state and name; full screen at the end of the row, never over the desktop's own corner. */}
+      <div className="flex min-w-0 items-center gap-2">
+        <RemoteStatusPill state={computer.state} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-right text-small text-muted" title={computer.name}>{computer.name}</span>
+        {fullscreenButton}
       </div>
       {computer.state === "needs_key" && (
         <p className="text-small text-muted">
@@ -215,6 +207,6 @@ function Loaded({
           <p className="text-small text-muted">{t("computers.panel.note", { agent: agentName })}</p>
         </>
       )}
-    </aside>
+    </div>
   );
 }
