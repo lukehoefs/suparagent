@@ -124,6 +124,9 @@ test('search query carries only the filters that are set', () => {
     searchQuery('x', { agentId: 4, since: '2026-10-01', includeArchived: true, limit: 10 }),
     '?q=x&agent_id=4&since=2026-10-01&include_archived=true&limit=10'
   );
+  // The next page starts at the last response's next_offset; the first page sends none.
+  assert.equal(searchQuery('x', { limit: 10, offset: 20 }), '?q=x&limit=10&offset=20');
+  assert.equal(searchQuery('x', { offset: 0 }), '?q=x');
 });
 
 test('an upload is multipart with no JSON content type, and refusals carry the server message', async () => {
