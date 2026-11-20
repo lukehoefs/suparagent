@@ -112,8 +112,9 @@ const PAIRS = [
     ["success", bg, 4.5], ["warning", bg, 4.5], ["danger", bg, 4.5], ["running", bg, 4.5],
   ]),
   // Status rings and dots are UI parts: 3:1 on every ground an avatar sits on. The waiting ring
-  // and dot use warning-line; the working arc uses running.
-  ...["bg-app", "bg-surface", "bg-raised", "bg-hover", "accent-bg"].flatMap((bg) => [["warning-line", bg, 3], ["running", bg, 3], ["danger", bg, 3]]),
+  // and dot use warning-line; the working arc uses running; the error ring uses danger
+  // (components/ui/Avatar.tsx). Wells (bg-inset: room member chips, inset lists) count too.
+  ...["bg-app", "bg-surface", "bg-raised", "bg-hover", "bg-inset", "accent-bg"].flatMap((bg) => [["warning-line", bg, 3], ["running", bg, 3], ["danger", bg, 3]]),
   // A text field's, select's, checkbox's or radio's edge (line-field) is a UI part: 3:1.
   ...["bg-app", "bg-surface", "bg-raised", "bg-inset"].map((bg) => ["line-field", bg, 3]),
   // Accent text and links use accent-text; the accent itself is a fill with white on it.
@@ -187,6 +188,9 @@ function glassPairs(variant) {
     ...["ink", "ink-muted", "ink-faint", "accent-text"].map((fg) => [fg, null, 4.5]),
     ...STATUS.map((fg) => [fg, null, words ? 4.5 : 3]),
     ...(words ? STATUS.map((s) => [`${s}-on`, `${s}-bg`, 4.5]) : []),
+    // An avatar's waiting ring (and the waiting dot) on any glass: the palette, menus, the phone
+    // sheet, the sidebar canvas. The working arc and error ring are status colours, checked above.
+    ["warning-line", null, 3],
     ["focus", null, 3],
     // A select's chosen row (ui/Select.tsx: bg-accent/15, text-accent-text) and an off switch in a dialog.
     ...(variant === "glass-strong" ? [["accent-text", "accent/15", 4.5], ["toggle-off", null, 3], ["line-field", null, 3]] : []),

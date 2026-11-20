@@ -665,3 +665,24 @@ body::before {
 @keyframes toast-out {
   to { opacity: 0; transform: translateY(4px) scale(0.98); }
 }
+
+/* ---- Redesign 2.2: avatar status rings (components/ui/Avatar.tsx) ----
+   The working arc turns once every 1.2 s; the waiting halo breathes from its rest to its peak
+   spread (set per avatar size on the element, 2 to 5 px on most faces) and back over 1.6 s, from 26%
+   to 8% of the amber line colour. These two loops are the only motions allowed over 200 ms. Both
+   run only under motion-safe:, and under reduced motion the arc holds still as an arc and the halo
+   rests at its rest spread (avatar-halo, below). */
+@theme inline {
+  --animate-ring-spin: ring-spin 1.2s linear infinite;
+  --animate-ring-halo: ring-halo 1.6s ease-in-out infinite;
+}
+@utility avatar-halo {
+  box-shadow: 0 0 0 var(--ring-halo-rest, 2px) color-mix(in srgb, var(--warning-line) 26%, transparent);
+}
+@keyframes ring-spin {
+  to { transform: rotate(1turn); }
+}
+@keyframes ring-halo {
+  0%, 100% { box-shadow: 0 0 0 var(--ring-halo-rest, 2px) color-mix(in srgb, var(--warning-line) 26%, transparent); }
+  50% { box-shadow: 0 0 0 var(--ring-halo-peak, 5px) color-mix(in srgb, var(--warning-line) 8%, transparent); }
+}
