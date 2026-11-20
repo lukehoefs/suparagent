@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, ChevronRight, Copy, GitBranch, Loader2, Square, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { Check, ChevronRight, Copy, GitBranch, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { ReactionKind } from "@/lib/reactions";
 import { Fragment, useState } from "react";
 import { isScreenInput } from "@/lib/approvals";
@@ -11,9 +11,10 @@ import { isComputerTool, toolLabel } from "@/lib/computers";
 import { cn } from "@/lib/cn";
 import { turnUsageText } from "@/lib/everyday";
 import type { TranscriptItem } from "@/lib/transcript";
-import { useLanguageChoice, useT } from "@/lib/use-i18n";
-import { noiseEvents, noiseSummary, toolRunSummary, type KeepAliveEvent, type NoiseEvent } from "@/lib/transcript-view";
-import { endedTurnKeys, failedTurnCopy, formatToolDuration, isAddress, toolArgument, toolDurationMs, toolResultCount } from "@/lib/chat-page";
+import { useT } from "@/lib/use-i18n";
+import { noiseEvents, noiseSummary, type KeepAliveEvent, type NoiseEvent } from "@/lib/transcript-view";
+import { endedTurnKeys, failedTurnCopy } from "@/lib/chat-page";
+import { toolHeading } from "@/lib/tool-card";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
@@ -25,39 +26,15 @@ import { useSession } from "../AuthGate";
 import { Markdown } from "./Markdown";
 import { copyToClipboard } from "@/lib/clipboard";
 import { MessageAttachments } from "./Attachments";
-import { SlidersIcon } from "@/components/ui/SlidersIcon";
+import { ApprovalButtons } from "./ApprovalButtons";
+import { ComputerBadge, formatValue, LongText, ToolIcon } from "./ToolCards";
+export { ApprovalStub, ToolGroup } from "./ToolCards";
 import { Avatar } from "@/components/ui/Avatar";
 import { canBranchFrom } from "@/lib/branch-link";
 import { formatDateDivider, formatMessageTime } from "@/lib/relative-time";
 export { formatDateDivider, formatMessageTime };
 
 type Item<K extends TranscriptItem["kind"]> = Extract<TranscriptItem, { kind: K }>;
-
-// A value is shown exactly as it will be used, so a person approves what runs:
-// strings verbatim (a command, file contents), anything else as JSON.
-function formatValue(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
-}
-
-const PREVIEW_CHARS = 4000;
-
-// Long tool output is cut for display so one big result cannot swamp the page.
-function LongText({ value }: { value: string }) {
-  const [all, setAll] = useState(false);
-  const cut = !all && value.length > PREVIEW_CHARS;
-  return (
-    <>
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-field bg-code p-2.5 font-mono text-xs text-ink">
-        {cut ? value.slice(0, PREVIEW_CHARS) : value}
-      </pre>
-      {cut && (
-        <button onClick={() => setAll(true)} className="mt-1 cursor-pointer text-xs text-muted underline">
-          Show all ({value.length.toLocaleString()} characters)
-        </button>
-      )}
-    </>
-  );
-}
 
 export function DateDivider({ ts }: { ts: string }) {
   const t = useT();
@@ -305,120 +282,12 @@ export function AssistantMessage({
   );
 }
 
-// A tool call's state as an icon with its word (the label is the accessible name). Colour is status:
-// blue running, green done, red failed; a call cut short by the end of the answer is grey.
-const STEP_ICON = {
-  running: { icon: <Loader2 size={14} className="animate-spin motion-reduce:animate-none" />, color: "text-running", label: "chatPage.tool.running" },
-  done: { icon: <Check size={14} />, color: "text-success", label: "chatPage.tool.done" },
-  error: { icon: <X size={14} />, color: "text-danger", label: "chatPage.tool.failed" },
-  // Never finished: the answer was stopped, failed or was interrupted first.
-  stopped: { icon: <Square size={11} />, color: "text-faint", label: "chatPage.tool.stopped" },
-} as const;
-
-// One call inside a tool group (design: Chat.html): its state, the exact tool name, the approval it
-// needed ("Allowed once", "Allowed for 1 hour", "Always in this chat"), what it was called with,
-// how many results it returned and how long it ran, when those are known. Opens to the full input
-// and output. A call waiting for the person's answer is not drawn here: the docked card holds it.
-function ToolRow({ item, approval }: { item: Item<"tool">; approval?: Item<"approval"> }) {
-  const t = useT();
-  const locale = useLanguageChoice();
-  const step = STEP_ICON[item.state];
-  const input = formatValue(item.input);
-  const pill = approval ? decidedPill(approval.status, approval.resolvedBy, approval.reach ?? null) : null;
-  const argument = toolArgument(item.name, item.input, item.summary);
-  const count = item.state === "done" ? toolResultCount(item.output) : null;
-  const ms = toolDurationMs(item, approval);
-  const took = ms === null ? null : formatToolDuration(ms, locale);
-  return (
-    <details className="group/row border-t border-line">
-      <summary className="relative flex min-h-[46px] cursor-pointer list-none items-center gap-2 px-3 py-1.5 text-small text-muted [&::-webkit-details-marker]:hidden">
-        <span className={cn("inline-flex w-4 shrink-0 justify-center", step.color)} role="img" aria-label={t(step.label)}>
-          {step.icon}
-        </span>
-        {isComputerTool(item.name) && <ComputerBadge />}
-        {/* On a narrow card (a phone) the name gives way first and truncates; the approval pill
-            keeps its word unless it would take more than half the row. The results and the time
-            never shrink, so they end at the card's padding. */}
-        <span className="min-w-0 max-w-[45%] shrink truncate font-mono text-ink">{toolDisplayName(item.name, item.summary)}</span>
-        {pill && (
-          <StatusPill status={pill.tone} className="h-5 min-w-0 max-w-[50%] px-2">
-            <span className="truncate" title={t(pill.key)}>{t(pill.key)}</span>
-          </StatusPill>
-        )}
-        <span className="min-w-0 flex-1 truncate" title={argument ?? undefined}>
-          {argument ? (isAddress(argument) ? argument : t("chatPage.tool.quoted", { text: argument })) : null}
-        </span>
-        {count !== null && (
-          <span className="shrink-0 whitespace-nowrap">{count === 1 ? t("chatPage.tool.resultsOne") : t("chatPage.tool.results", { n: count })}</span>
-        )}
-        {took && (
-          <span className="shrink-0 whitespace-nowrap tabular-nums text-faint" title={t("chatPage.tool.took", { time: took })}>
-            {took}
-          </span>
-        )}
-        {/* Out of the flow in every state: it sits in the row's 12 px right padding and only fades
-            in when pointed at, focused or open (always on touch), so the results and the time end
-            at the card's padding (design: Chat.html) and never move. */}
-        <ChevronRight size={12} strokeWidth={1.7} aria-hidden="true" className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-faint opacity-0 transition duration-(--dur-fast) group-hover/row:opacity-100 group-focus-within/row:opacity-100 group-open/row:rotate-90 group-open/row:opacity-100 touch:opacity-100" />
-      </summary>
-      <div className="space-y-2 bg-surface px-3 pb-3 pt-1 text-small">
-        <div>
-          <p className="mb-1 text-muted">{t("chatPage.tool.input")}</p>
-          <LongText value={input} />
-        </div>
-        {item.state === "stopped" && <p className="text-muted">{t("chatPage.tool.unfinished")}</p>}
-        {(item.state === "done" || item.state === "error") && (
-          <div>
-            <p className="mb-1 text-muted">
-              {item.state === "error" ? t("chatPage.tool.error") : t("chatPage.tool.output")}
-              {item.truncated && ` (${t("chatPage.tool.cut")})`}
-            </p>
-            {item.output ? <LongText value={item.output} /> : <p className="text-muted">{t("chatPage.tool.noOutput")}</p>}
-          </div>
-        )}
-        {approval?.resolvedPerson && <p className="text-faint">{t("chatPage.tool.answeredBy", { name: approval.resolvedPerson })}</p>}
-      </div>
-    </details>
-  );
-}
-
-// Tool calls in a row, as one card (design: "2 tool calls"). Open while any call runs or failed,
-// and for short runs; a long finished run starts folded so the answer stays in view.
-export function ToolGroup({
-  tools,
-  approvals,
-}: {
-  tools: Item<"tool">[];
-  approvals: Record<string, Item<"approval">>;
-}) {
-  const t = useT();
-  const { total, failed } = toolRunSummary(tools);
-  const running = tools.filter((tool) => tool.state === "running").length;
-  const [open, setOpen] = useState(running > 0 || failed > 0 || total <= 3);
-  return (
-    <div className="overflow-hidden rounded-card border border-line">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((on) => !on)}
-        className="flex h-9 w-full cursor-pointer items-center gap-2 bg-inset px-3 text-left text-small font-medium text-ink touch:h-11"
-      >
-        <SlidersIcon size={14} className="shrink-0" />
-        <span>{total === 1 ? t("tools.countOne") : t("tools.count", { n: total })}</span>
-        {running > 0 && <StatusText status="running">{t("status.working")}</StatusText>}
-        {failed > 0 && <StatusText status="denied">{t("chatPage.tool.failedCount", { n: failed })}</StatusText>}
-        <ChevronDown size={14} aria-hidden="true" className={cn("ml-auto shrink-0 text-muted transition-transform", !open && "-rotate-90")} />
-      </button>
-      {open && tools.map((tool) => <ToolRow key={tool.key} item={tool} approval={approvals[tool.key]} />)}
-    </div>
-  );
-}
-
-// The question itself (design: the docked approval card in Chat.html): who wants which tool,
-// exactly what it will be called with, what the tool can do and does, and the answers. Allow once
-// is the one primary action; "Allow for 1 hour" and "Always in this chat" show only when the
+// The question itself, as an in-chat card (design: the approval card in the FINAL preview): the
+// tool's mark on amber, who wants which tool and the "Waiting for you" pill, exactly what it will be
+// called with, what the tool does and how risky it is, then the answers (ApprovalButtons). Allow
+// once is the one primary action; "Allow for 1 hour" and "Always in this chat" show only when the
 // server can save them for this call, and "Allow all N" only when more than one call waits.
-// A full waiting-line border and a float shadow; never a side stripe.
+// A full waiting-line border, the amber wash and a float shadow; never a side stripe.
 export function ApprovalRequest({
   item,
   agentName,
@@ -450,12 +319,14 @@ export function ApprovalRequest({
   // A member may be limited to some answers; a device or the desktop app is not.
   const mayAnswer = can(session?.permissions, "approve");
   const screenInput = isScreenInput(item.tool);
-  const extra = extraAnswers(item.scopes ?? ["once"], screenInput);
+  const answers = extraAnswers(item.scopes ?? ["once"], screenInput);
   const exact = scopeIsExact(item.tool, item.approvalKind);
   const tag = riskTag(item.risk);
   const about = aboutSentence(item.tool, item.toolSummary, item.approvalKind);
   const total = position?.total ?? 1;
   const entries = Object.entries(item.input);
+  const heading = toolHeading(item.tool, item.summary);
+  const toolName = isComputerTool(item.tool) ? toolLabel(item.tool) : toolDisplayName(item.tool, item.summary);
   // On a phone (design: MobileChat.html) the card is the question, the input and the answers: no
   // pill above it (the header says Waiting for you), Allow once and Deny side by side, the other
   // allows full width under them, and no A and D keys.
@@ -474,33 +345,35 @@ export function ApprovalRequest({
   );
   const single = entries.length === 1 && typeof entries[0][1] === "string" ? (entries[0][1] as string) : null;
   const valueOnly = compact && single !== null && single.length <= 160 && !single.includes("\n");
-  const kbd = "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-current px-1 font-sans text-2xs font-medium opacity-75 touch:hidden";
+  const aboutText = about ? ("key" in about ? t(about.key) : about.text) : null;
   return (
     <div
       role="group"
       aria-label={t("approvalCard.needed")}
       aria-describedby={shortcuts && !compact ? `${item.key}-keys` : undefined}
-      className={cn("flex flex-col gap-2.5 rounded-card border border-warning-line bg-raised text-body shadow-float", WAITING_WASH, compact ? "p-3.5" : "px-4 py-3.5")}
+      className={cn("flex flex-col rounded-card border border-warning-line bg-raised text-body shadow-float", WAITING_WASH, compact ? "gap-2.5 p-3.5" : "gap-3 px-4 py-3.5")}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        {/* The same word as the header's pill and the status line. */}
-        {!compact && <StatusPill status="waiting">{t("status.waiting")}</StatusPill>}
-        <span className="font-medium">
+      <div className="flex items-start gap-2.5">
+        <ToolIcon heading={heading} tone="waiting" size={compact ? 24 : 28} className={compact ? undefined : "-my-0.5"} />
+        <p className="min-w-0 flex-1 break-words font-medium leading-6 text-ink">
           {isComputerTool(item.tool) && <ComputerBadge />}
+          {isComputerTool(item.tool) && " "}
           {t("approval.wantsToUse", { name: agentName || t("approval.yourAgent"), tool: "\u0000" }).split("\u0000").map((part, index, parts) => (
             <Fragment key={index}>
               {part}
-              {index < parts.length - 1 && <span className="font-mono">{isComputerTool(item.tool) ? toolLabel(item.tool) : toolDisplayName(item.tool, item.summary)}</span>}
+              {index < parts.length - 1 && <span className="font-mono text-[0.9em]">{toolName}</span>}
             </Fragment>
           ))}
-        </span>
+        </p>
         {position && position.total > 1 && (
-          <span className="ml-auto text-small text-muted">{t("approval.counter", { n: position.n, total: position.total })}</span>
+          <span className="shrink-0 pt-0.5 text-small tabular-nums text-muted">{t("approval.counter", { n: position.n, total: position.total })}</span>
         )}
+        {/* The same word as the header's pill and the status line. */}
+        {!compact && <StatusPill status="waiting" className="shrink-0">{t("status.waiting")}</StatusPill>}
       </div>
       {entries.length > 0 && (
         // What it will be called with, in one colour (design: query: “…”), at the mono face's own
-        // line height (the design's font shorthand), so a one-line value makes a 30px box.
+        // line height, so a one-line value makes a 30 px box.
         <div className="flex flex-col gap-1.5 rounded-field bg-inset px-2.5 py-2 font-mono text-small leading-[1.2] text-ink">
           {valueOnly && single !== null ? (
             <button
@@ -520,87 +393,37 @@ export function ApprovalRequest({
               </div>
             ) : (
               <div key={key} className="break-words">
-                <span>{key}:</span> {typeof value === "string" ? quoted(text) : text}
+                <span className="text-muted">{key}:</span> {typeof value === "string" ? quoted(text) : text}
               </div>
             );
           })}
         </div>
       )}
-      {(tag || about) && (compact ? (
-        // One quiet line on a phone: what the tool does, then its risk as a word and a dot.
+      {(tag || aboutText) && (compact ? (
+        // One quiet line on a phone: what the tool does, then its risk as a word and its icon.
         <p className="text-small text-muted">
-          {about && <span>{"key" in about ? t(about.key) : about.text}</span>}
-          {tag && <StatusText status={tag.tone} className={cn("align-middle", about && "ml-2")}>{t(tag.key)}</StatusText>}
+          {aboutText && <span>{aboutText}</span>}
+          {tag && <StatusText status={tag.tone} className={cn("align-middle", aboutText && "ml-2")}>{t(tag.key)}</StatusText>}
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-2 text-small text-muted">
           {tag && <StatusPill status={tag.tone}>{t(tag.key)}</StatusPill>}
-          {about && <span>{"key" in about ? t(about.key) : about.text}</span>}
+          {aboutText && <span>{aboutText}</span>}
         </div>
       ))}
       {!mayAnswer ? (
         <p className="text-small text-muted">{t("approvalCard.noPermission")}</p>
-      ) : compact ? (
-        // 44px answers whatever the pointer: the card is drawn this way only on a phone.
-        <div className="flex flex-col gap-2">
-          <div className="flex gap-2">
-            <Button variant="primary" onClick={() => onAnswer("allow")} disabled={answering} className="h-touch min-w-0 flex-1">
-              {screenInput ? t("approval.allowThisTurn") : t("approval.allowOnce")}
-            </Button>
-            <Button variant="deny" onClick={() => onAnswer("deny")} disabled={answering} className="h-touch min-w-0 flex-1">
-              {t("approval.deny")}
-            </Button>
-          </div>
-          {/* The further allows side by side, in ink (muted text read as disabled), so the card
-              stays short enough to leave the conversation in view on a small phone. */}
-          {(extra.hour || extra.thread) && (
-            <div className={cn("grid gap-2", extra.hour && extra.thread && "grid-cols-2")}>
-              {extra.hour && (
-                <Button variant="ghost" onClick={() => onAnswer("allow", "hour")} disabled={answering} className="h-touch min-w-0 whitespace-normal px-2 text-ink leading-tight">
-                  {t("approvalCard.allowHour")}
-                </Button>
-              )}
-              {extra.thread && (
-                <Button variant="ghost" onClick={() => onAnswer("allow", "thread")} disabled={answering} className="h-touch min-w-0 whitespace-normal px-2 text-ink leading-tight">
-                  {t("approvalCard.allowChat")}
-                </Button>
-              )}
-            </div>
-          )}
-          {onAllowAll && showAllowAll(total) && (
-            <Button variant="ghost" onClick={onAllowAll} disabled={answering} className="h-touch w-full text-ink">
-              {t("approvalCard.allowAll", { count: total })}
-            </Button>
-          )}
-        </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" onClick={() => onAnswer("allow")} disabled={answering}>
-            {screenInput ? t("approval.allowThisTurn") : t("approval.allowOnce")}
-            {shortcuts && <kbd className={kbd}>A</kbd>}
-          </Button>
-          {extra.hour && (
-            <Button onClick={() => onAnswer("allow", "hour")} disabled={answering} title={t(exact ? "approvalCard.hourHintExact" : "approvalCard.hourHint")}>
-              {t("approvalCard.allowHour")}
-            </Button>
-          )}
-          {extra.thread && (
-            <Button onClick={() => onAnswer("allow", "thread")} disabled={answering} title={t(exact ? "approvalCard.chatHintExact" : "approvalCard.chatHint")}>
-              {t("approvalCard.allowChat")}
-            </Button>
-          )}
-          <Button variant="deny" onClick={() => onAnswer("deny")} disabled={answering}>
-            {t("approval.deny")}
-            {shortcuts && <kbd className={kbd}>D</kbd>}
-          </Button>
-          {onAllowAll && showAllowAll(total) && (
-            <span className="ml-auto">
-              <Button variant="ghost" onClick={onAllowAll} disabled={answering} title={t("approvalCard.allowAllHint")} className="text-muted">
-                {t("approvalCard.allowAll", { count: total })}
-              </Button>
-            </span>
-          )}
-        </div>
+        <ApprovalButtons
+          answers={answers}
+          onAnswer={onAnswer}
+          compact={compact}
+          disabled={answering}
+          shortcuts={shortcuts && !compact}
+          screenInput={screenInput}
+          exact={exact}
+          allowAll={onAllowAll && showAllowAll(total) ? { count: total, onClick: onAllowAll, hint: t("approvalCard.allowAllHint") } : null}
+        />
       )}
       {note && <p role="status" className="text-small text-muted">{note}</p>}
       {shortcuts && !compact && <span id={`${item.key}-keys`} className="sr-only">{t("approval.keys")}</span>}
@@ -767,19 +590,6 @@ export function TurnEnd({
         </p>
       )}
     </>
-  );
-}
-
-// Marks a call that runs in the agent's computer rather than on this machine.
-function ComputerBadge() {
-  const t = useT();
-  return (
-    <span
-      className="mr-1 shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-accent-text"
-      title={t("chatPage.tool.computerHint")}
-    >
-      {t("chatPage.tool.computer")}
-    </span>
   );
 }
 

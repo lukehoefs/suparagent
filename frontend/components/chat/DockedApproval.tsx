@@ -14,6 +14,21 @@ import { ApprovalRequest } from "./items";
 
 type Approval = Extract<TranscriptItem, { kind: "approval" }>;
 
+// Where the docked question is, so the call that waits in the conversation can point to it.
+export const APPROVAL_DOCK_ID = "approval-dock";
+
+/** Brings the docked question into view and puts focus on its first answer (or on the card, for a
+ * member who may not answer). False when no question is docked. */
+export function focusApprovalDock(): boolean {
+  const dock = typeof document === "undefined" ? null : document.getElementById(APPROVAL_DOCK_ID);
+  if (!dock) return false;
+  const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? true;
+  dock.scrollIntoView({ block: "nearest", behavior: still ? "auto" : "smooth" });
+  const first = dock.querySelector<HTMLElement>("button:not(:disabled)");
+  (first ?? dock).focus({ preventScroll: true });
+  return true;
+}
+
 // The waiting approval, docked above the composer (design: Chat.html). One question at a time,
 // oldest first, with "1 of 2" when more wait and "Allow all 2" beside the answers. "Allow all" names
 // the calls it counted, so one that arrives after the card was drawn still asks. A allows once and
@@ -113,7 +128,7 @@ export function DockedApproval({
     );
   }
   return (
-    <div className="mb-2.5">
+    <div id={APPROVAL_DOCK_ID} tabIndex={-1} className="mb-2.5 animate-pop-in outline-none">
       <ApprovalRequest
         key={current.approvalId}
         item={current}

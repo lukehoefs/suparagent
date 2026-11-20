@@ -36,6 +36,9 @@ const en = {
   "transcript.noise.untitled": "Untitled conversation",
   "transcript.noise.youSaid": "You said",
   "transcript.noise.agentSaid": "The agent said",
+  "transcript.tool.showAll": "Show all ({n} characters)",
+  "transcript.approval.answer": "Answer",
+  "transcript.approval.answerHint": "Go to the question above the message box",
 } as const;
 type Keys = keyof typeof en;
 
@@ -69,6 +72,9 @@ const de: Record<Keys, string> = {
   "transcript.noise.untitled": "Gespräch ohne Titel",
   "transcript.noise.youSaid": "Du hast gesagt",
   "transcript.noise.agentSaid": "Der Agent hat gesagt",
+  "transcript.tool.showAll": "Alles zeigen ({n} Zeichen)",
+  "transcript.approval.answer": "Antworten",
+  "transcript.approval.answerHint": "Zur Frage über dem Nachrichtenfeld springen",
 };
 
 const es: Record<Keys, string> = {
@@ -101,6 +107,9 @@ const es: Record<Keys, string> = {
   "transcript.noise.untitled": "Conversación sin título",
   "transcript.noise.youSaid": "Dijiste",
   "transcript.noise.agentSaid": "El agente dijo",
+  "transcript.tool.showAll": "Mostrar todo ({n} caracteres)",
+  "transcript.approval.answer": "Responder",
+  "transcript.approval.answerHint": "Ir a la pregunta encima del cuadro de mensaje",
 };
 
 const fr: Record<Keys, string> = {
@@ -133,6 +142,9 @@ const fr: Record<Keys, string> = {
   "transcript.noise.untitled": "Conversation sans titre",
   "transcript.noise.youSaid": "Vous avez dit",
   "transcript.noise.agentSaid": "L'agent a dit",
+  "transcript.tool.showAll": "Tout afficher ({n} caractères)",
+  "transcript.approval.answer": "Répondre",
+  "transcript.approval.answerHint": "Aller à la question au-dessus de la zone de message",
 };
 
 const it: Record<Keys, string> = {
@@ -165,6 +177,9 @@ const it: Record<Keys, string> = {
   "transcript.noise.untitled": "Conversazione senza titolo",
   "transcript.noise.youSaid": "Hai detto",
   "transcript.noise.agentSaid": "L'agente ha detto",
+  "transcript.tool.showAll": "Mostra tutto ({n} caratteri)",
+  "transcript.approval.answer": "Rispondi",
+  "transcript.approval.answerHint": "Vai alla domanda sopra la casella del messaggio",
 };
 
 const ja: Record<Keys, string> = {
@@ -197,6 +212,9 @@ const ja: Record<Keys, string> = {
   "transcript.noise.untitled": "無題の会話",
   "transcript.noise.youSaid": "あなたの発言",
   "transcript.noise.agentSaid": "エージェントの発言",
+  "transcript.tool.showAll": "すべて表示（{n} 文字）",
+  "transcript.approval.answer": "回答する",
+  "transcript.approval.answerHint": "メッセージ欄の上の質問へ移動",
 };
 
 const ko: Record<Keys, string> = {
@@ -229,6 +247,9 @@ const ko: Record<Keys, string> = {
   "transcript.noise.untitled": "제목 없는 대화",
   "transcript.noise.youSaid": "내가 한 말",
   "transcript.noise.agentSaid": "에이전트가 한 말",
+  "transcript.tool.showAll": "모두 보기({n}자)",
+  "transcript.approval.answer": "답하기",
+  "transcript.approval.answerHint": "메시지 입력란 위의 질문으로 이동",
 };
 
 const nl: Record<Keys, string> = {
@@ -261,6 +282,9 @@ const nl: Record<Keys, string> = {
   "transcript.noise.untitled": "Gesprek zonder titel",
   "transcript.noise.youSaid": "Jij zei",
   "transcript.noise.agentSaid": "De agent zei",
+  "transcript.tool.showAll": "Alles tonen ({n} tekens)",
+  "transcript.approval.answer": "Beantwoorden",
+  "transcript.approval.answerHint": "Naar de vraag boven het berichtvak gaan",
 };
 
 const pl: Record<Keys, string> = {
@@ -293,6 +317,9 @@ const pl: Record<Keys, string> = {
   "transcript.noise.untitled": "Rozmowa bez tytułu",
   "transcript.noise.youSaid": "Twoja wypowiedź",
   "transcript.noise.agentSaid": "Wypowiedź agenta",
+  "transcript.tool.showAll": "Pokaż wszystko (znaki: {n})",
+  "transcript.approval.answer": "Odpowiedz",
+  "transcript.approval.answerHint": "Przejdź do pytania nad polem wiadomości",
 };
 
 const pt: Record<Keys, string> = {
@@ -325,6 +352,9 @@ const pt: Record<Keys, string> = {
   "transcript.noise.untitled": "Conversa sem título",
   "transcript.noise.youSaid": "Você disse",
   "transcript.noise.agentSaid": "O agente disse",
+  "transcript.tool.showAll": "Mostrar tudo ({n} caracteres)",
+  "transcript.approval.answer": "Responder",
+  "transcript.approval.answerHint": "Ir para a pergunta acima da caixa de mensagem",
 };
 
 const ru: Record<Keys, string> = {
@@ -357,6 +387,9 @@ const ru: Record<Keys, string> = {
   "transcript.noise.untitled": "Разговор без названия",
   "transcript.noise.youSaid": "Вы сказали",
   "transcript.noise.agentSaid": "Агент сказал",
+  "transcript.tool.showAll": "Показать всё (символов: {n})",
+  "transcript.approval.answer": "Ответить",
+  "transcript.approval.answerHint": "Перейти к вопросу над полем сообщения",
 };
 
 const tr: Record<Keys, string> = {
@@ -389,6 +422,9 @@ const tr: Record<Keys, string> = {
   "transcript.noise.untitled": "Başlıksız konuşma",
   "transcript.noise.youSaid": "Siz dediniz",
   "transcript.noise.agentSaid": "Ajan dedi",
+  "transcript.tool.showAll": "Tümünü göster ({n} karakter)",
+  "transcript.approval.answer": "Yanıtla",
+  "transcript.approval.answerHint": "Mesaj kutusunun üstündeki soruya git",
 };
 
 const zh: Record<Keys, string> = {
@@ -421,6 +457,9 @@ const zh: Record<Keys, string> = {
   "transcript.noise.untitled": "无标题对话",
   "transcript.noise.youSaid": "你说",
   "transcript.noise.agentSaid": "智能体说",
+  "transcript.tool.showAll": "全部显示（{n} 个字符）",
+  "transcript.approval.answer": "去回答",
+  "transcript.approval.answerHint": "前往消息框上方的问题",
 };
 
 export const redesignP4Messages = { en, de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, zh };

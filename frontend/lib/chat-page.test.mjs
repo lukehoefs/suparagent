@@ -234,3 +234,19 @@ test("a stopped or interrupted answer says why in translated sentences", () => {
   assert.deepEqual(endedTurnKeys({ status: "interrupted", reason: "lease_expired", replay: "unknown" }), ["chatPage.end.appStopped", "chatPage.end.unknownAccept"]);
   assert.deepEqual(endedTurnKeys({ status: "interrupted", reason: "shutdown", replay: "" }), ["chatPage.end.appClosed", "chatPage.end.interrupted"]);
 });
+
+test("each pending approval holds the latest running call of its tool, and one call is held once", async () => {
+  const { awaitingPairs, awaitingCalls } = await import("./chat-page.ts");
+  const items = [
+    { kind: "tool", key: "t1", name: "search", state: "running" },
+    { kind: "tool", key: "t2", name: "search", state: "running" },
+    { kind: "approval", key: "p1", tool: "search", status: "pending" },
+    { kind: "approval", key: "p2", tool: "search", status: "pending" },
+    { kind: "approval", key: "p3", tool: "search", status: "pending" },
+    { kind: "approval", key: "p4", tool: "fetch", status: "allowed" },
+  ];
+  assert.deepEqual([...awaitingPairs(items)], [["p1", "t2"], ["p2", "t1"]]);
+  // p3 holds no call: the conversation shows it as a stub of its own.
+  assert.equal(awaitingPairs(items).has("p3"), false);
+  assert.deepEqual([...awaitingCalls(items)], ["t2", "t1"]);
+});

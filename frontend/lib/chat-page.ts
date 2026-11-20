@@ -193,22 +193,30 @@ export function linkLabel(url: string, max = 48): string {
 
 type CallItem = { kind: string; key: string; name?: string; state?: string; tool?: string; status?: string };
 
-/** The calls that wait for the person's answer: for each approval still pending, the latest
- * running call of the same tool before it. Their rows read "Waiting for you", like the header,
- * rather than "Running". */
-export function awaitingCalls(items: readonly CallItem[]): Set<string> {
-  const waiting = new Set<string>();
+/** Each pending approval with the call it holds: the latest running call of the same tool before
+ * it that no other approval holds. Returns the call's key by the approval's key; an approval that
+ * holds no call is left out. */
+export function awaitingPairs(items: readonly CallItem[]): Map<string, string> {
+  const pairs = new Map<string, string>();
+  const held = new Set<string>();
   items.forEach((item, index) => {
     if (item.kind !== "approval" || item.status !== "pending") return;
     for (let i = index - 1; i >= 0; i--) {
       const call = items[i];
-      if (call.kind === "tool" && call.name === item.tool && call.state === "running" && !waiting.has(call.key)) {
-        waiting.add(call.key);
+      if (call.kind === "tool" && call.name === item.tool && call.state === "running" && !held.has(call.key)) {
+        held.add(call.key);
+        pairs.set(item.key, call.key);
         return;
       }
     }
   });
-  return waiting;
+  return pairs;
+}
+
+/** The calls that wait for the person's answer (see awaitingPairs). Their rows read "Waiting for
+ * you", like the header, rather than "Running". */
+export function awaitingCalls(items: readonly CallItem[]): Set<string> {
+  return new Set(awaitingPairs(items).values());
 }
 
 /** The chat page with nothing open (design: Main.html): no conversation, no room, no agent chosen

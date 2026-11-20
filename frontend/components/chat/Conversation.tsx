@@ -14,11 +14,13 @@ import { useToast } from "@/components/ui/Toast";
 import { useT } from "@/lib/use-i18n";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { workingPhase } from "@/lib/working-status";
-import { agentRunStarts, awaitingCalls, dateDividerKeys, usageHomes } from "@/lib/chat-page";
+import { agentRunStarts, awaitingPairs, dateDividerKeys, usageHomes } from "@/lib/chat-page";
+import { focusApprovalDock } from "./DockedApproval";
 import { WorkingStatus } from "./WorkingStatus";
 import {
   AgentByline,
   ApprovalCard,
+  ApprovalStub,
   AssistantMessage,
   DateDivider,
   SystemNoise,
@@ -34,7 +36,6 @@ import { RoutineChangeCard } from "./RoutineChangeCard";
 import { DelegationCard, AgentCreatedCard, TeamNoticeCard, TeamSetupCard } from "./TeamCards";
 
 const STICK_DISTANCE_PX = 80;
-const PHONE = "(max-width: 639px)";
 // A touch screen: no hover, so a slip of the thumb lands on a button with nothing to warn it.
 const TOUCH = "(hover: none), (pointer: coarse)";
 // How long a thumb's reply waits on a touch screen before it goes, with Undo in its toast.
@@ -274,18 +275,19 @@ export function Conversation({
 
   const working = transcript.runningTurnId !== null && !transcript.typing;
   const waitingOnYou = transcript.items.some((i) => i.kind === "approval" && i.status === "pending");
-  const phone = useMediaQuery(PHONE, false);
   const empty = transcript.items.length === 0 && transcript.typing === null && !loading;
   const showSkeleton = loading && transcript.items.length === 0 && transcript.typing === null;
   // The home, or a new chat with no agent yet: the team and "Pick an agent to start".
   const picking = onNewChat !== undefined || (!agent && team.length > 0);
-  // A waiting approval is docked above the composer (DockedApproval), not in the transcript, and so
-  // is the call it holds (design: Chat.html, MobileChat.html): the transcript ends with the agent's
-  // words. The call comes back as a normal row once it is answered.
-  const awaiting = awaitingCalls(transcript.items);
+  // A waiting approval's question is docked above the composer (DockedApproval). In the
+  // conversation the call it holds stays where it was made, in amber, reading "Waiting for you" with
+  // a button to the question; once answered it is a normal row with the answer's pill. An approval
+  // whose call is not in the conversation is a one-line stub where it was asked.
+  const pairs = awaitingPairs(transcript.items);
+  const awaiting = new Set(pairs.values());
   // Runs of system noise fold into one dim row each before the tool calls are grouped.
   const groupedItems = groupToolCalls(collapseSystemNoise(transcript.items.filter((item) =>
-    !(item.kind === "approval" && item.status === "pending") && !(item.kind === "tool" && awaiting.has(item.key)))));
+    !(item.kind === "approval" && item.status === "pending" && pairs.has(item.key)))));
   const dividerKeys = dateDividerKeys(groupedItems);
   // The agent's face and name open each run of its replies (a plain chat has no agent to show).
   const runs = agentRunStarts(groupedItems, dividerKeys);
@@ -409,6 +411,8 @@ export function Conversation({
                       key={item.key}
                       tools={item.tools as Extract<TranscriptItem, { kind: "tool" }>[]}
                       approvals={item.approvals as Record<string, Extract<TranscriptItem, { kind: "approval" }>>}
+                      waiting={awaiting}
+                      onAnswer={focusApprovalDock}
                     />
                   );
                   break;
@@ -434,7 +438,9 @@ export function Conversation({
                   break;
                 }
                 case "approval":
-                  node = (
+                  node = item.status === "pending" ? (
+                    <ApprovalStub key={item.key} item={item} agentName={agent?.name} onAnswer={focusApprovalDock} />
+                  ) : (
                     <ApprovalCard
                       key={item.key}
                       item={item}
@@ -486,11 +492,11 @@ export function Conversation({
             )
           )}
 
-          {/* On a phone a waiting turn says so in the header pill and the docked card only
-              (design: MobileChat.html); the line comes back while the agent works. `working` stays
-              true while a call waits (the turn runs on, nothing is being typed), so the phone case
-              is left out whatever it says. */}
-          {transcript.runningTurnId !== null && !systemRunning && (working || waitingOnYou) && !(phone && waitingOnYou) && (
+          {/* While a call waits, the call itself says so in the conversation (and the header pill
+              and the docked card): the line comes back while the agent works. `working` stays true
+              while a call waits (the turn runs on, nothing is being typed), so that case is left
+              out whatever it says. */}
+          {transcript.runningTurnId !== null && !systemRunning && working && !waitingOnYou && (
             <WorkingStatus key={transcript.runningTurnId} phase={workingPhase(transcript.items)} turnId={transcript.runningTurnId} />
           )}
         </div>
