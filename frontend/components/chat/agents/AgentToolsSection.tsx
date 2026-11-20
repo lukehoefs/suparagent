@@ -260,7 +260,7 @@ export function AgentToolsSection({
             </div>
           ) : null}
           <ul className="flex flex-col gap-2">
-            {servers.map((s) => {
+            {servers.map((s, index) => {
               const isReady = s.state === "ready";
               const loading = isReady && s.tools === null && s.error === null;
               const failed = isReady && s.error !== null;
@@ -273,6 +273,7 @@ export function AgentToolsSection({
               return (
                 <ToolGrantCard
                   key={s.conn.id}
+                  index={index}
                   id={s.conn.id}
                   name={s.conn.name}
                   status={status}

@@ -11,6 +11,7 @@ import type { Agent } from "@/lib/api";
 import { agentRooms } from "@/lib/agent-automation";
 import { pluralForm } from "@/lib/blueprint-browse";
 import { collaboration, type Room } from "@/lib/collaboration";
+import { LIST_IN, listIndex } from "@/lib/list-in";
 import { roomHref } from "@/lib/rooms";
 import { useSwr } from "@/lib/use-swr";
 import { useT } from "@/lib/use-i18n";
@@ -82,8 +83,8 @@ export function AgentRoomsSection({ agent }: { agent: Agent }) {
       ) : (
         <Card className="p-0">
           <ul className="divide-y divide-line">
-            {mine.map(({ room, held }) => (
-              <li key={room.id} className="flex items-center gap-3 px-4 py-3">
+            {mine.map(({ room, held }, index) => (
+              <li key={room.id} className={`flex items-center gap-3 px-4 py-3 ${LIST_IN}`} style={listIndex(index)}>
                 <div className="min-w-0 flex-1">
                   <Link href={roomHref(room.id)} className="block truncate text-label font-medium text-ink underline-offset-2 hover:underline">
                     {room.name}

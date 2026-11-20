@@ -46,7 +46,10 @@ export function ComputerScreen({
         <img
           src={screen.url}
           alt={label}
-          className={cn("h-full w-full object-cover object-top", screen.stale && "opacity-80 grayscale-[35%]")}
+          className={cn(
+            "h-full w-full object-cover object-top transition-[filter] duration-(--dur-base) ease-(--ease-ui) motion-safe:animate-fade-in",
+            screen.stale && "brightness-90 grayscale-[40%]",
+          )}
         />
         {/* The hairline sits over the picture, so a white desktop keeps its edge on a white card. */}
         <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-lg shadow-[inset_0_0_0_1px_var(--line)]" />

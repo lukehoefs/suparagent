@@ -203,7 +203,7 @@ export function PluginsSection({
       ) : (
         <>
           <ul className="flex flex-col gap-2">
-            {plugins.map((p) => {
+            {plugins.map((p, index) => {
               const needsToken = pluginNeedsToken(p.conn);
               const loading = !needsToken && p.tools === null && p.error === null;
               const failed = !needsToken && p.error !== null;
@@ -220,6 +220,7 @@ export function PluginsSection({
               return (
                 <ToolGrantCard
                   key={p.conn.id}
+                  index={index}
                   id={`plugin-${p.conn.id}`}
                   name={p.conn.name}
                   meta={

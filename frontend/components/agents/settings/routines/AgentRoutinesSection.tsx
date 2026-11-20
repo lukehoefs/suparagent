@@ -23,6 +23,7 @@ import {
   scheduleWords,
 } from "@/lib/agent-automation";
 import { browserTimezone, isActiveRun } from "@/lib/routines";
+import { LIST_IN, listIndex } from "@/lib/list-in";
 import { routineHref, routinesHref } from "@/lib/routines-page";
 import { swr } from "@/lib/swr";
 import { useT } from "@/lib/use-i18n";
@@ -134,9 +135,10 @@ export function AgentRoutinesSection({ agent }: { agent: Agent }) {
       ) : (
         <Card className="p-0">
           <ul className="divide-y divide-line">
-            {routines.map((routine) => (
+            {routines.map((routine, index) => (
               <RoutineRow
                 key={routine.id}
+                index={index}
                 routine={routine}
                 busy={busy === routine.id}
                 disabled={busy !== null || agent.archived_at !== null}
@@ -152,12 +154,15 @@ export function AgentRoutinesSection({ agent }: { agent: Agent }) {
 }
 
 function RoutineRow({
+  index,
   routine,
   busy,
   disabled,
   onRun,
   onPause,
 }: {
+  // Its place in the list (the stagger as the list arrives).
+  index: number;
   routine: Routine;
   busy: boolean;
   disabled: boolean;
@@ -179,7 +184,7 @@ function RoutineRow({
   ].filter(Boolean);
 
   return (
-    <li className="flex flex-col gap-2 px-4 py-3" aria-label={routine.name}>
+    <li className={`flex flex-col gap-2 px-4 py-3 ${LIST_IN}`} style={listIndex(index)} aria-label={routine.name}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className="min-w-0 truncate text-label font-medium text-ink">{routine.name}</p>
         <StatusText status={stateWords.tone}>{t(stateWords.key)}</StatusText>

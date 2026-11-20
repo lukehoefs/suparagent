@@ -10,6 +10,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusText, type Status } from "@/components/ui/StatusPill";
 import { cn } from "@/lib/cn";
+import { LIST_IN, listIndex } from "@/lib/list-in";
 import { appOf, groupByApp } from "@/lib/tool-groups";
 import { useT } from "@/lib/use-i18n";
 
@@ -43,6 +44,7 @@ export function ToolGrantCardSkeleton({ rows = 2, label }: { rows?: number; labe
 }
 
 export function ToolGrantCard({
+  index,
   id,
   name,
   meta,
@@ -61,6 +63,8 @@ export function ToolGrantCard({
   note,
   children,
 }: {
+  // Its place in the list, for the stagger as the list arrives; without one it does not animate.
+  index?: number;
   id: string;
   name: string;
   // Small facts after the name, such as the plugin's version.
@@ -99,7 +103,7 @@ export function ToolGrantCard({
   };
 
   return (
-    <li className="rounded-field border border-line bg-raised">
+    <li className={cn("rounded-field border border-line bg-raised", index !== undefined && LIST_IN)} style={index !== undefined ? listIndex(index) : undefined}>
       <div className="flex flex-wrap items-center gap-2 px-3 py-1.5">
         <button
           type="button"

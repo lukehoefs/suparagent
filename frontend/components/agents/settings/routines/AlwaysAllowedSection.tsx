@@ -11,6 +11,7 @@ import { ShieldCheck } from "lucide-react";
 import { useId, useState } from "react";
 import { api, type Agent, type ApprovalRule } from "@/lib/api";
 import { APPROVALS_SETTINGS_HREF, sortRules } from "@/lib/agent-automation";
+import { LIST_IN, listIndex } from "@/lib/list-in";
 import { useSwr } from "@/lib/use-swr";
 import { useT } from "@/lib/use-i18n";
 import { Banner } from "@/components/ui/Banner";
@@ -78,8 +79,8 @@ export function AlwaysAllowedSection({ agent }: { agent: Agent }) {
       ) : (
         <Card className="p-0">
           <ul className="divide-y divide-line">
-            {rules.map((rule) => (
-              <li key={rule.id} className="flex items-start gap-3 px-4 py-3">
+            {rules.map((rule, index) => (
+              <li key={rule.id} className={`flex items-start gap-3 px-4 py-3 ${LIST_IN}`} style={listIndex(index)}>
                 <div className="min-w-0 flex-1">
                   <p className="break-all font-mono text-label text-ink">{rule.command}</p>
                   <p className="mt-0.5 break-all text-small text-muted">

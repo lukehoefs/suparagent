@@ -7,6 +7,8 @@
 import { Monitor, Plus } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { COMPUTERS_EVERY_MS, computersPhase, remoteComputersKey } from "@/lib/computers-page";
+import { LIST_IN, listIndex } from "@/lib/list-in";
+import { scrollBehavior } from "@/lib/reduced-motion";
 import {
   checkRemoteComputer,
   createChangeClock,
@@ -115,7 +117,7 @@ function Computers() {
   useEffect(() => {
     if (!selected || !reveal.current) return;
     reveal.current = false;
-    liveHeading.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    liveHeading.current?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
     liveHeading.current?.focus({ preventScroll: true });
   }, [selected]);
 
@@ -138,7 +140,7 @@ function Computers() {
   const open = (computer: RemoteComputer) => {
     // Already open: nothing re-renders, so go to it now.
     if (selectedId === computer.id && liveHeading.current) {
-      liveHeading.current.scrollIntoView({ behavior: "smooth", block: "start" });
+      liveHeading.current.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
       liveHeading.current.focus({ preventScroll: true });
       return;
     }
@@ -196,8 +198,8 @@ function Computers() {
   } else {
     content = (
       <ul aria-label={t("computers.list")} className={GRID}>
-        {(computers ?? []).map((computer) => (
-          <li key={computer.id} className="min-w-0">
+        {(computers ?? []).map((computer, index) => (
+          <li key={computer.id} className={`min-w-0 ${LIST_IN}`} style={listIndex(index)}>
             <ComputerCard
               computer={computer}
               busy={busyId === computer.id}
