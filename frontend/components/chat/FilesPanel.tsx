@@ -2,6 +2,7 @@
 
 import { Dialog } from "@/components/ui/Dialog";
 import { Button } from "@/components/ui/Button";
+import { SELECTED } from "@/components/ui/control-styles";
 import { EmptyPanel, ErrorState, LoadingState } from "./PanelState";
 import { useEffect, useState } from "react";
 import { api, ApiError, type FilePreview, type FolderListing } from "@/lib/api";
@@ -112,7 +113,7 @@ export function FilesPanel({ threadId, workspace, onClose }: { threadId: number;
                 onClick={() => void downloadFolder()}
                 disabled={zipping || listError !== null}
                 title="Download this folder as a zip (secret files are left out)"
-                className="ml-auto cursor-pointer rounded-field border border-line px-2 py-0.5 hover:bg-hover disabled:opacity-50"
+                className="ml-auto cursor-pointer rounded-field border border-line px-2 py-0.5 not-disabled:hover:bg-hover disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint"
               >
                 {zipping ? "Zipping…" : "Download zip"}
               </button>
@@ -149,7 +150,7 @@ export function FilesPanel({ threadId, workspace, onClose }: { threadId: number;
                       <button
                         onClick={() => (entry.type === "dir" ? setPath(entry.path) : void open(entry.path))}
                         className={`flex w-full cursor-pointer items-center gap-2 rounded px-2 py-1 text-left hover:bg-hover ${
-                          preview?.path === entry.path ? "bg-inset" : ""
+                          preview?.path === entry.path ? SELECTED : ""
                         }`}
                       >
                         <span aria-hidden>{entry.type === "dir" ? "📁" : "📄"}</span>
@@ -173,7 +174,7 @@ export function FilesPanel({ threadId, workspace, onClose }: { threadId: number;
                   <button
                     onClick={() => void download(preview.path, preview.name)}
                     disabled={downloading}
-                    className="cursor-pointer rounded-md border border-line px-2 py-1 disabled:opacity-50"
+                    className="cursor-pointer rounded-md border border-line px-2 py-1 disabled:cursor-not-allowed disabled:bg-hover disabled:text-faint"
                   >
                     {downloading ? "Downloading…" : "Download"}
                   </button>

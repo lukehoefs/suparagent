@@ -53,7 +53,7 @@ export function RunningSection({
           return (
             <li key={item.key} className="border-b border-line last:border-b-0">
               <Link href={item.href} className="flex min-w-0 items-center gap-2.5 px-4 py-3 hover:bg-hover max-sm:min-h-touch">
-                <Avatar agentId={item.agentId} name={name} size="sm" />
+                <Avatar agentId={item.agentId} name={name} size="sm" status="working" edge="raised" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-label text-ink">
                     {name && <strong className="font-semibold">{name} </strong>}

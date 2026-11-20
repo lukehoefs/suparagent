@@ -1,8 +1,8 @@
 "use client";
 
-import { Crown, Layers, MoreHorizontal, Settings, Trash2, UserMinus, X } from "lucide-react";
+import { Clock, Crown, Layers, LoaderCircle, MoreHorizontal, Settings, Trash2, UserMinus, X } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import type { Agent, Thread } from "@/lib/api";
 import {
   activityCounts,
@@ -33,6 +33,7 @@ import { agentTarget } from "@/lib/sidebar";
 import { useT } from "@/lib/use-i18n";
 import { Avatar, type AvatarActivity, type AvatarComputer } from "@/components/ui/Avatar";
 import { Menu, MenuItem, MenuSeparator, MenuSub } from "@/components/ui/Menu";
+import { BUTTON_BASE, SELECTED, VARIANTS } from "@/components/ui/control-styles";
 
 // The groups last read, shared by every sidebar on the page.
 let lastGroups: AgentGroup[] | null = null;
@@ -276,14 +277,23 @@ export function PinnedAgents({
                 <Avatar key={member.id} agentId={member.id} name={member.name} size="xs" className={rail ? "size-3.5" : undefined} />
               ))}
             </span>
+            {/* What the group is doing, by its shape as well as its colour (a clock while one
+                waits on you, a spinner while one works); the button's name says it in words. */}
             {dot && (
-              <span aria-hidden="true" className={cn("absolute -bottom-0.5 -right-0.5 box-border size-3 rounded-full border-2", surface ? "border-raised" : "border-app", dot === "working" ? "bg-running motion-safe:animate-pulse" : "bg-warning-line")} />
+              <span aria-hidden="true" className={cn("absolute -bottom-1 -right-1 box-border inline-flex size-4 items-center justify-center rounded-full border-2 text-white", surface ? "border-raised" : "border-app", dot === "working" ? "bg-running" : "bg-warning-line")}>
+                {dot === "working"
+                  ? <LoaderCircle size={9} strokeWidth={3} className="motion-safe:animate-spin" />
+                  : <Clock size={9} strokeWidth={3} />}
+              </span>
             )}
-            <span aria-hidden="true" className={cn("absolute -right-[7px] -top-[5px] inline-flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-ink px-1 text-[10px] font-semibold leading-none ring-2", surface ? "text-raised ring-raised" : "text-app ring-app")}>
-              {members.length}
-            </span>
           </span>
-          {!rail && <span className="max-w-full truncate">{group.name}</span>}
+          {/* The member count sits in the label, quiet; the top-right badge is for unread only. */}
+          {!rail && (
+            <span className="flex max-w-full min-w-0 items-baseline gap-1">
+              <span className="min-w-0 truncate">{group.name}</span>
+              <span aria-hidden="true" className="shrink-0 text-2xs font-normal text-muted tabular-nums">{`· ${members.length}`}</span>
+            </span>
+          )}
         </button>
       </li>
     );
@@ -440,7 +450,7 @@ function GroupTray({
               type="button"
               onClick={messageAll}
               disabled={disabled}
-              className="inline-flex h-7 cursor-pointer items-center rounded-field bg-accent px-2.5 text-small font-medium text-accent-fg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 touch:h-touch"
+              className={cn(BUTTON_BASE, VARIANTS.primary, "h-7 px-2.5 text-small touch:h-touch")}
             >
               {t("groups.messageAll")}
             </button>
@@ -467,7 +477,7 @@ function GroupTray({
         </div>
       )}
       {error && <p role="alert" className="px-1.5 text-small text-danger">{error}</p>}
-      {canArrange && <p className="px-1.5 text-[11px] leading-4 text-muted">{t("groups.hint")}</p>}
+      {canArrange && <p className="px-1.5 text-2xs text-muted">{t("groups.hint")}</p>}
     </div>
   );
 }
@@ -523,7 +533,7 @@ function GroupNameField({
 }
 
 const TRAY_ACTION =
-  "inline-flex h-[26px] cursor-pointer items-center rounded-inner px-2 text-small font-medium text-muted hover:bg-surface/60 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 touch:h-touch";
+  "inline-flex h-[26px] cursor-pointer items-center rounded-inner px-2 text-small font-medium text-muted not-disabled:hover:bg-surface/60 not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint touch:h-touch";
 
 // One agent in the grid or a tray: its avatar with the activity dot and computer badge, the name
 // under it, and its menu (settings, lead, grouping, delete) on the "…" button or a right-click.
@@ -573,6 +583,31 @@ function AgentTile({
 }) {
   const t = useT();
   const [menuOpen, setMenuOpen] = useState(false);
+  // On a touch screen the menu opens on a long press (450 ms, as the platforms do), so no button
+  // has to sit over the face, where it would take taps meant for the chat. The press that opened
+  // it does not also follow the link.
+  const press = useRef<{ timer: number | null; fired: boolean }>({ timer: null, fired: false });
+  const endPress = () => {
+    if (press.current.timer !== null) window.clearTimeout(press.current.timer);
+    press.current.timer = null;
+  };
+  const startPress = (event: PointerEvent) => {
+    if (event.pointerType !== "touch") return;
+    endPress();
+    press.current.fired = false;
+    press.current.timer = window.setTimeout(() => {
+      press.current.timer = null;
+      press.current.fired = true;
+      setMenuOpen(true);
+    }, 450);
+  };
+  const swallowLongPress = (event: MouseEvent) => {
+    if (!press.current.fired) return;
+    press.current.fired = false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  useEffect(() => endPress, []);
   const offersGroupWith = grouping !== null && (grouping.groups.length > 0 || grouping.agents.length > 0);
   const hasMenu = Boolean(onEdit || onChangeLead || onDelete || offersGroupWith || grouping?.onRemove);
   const state = [
@@ -584,7 +619,9 @@ function AgentTile({
   const filled = selected && highlight;
   const cls = cn(
     "flex w-full min-w-0 cursor-pointer flex-col items-center gap-1.5 rounded-card px-1 py-2.5 text-ink transition-colors duration-(--dur-fast)",
-    filled ? (inTray ? "bg-surface/70" : "bg-hover") : inTray ? "hover:bg-surface/50" : "hover:bg-hover/60",
+    filled ? (inTray ? "bg-surface/70" : SELECTED) : inTray ? "hover:bg-surface/50" : "hover:bg-hover/60",
+    // A long press opens the menu on a phone; iOS must not open its own link preview over it.
+    "touch:[-webkit-touch-callout:none]",
     rail && "py-1.5",
     drag?.highlighted && "ring-2 ring-inset ring-accent",
   );
@@ -597,7 +634,7 @@ function AgentTile({
         activity={activity}
         computer={computer}
         computerLabel={computer === "on" ? t("chatPage.computerOn") : computer === "off" ? t("chatPage.computerOff") : undefined}
-        edge={inTray || filled ? "hover" : surface ? "raised" : "app"}
+        edge={filled && !inTray ? "selected" : inTray ? "hover" : surface ? "raised" : "app"}
       />
       {!rail && <span className="max-w-full truncate text-small font-medium">{agent.name}</span>}
     </>
@@ -610,6 +647,7 @@ function AgentTile({
       onDragEnd={drag?.onDragEnd}
       {...drag?.zone}
       onContextMenu={hasMenu ? (event) => { event.preventDefault(); setMenuOpen(true); } : undefined}
+      {...(hasMenu && !rail ? { onPointerDown: startPress, onPointerUp: endPress, onPointerCancel: endPress, onPointerLeave: endPress, onClickCapture: swallowLongPress } : {})}
     >
       {href !== null ? (
         <Link href={href} onClick={onNavigate} draggable={false} aria-label={label} title={label} aria-current={selected ? "true" : undefined} className={cls}>
@@ -621,7 +659,8 @@ function AgentTile({
         </button>
       )}
       {hasMenu && !rail && (
-        <div className={cn("absolute right-0.5 top-0.5", !menuOpen && "opacity-0 focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100")}>
+        // On touch the button stays laid out (the menu opens from it) but unseen: a long press opens it.
+        <div className={cn("absolute right-0.5 top-0.5 touch:invisible", !menuOpen && "opacity-0 focus-within:opacity-100 group-hover:opacity-100 touch:opacity-100")}>
           <Menu
             open={menuOpen}
             onOpenChange={setMenuOpen}

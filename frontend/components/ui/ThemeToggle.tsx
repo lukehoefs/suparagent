@@ -48,8 +48,9 @@ export const THEME_ICONS = ICONS;
 
 // System / Light / Dark. The choice is remembered in this browser only; when it is "system"
 // the page follows the operating system live. A segmented tray: the inset well with a hairline, the
-// chosen option a raised thumb (8 px corners inside the 10 px tray) with step 1's shadow; in dark the
-// thumb takes the hover fill, since the card colour sits a shade below the well there.
+// chosen option a raised thumb (8 px corners inside the 10 px tray) with step 1's shadow and its icon
+// in accent-text. In dark the card colour is too close to the well to show, so the thumb takes the
+// hover fill and a field-edge outline (3:1 on the well, WCAG 1.4.11).
 export function ThemeToggle({ className, iconOnly = false, onChange }: { className?: string; iconOnly?: boolean; onChange?: (choice: ThemeChoice) => void }) {
   const t = useT();
   const choice = useThemeChoice();
@@ -76,7 +77,9 @@ export function ThemeToggle({ className, iconOnly = false, onChange }: { classNa
             className={cn(
               "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg text-label transition-[color,background-color,box-shadow] duration-(--dur-fast) ease-(--ease-ui) touch:h-11",
               iconOnly ? "px-2.5 touch:min-w-11" : "px-3",
-              selected ? "bg-raised text-ink shadow-1 dark:bg-hover" : "text-muted hover:text-ink",
+              selected
+                ? "bg-raised text-ink shadow-1 [&_svg]:text-accent-text dark:bg-hover dark:shadow-none dark:inset-ring dark:inset-ring-line-field"
+                : "text-muted hover:text-ink",
             )}
           >
             <Icon size={14} aria-hidden="true" />

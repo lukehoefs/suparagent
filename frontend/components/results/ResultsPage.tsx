@@ -25,6 +25,7 @@ import {
 } from "@/lib/results";
 import { TASKS_HREF } from "@/lib/tasks-board";
 import { useT } from "@/lib/use-i18n";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { useAppShell, useLeaveGuard } from "@/components/shell/AppShell";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
@@ -59,7 +60,7 @@ const FILTERS: { value: ResultFilter; key: string }[] = [
   { value: "chats", key: "results.filter.chats" },
 ];
 
-const CHIP = "h-[30px] cursor-pointer rounded-full border px-3 text-small font-medium transition-colors duration-(--dur-fast) touch:h-touch";
+const CHIP = "h-[30px] shrink-0 cursor-pointer whitespace-nowrap rounded-full border px-3 text-small font-medium transition-colors duration-(--dur-fast) touch:h-touch touch:min-w-11";
 const CHIP_ON = "border-accent bg-accent-bg text-accent-text";
 const CHIP_OFF = "border-line-strong bg-raised text-muted hover:bg-hover hover:text-ink";
 
@@ -124,6 +125,10 @@ function Results() {
   const [agentId, setAgentId] = useState("");
   const [clientId, setClientId] = useState("");
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  // The first result is shown before anything is picked. Its row is marked only where the list and
+  // the result sit side by side (wide windows): on a narrower one the result is far below the list,
+  // and one highlighted row there reads as a glitch. A picked row is marked everywhere.
+  const sideBySide = useMediaQuery("(min-width: 1280px)", true);
   // The "Ask for changes" forms by result key: picking another result, a filter or a read that
   // moves the task keeps the typed request.
   const [asks, setAsks] = useState<ReadonlyMap<string, Ask>>(() => new Map());
@@ -382,7 +387,7 @@ function Results() {
       content = (
         <div className="flex flex-wrap items-start gap-6">
           {visible.length > 0 ? (
-            <ResultList ref={listRef} rows={visible} selectedKey={selected.key} onPick={pick} detailId="result-detail" />
+            <ResultList ref={listRef} rows={visible} selectedKey={selected.key} showSelection={sideBySide || selectedKey !== null} onPick={pick} detailId="result-detail" />
           ) : empty ? (
             <Card className="min-w-0 flex-[999_1_460px]">{empty}</Card>
           ) : null}
@@ -423,8 +428,10 @@ function Results() {
         />
       ) : null}
       {loaded && rows.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label={t("results.filters")} className="flex flex-wrap gap-2">
+        // On a phone the chips are one row that scrolls sideways (to the page's edges), not three
+        // rows of chips above the first result.
+        <div className="flex flex-wrap items-center gap-2 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden">
+          <div role="group" aria-label={t("results.filters")} className="flex flex-wrap gap-2 max-sm:shrink-0 max-sm:flex-nowrap">
             {FILTERS.map(({ value, key }) => (
               <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)} className={cn(CHIP, filter === value ? CHIP_ON : CHIP_OFF)}>
                 {t(key)}

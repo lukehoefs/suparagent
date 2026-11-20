@@ -24,7 +24,7 @@ import { SectionEmpty, SectionNote, TodaySection } from "./TodaySection";
 // a wide screen it is a row of the section card, the answers on the right and centred against the
 // text (Today.html). Either way a call is its face and two lines: the sentence and what it asks
 // for. Opened details and notes take a line of their own under the row.
-const ITEM = "flex min-w-0 flex-col gap-2.5 rounded-card border border-warning-line bg-raised p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-2 sm:rounded-none sm:border-0 sm:border-b sm:border-line sm:bg-transparent sm:px-4 sm:py-3 sm:last:border-b-0";
+const ITEM = "flex min-w-0 flex-col gap-2.5 rounded-card border border-warning-line bg-raised bg-[linear-gradient(180deg,color-mix(in_srgb,var(--warning-bg)_60%,transparent),transparent_75%)] p-3.5 sm:bg-none sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-3 sm:gap-y-2 sm:rounded-none sm:border-0 sm:border-b sm:border-line sm:bg-transparent sm:px-4 sm:py-3 sm:last:border-b-0";
 // The text beside the answers. On a phone it is as tall as its lines; in the wide row it is at
 // least 176 px wide, so the text, "Allow" and "Deny" share one line in a 340 px card.
 const TEXT = "flex min-w-0 flex-col sm:flex-1 sm:basis-44";
@@ -243,7 +243,19 @@ export function WaitingSection({
       </div>
     );
   }
-  return <TodaySection title={t("today.waiting.title")} badge={badge} headingRef={heading} cards>{body}</TodaySection>;
+  // While something waits, the section wears the amber wash of an approval card (as the chat's card
+  // and the sign-in's picture of one do): on each card on a phone, on the whole section when wide.
+  return (
+    <TodaySection
+      title={t("today.waiting.title")}
+      badge={badge}
+      headingRef={heading}
+      cards
+      className={shown.length > 0 ? "sm:bg-[linear-gradient(180deg,color-mix(in_srgb,var(--warning-bg)_60%,transparent),transparent_75%)]" : undefined}
+    >
+      {body}
+    </TodaySection>
+  );
 }
 
 // A translated sentence with the agent's name in bold, and the tool (if any) in mono, wherever the
@@ -280,7 +292,7 @@ function ApprovalItem({ item, name, primary, mayAnswer, onDone }: { item: Waitin
       <>
         <div className={TEXT}>
           <div className={HEAD}>
-            <Avatar agentId={item.agentId} name={name} size="sm" className={FACE} />
+            <Avatar agentId={item.agentId} name={name} size="sm" status="waiting" edge="raised" className={FACE} />
             <div className="min-w-0 flex-1">
               <p className={HEADLINE}><Sentence template={t("today.waiting.asks", { name: NAME })} name={who} /></p>
               <p className={QUOTE}>{item.summary}</p>
@@ -336,7 +348,7 @@ function ApprovalItem({ item, name, primary, mayAnswer, onDone }: { item: Waitin
       <div className={TEXT}>
         {/* `relative`: on a phone the sentence's link covers all of this, one tap target. */}
         <div className={cn(HEAD, "relative")}>
-          <Avatar agentId={item.agentId} name={name} size="sm" className={FACE} />
+          <Avatar agentId={item.agentId} name={name} size="sm" status="waiting" edge="raised" className={FACE} />
           <div className="min-w-0 flex-1">
             <p id={textId} className={HEADLINE}>
               {/* The sentence opens the conversation it was asked in (the design has no line for
@@ -414,7 +426,7 @@ function ApprovalItem({ item, name, primary, mayAnswer, onDone }: { item: Waitin
             {/* One answer here, so it is just "Allow" (once); a screen tool's covers the turn. */}
             {isScreenInput(call.tool) ? t("approval.allowThisTurn") : t("approval.allow")}
           </Button>
-          <Button className={cn(ACTION, "text-danger")} disabled={busy} aria-describedby={textId} onClick={() => void answer("deny")}>
+          <Button variant="deny" className={ACTION} disabled={busy} aria-describedby={textId} onClick={() => void answer("deny")}>
             {t("approval.deny")}
           </Button>
         </div>
@@ -441,7 +453,7 @@ function RowItem({ item, name }: { item: WaitingRow; name: string | null }) {
       <div className={TEXT}>
         <div className={HEAD}>
           {item.agentId !== null ? (
-            <Avatar agentId={item.agentId} name={name} size="sm" className={FACE} />
+            <Avatar agentId={item.agentId} name={name} size="sm" status="waiting" edge="raised" className={FACE} />
           ) : (
             <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-inset text-muted max-sm:size-[30px]">
               <Icon size={13} strokeWidth={1.7} />

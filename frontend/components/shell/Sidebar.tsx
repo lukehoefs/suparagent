@@ -28,6 +28,7 @@ import { ConversationSearch } from "@/components/chat/ConversationSearch";
 import { type AvatarActivity } from "@/components/ui/Avatar";
 import { IconButton } from "@/components/ui/IconButton";
 import { Mark } from "@/components/ui/Logo";
+import { SELECTED } from "@/components/ui/control-styles";
 import { SlidersIcon } from "@/components/ui/SlidersIcon";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { Wordmark } from "@/components/ui/Wordmark";
@@ -51,7 +52,10 @@ export type SidebarLive = {
 // How many conversations Recent lists before "Show all"; anything needing attention is always listed.
 const RECENT_LIMIT = 8;
 
-const NAV_CURRENT = "bg-hover text-ink";
+// The page you are on (design type-and-scales section 5): a raised white pill with step 1's shadow on
+// the light canvas, its icon in accent-text. In dark the raised card colour is too close to the
+// canvas (1.13:1), so the row takes the hover fill there, as before; the icon stays accent-text.
+const NAV_CURRENT = "bg-raised text-ink shadow-1 hover:bg-raised [&_svg]:text-accent-text dark:bg-hover dark:shadow-none dark:hover:bg-hover";
 
 const NAV_ITEM =
   "flex h-control-md min-w-0 cursor-pointer items-center gap-2 rounded-field px-2 text-label font-medium text-muted transition-colors duration-(--dur-fast) hover:bg-hover/60 hover:text-ink touch:h-touch";
@@ -493,11 +497,11 @@ export function Sidebar({
             return (
               <li key={entry.key} className={cn("min-w-0", wide && "col-span-2")}>
                 {entry.href ? (
-                  <Link href={entry.href} onClick={onNavigate} aria-current={isCurrent ? "page" : undefined} className={cn(SHEET_TILE, isCurrent && "bg-hover")}>
+                  <Link href={entry.href} onClick={onNavigate} aria-current={isCurrent ? "page" : undefined} className={cn(SHEET_TILE, isCurrent && SELECTED)}>
                     {body}
                   </Link>
                 ) : (
-                  <button type="button" onClick={entry.onClick} aria-current={isCurrent ? "page" : undefined} className={cn(SHEET_TILE, isCurrent && "bg-hover")}>
+                  <button type="button" onClick={entry.onClick} aria-current={isCurrent ? "page" : undefined} className={cn(SHEET_TILE, isCurrent && SELECTED)}>
                     {body}
                   </button>
                 )}

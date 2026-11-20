@@ -136,7 +136,15 @@ export function ChatHeader({
             <MenuGlyph size={20} />
           </IconButton>
         )}
-        <Avatar agentId={agentChoice ? agentChoice.value : agent?.id ?? null} name={agent?.name} size="md" className={cn(wide && "size-9")} />
+        {/* The face's ring says what the state pill says (working, waiting on you, idle). */}
+        <Avatar
+          agentId={agentChoice ? agentChoice.value : agent?.id ?? null}
+          name={agent?.name}
+          size={wide ? "row" : "md"}
+          status={state && (agentChoice ? agentChoice.value : agent) ? state : null}
+          edge="surface"
+          className="mx-1"
+        />
         <div className="min-w-0">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             {agentChoice ? (
@@ -144,7 +152,13 @@ export function ChatHeader({
                 value={agentChoice.value ?? ""}
                 onChange={(e) => agentChoice.onChange(e.target.value === "" ? null : Number(e.target.value))}
                 aria-label={t("header.agentForChat")}
-                className="h-control min-w-0 max-w-56 cursor-pointer truncate rounded-field border border-line bg-raised px-2.5 text-body font-semibold touch:h-touch"
+                className="min-w-0 max-w-56"
+                // Wide: a field with the 3:1 edge. Narrow: a quiet title with its chevron, so a new
+                // chat's bar reads like a conversation's and keeps its height when the first message
+                // goes out (the agent's role hangs under it inside the bar, not outside a box).
+                triggerClassName={wide
+                  ? "h-control px-2.5 text-body font-semibold touch:h-touch"
+                  : "relative h-6 border-transparent bg-transparent px-1.5 py-0 text-body font-semibold inset-shadow-none after:absolute after:inset-x-0 after:-inset-y-2.5 after:content-[''] hover:border-transparent hover:bg-hover"}
               >
                 <option value="">{t("header.noAgent")}</option>
                 {agentChoice.agents.map((a) => (

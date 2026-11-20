@@ -63,6 +63,7 @@ import { lastPage, noteRecent, recentWorkspaces, setWorkspaceScope } from "@/lib
 import { arrange, listWorkspaces, selectWorkspace, type Workspace, type WorkspaceRole } from "@/lib/workspaces";
 import { useSession } from "@/components/AuthGate";
 import { Avatar } from "@/components/ui/Avatar";
+import { SELECTED_OPTION } from "@/components/ui/control-styles";
 import { Kbd } from "@/components/ui/Kbd";
 import { requestTeamPanel, useTeamPanelAvailable } from "./teamPanel";
 import { useWaiting } from "./useWaiting";
@@ -591,7 +592,7 @@ export function CommandPalette({
           // A floating panel of frosted glass (glass-strong: light edge and the soft float shadow, no
           // border; design rule 3). The list scrolls inside it; rows keep their solid fills. Near the
           // top so the phone keyboard leaves it room.
-          className="fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-50 mx-auto flex max-h-[calc(100dvh-2rem)] max-w-[640px] animate-pop-in flex-col overflow-hidden rounded-2xl glass-strong text-ink outline-none sm:top-24 sm:max-h-[calc(100dvh-7.5rem)]"
+          className="fixed inset-x-4 top-[max(1rem,env(safe-area-inset-top))] z-50 mx-auto flex max-h-[calc(100dvh-2rem)] max-w-[640px] animate-pop-in flex-col overflow-hidden rounded-panel glass-strong text-ink outline-none sm:top-24 sm:max-h-[calc(100dvh-7.5rem)]"
         >
           <RadixDialog.Title className="sr-only">{t("palette.dialogLabel")}</RadixDialog.Title>
           {/* The field draws no outline of its own: the row shows the focus line along its foot
@@ -654,7 +655,7 @@ export function CommandPalette({
                         onClick={() => runAt(index)}
                         className={cn(
                           "flex h-10 cursor-pointer items-center gap-2.5 rounded-field px-2.5 text-body touch:h-11",
-                          selected && "bg-inset",
+                          selected && SELECTED_OPTION,
                         )}
                       >
                         <span aria-hidden="true" className="inline-flex w-[22px] shrink-0 justify-center text-muted">{command.icon}</span>

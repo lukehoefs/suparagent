@@ -11,8 +11,9 @@ import { rowStatus, threadName, type RowStatus } from "@/lib/sidebar";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
-import { StatusDotMark, StatusText } from "@/components/ui/StatusPill";
-import type { AvatarComputer } from "@/components/ui/Avatar";
+import { StatusText } from "@/components/ui/StatusPill";
+import { SELECTED } from "@/components/ui/control-styles";
+import type { AvatarComputer, AvatarStatus } from "@/components/ui/Avatar";
 
 function whenLabel(iso: string, translate: (key: string, params?: Record<string, string | number>) => string): string {
   const rel = relativeTime(iso);
@@ -66,6 +67,8 @@ export function ThreadRow({
   // A routine's run is named by its routine, as Today names it ("Production digest", not
   // "Production digest · Tue 17 Nov 07:35 PST"); the whole title stays in the tooltip.
   const { name: title, full: fullTitle } = threadName(thread.title);
+  // The face's ring says what the line under the title says; a broken session is the error ring.
+  const ring: AvatarStatus = shown === "waiting" ? "waiting" : shown === "working" ? "working" : shown === "reset" ? "error" : null;
 
   const startRename = () => {
     setDraft(thread.title ?? "");
@@ -131,7 +134,7 @@ export function ThreadRow({
         className={cn(
           "flex items-center gap-2.5 rounded-field py-2 pl-2.5 pr-2.5 transition-colors duration-(--dur-fast) group-focus-within:pr-10 group-hover:pr-10 touch:py-2.5 touch:pr-10",
           menuOpen && "pr-10",
-          selected ? "bg-hover" : "hover:bg-hover/60",
+          selected ? SELECTED : "hover:bg-hover/60",
           archived && "opacity-60",
         )}
       >
@@ -139,23 +142,17 @@ export function ThreadRow({
           agentId={thread.agent_id ?? null}
           name={agentName}
           size="row"
+          status={ring}
           computer={computer}
           computerLabel={computer === "on" ? t("chatPage.computerOn") : computer === "off" ? t("chatPage.computerOff") : undefined}
         />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className={cn("truncate text-label", unread ? "font-semibold" : "font-medium")}>{title || t("sidebar.untitled")}</span>
           {shown === "waiting" ? (
-            // The waiting dot carries the status; the line says what waits, in muted text.
-            <span title={waitingLine} className="inline-flex min-w-0 items-center gap-1.5 text-small text-muted">
-              <StatusDotMark status="waiting" />
-              {waitingLine ? (
-                <span className="truncate">
-                  <span className="sr-only">{`${t("status.waiting")}: `}</span>
-                  {waitingLine}
-                </span>
-              ) : (
-                <span className="truncate">{t("status.waiting")}</span>
-              )}
+            // The status word in its colour with its clock, then what waits, in muted text.
+            <span title={waitingLine} className="flex min-w-0 items-center text-small">
+              <StatusText status="waiting" className="font-medium">{t("status.waiting")}</StatusText>
+              {waitingLine && <span className="min-w-0 shrink-[4] truncate text-muted">{` · ${waitingLine}`}</span>}
             </span>
           ) : shown === "working" ? (
             <StatusText status="running">{t("status.working")}</StatusText>

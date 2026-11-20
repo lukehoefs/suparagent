@@ -6,7 +6,7 @@ import type { Agent } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import type { RosterStatus } from "@/lib/roster";
 import { useT } from "@/lib/use-i18n";
-import { Avatar } from "@/components/ui/Avatar";
+import { Avatar, type AvatarStatus } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
@@ -18,6 +18,8 @@ import { LinkButton } from "@/components/ui/LinkButton";
 import type { CountState } from "./useAgentCounts";
 
 const STATUS_LABEL: Record<RosterStatus, string> = { running: "status.working", waiting: "status.waiting", idle: "chat.idle" };
+// The face's ring says what the pill beside it says.
+const RING: Record<RosterStatus, AvatarStatus> = { running: "working", waiting: "waiting", idle: "idle" };
 
 export type EngineLine = { engine: string; model: string | null; available: boolean | null; reason: string | null };
 
@@ -114,7 +116,7 @@ export function AgentCard({
   return (
     <Card ref={ref} aria-labelledby={nameId} role="group" className={cn("flex h-full flex-col gap-3.5", archived && "bg-inset")}>
       <div className="flex items-start gap-3">
-        <Avatar agentId={agent.id} name={agent.name} size="lg" className={cn("size-10", archived && "opacity-60")} />
+        <Avatar agentId={agent.id} name={agent.name} size="lg" status={status && !archived ? RING[status] : null} edge="raised" className={cn("size-10", archived && "opacity-60")} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <h3 id={nameId} className={cn("truncate text-[15px] font-semibold leading-5", archived ? "text-muted" : "text-ink")}>{agent.name}</h3>

@@ -4,7 +4,7 @@ import type { CSSProperties } from "react";
 import { MessageSquare, Monitor, MonitorOff } from "lucide-react";
 import { ringGeometry, shownStatus, type RingStatus } from "@/lib/avatar-ring";
 import { cn } from "@/lib/cn";
-import { identityGradient, identityIndex, identityVar, initialsOf } from "@/lib/identity";
+import { identityGradient, identityIndex, identityVar, initialOf, initialsOf } from "@/lib/identity";
 import { useAgentPicture } from "./AvatarPictures";
 
 // The face sizes (their pixels are in lib/avatar-ring.ts RING_SIZES). xxs is the 16 px face on a
@@ -23,6 +23,9 @@ export type AvatarSize = keyof typeof SIZES;
 const DISC = "@container inline-flex shrink-0 select-none items-center justify-center rounded-full font-display font-semibold leading-none tracking-[-0.01em]";
 // A soft top highlight and bottom shade, so the gradient face reads as a lit disc, not a flat dot.
 const LIT = "shadow-[inset_0_1px_0_rgb(255_255_255/0.18),inset_0_-1px_1px_rgb(0_0_0/0.12)]";
+// In dark the deep identity colours (petrol, graphite, slate: 1.5 to 1.9:1 on a dark card) would
+// lose the face's edge, so a faint light rim draws it; the identity hexes stay as they are.
+const EDGE_RING = "dark:ring-1 dark:ring-inset dark:ring-white/10";
 // The letters: one initial at about 0.43 of the disc (14 px on 32, 21 on 48), a touch more on the
 // smallest faces so it stays legible (8 px on 16); two letters (a two-word name) a step smaller.
 const ONE_LETTER = "text-[length:calc(2px+37cqw)]";
@@ -52,9 +55,9 @@ export type AvatarActivity = "working" | "waiting" | null;
 export type AvatarComputer = "on" | "off" | null;
 
 // The ground an avatar sits on (see Avatar's `edge`), as the colour token and the fill utility.
-type Edge = "app" | "hover" | "surface" | "raised";
-const EDGE_VAR = { app: "--bg-app", hover: "--bg-hover", surface: "--bg-surface", raised: "--bg-raised" } as const;
-const EDGE_FILL = { app: "bg-app", hover: "bg-hover", surface: "bg-surface", raised: "bg-raised" } as const;
+type Edge = "app" | "hover" | "surface" | "raised" | "selected";
+const EDGE_VAR = { app: "--bg-app", hover: "--bg-hover", surface: "--bg-surface", raised: "--bg-raised", selected: "--accent-bg" } as const;
+const EDGE_FILL = { app: "bg-app", hover: "bg-hover", surface: "bg-surface", raised: "bg-raised", selected: "bg-accent-bg" } as const;
 
 // The ring drawn around a face of `size` (absolutely placed in the face's box, so it takes no
 // layout space; leave the ring's 3 to 4 px clear around an avatar that carries a status). Its
@@ -140,9 +143,9 @@ function StatusRing({ status, size, edge }: { status: RingStatus; size: AvatarSi
 // `status` draws the ring (AvatarStatus above). `activity` is its older alias for working and
 // waiting, kept so earlier callers compile; a `status` that is given (null included) wins.
 // `edge` is the colour the avatar sits on, which the computer badge's disc and the error badge's
-// rim take so they look cut out of it: the sidebar ("app"), a selected row or open group tray
-// ("hover"), a page ("surface"), or the phone menu sheet ("raised": its frosted glass is closest to
-// bg-raised, which is also its solid fallback).
+// rim take so they look cut out of it: the sidebar ("app"), a hovered row or open group tray
+// ("hover"), a page ("surface"), the phone menu sheet ("raised": its frosted glass is closest to
+// bg-raised, which is also its solid fallback), or a selected row or tile ("selected": accent-bg).
 export function Avatar({
   agentId,
   name,
@@ -167,33 +170,37 @@ export function Avatar({
 }) {
   const picture = useAgentPicture(agentId);
   const shown = shownStatus(status, activity);
-  const own = !shown && !computer ? className : undefined;
+  // With a ring or a badge the face sits in a box that takes the size and the caller's classes (a
+  // size override like size-10 included), and the face fills it, so the ring follows the face.
+  const wrapped = Boolean(shown || computer);
+  const own = wrapped ? undefined : className;
+  const faceSize = wrapped ? "size-full" : SIZES[size];
   let face;
   if (agentId === null) {
     face = (
-      <span aria-hidden="true" className={cn(DISC, "bg-inset text-muted ring-1 ring-inset ring-line", SIZES[size], own)}>
+      <span aria-hidden="true" className={cn(DISC, "bg-inset text-muted ring-1 ring-inset ring-line", faceSize, own)}>
         <MessageSquare size={ICONS[size]} />
       </span>
     );
   } else if (picture) {
     // A local object URL (the bytes sit behind the session), so next/image has nothing to optimise.
     // eslint-disable-next-line @next/next/no-img-element
-    face = <img src={picture} alt="" aria-hidden="true" draggable={false} className={cn("shrink-0 select-none rounded-full bg-inset object-cover", SIZES[size], own)} />;
+    face = <img src={picture} alt="" aria-hidden="true" draggable={false} className={cn("shrink-0 select-none rounded-full bg-inset object-cover", faceSize, own)} />;
   } else {
     face = (
       <span
         aria-hidden="true"
         style={{ backgroundColor: identityVar(agentId), backgroundImage: identityGradient(identityIndex(agentId)) }}
-        className={cn(DISC, LIT, "text-white", SIZES[size], own)}
+        className={cn(DISC, LIT, EDGE_RING, "text-white", faceSize, own)}
       >
         <Letters letters={initialsOf(name)} />
       </span>
     );
   }
-  if (!shown && !computer) return face;
+  if (!wrapped) return face;
   const labelled = Boolean(computer && computerLabel);
   return (
-    <span aria-hidden={labelled ? undefined : "true"} className={cn("relative inline-flex shrink-0", className)}>
+    <span aria-hidden={labelled ? undefined : "true"} className={cn("relative inline-flex shrink-0", SIZES[size], className)}>
       {face}
       {shown && <StatusRing status={shown} size={size} edge={edge} />}
       {computer && (
@@ -232,6 +239,28 @@ export function AvatarPlaceholder({ name, size = "md", className }: { name?: str
       )}
     >
       <Letters letters={letters} />
+    </span>
+  );
+}
+
+// A person's face (you in the sidebar footer, on Profile, a member on Members): the same lit disc
+// as an agent's, one initial in the display face on an identity gradient picked from their name, or
+// the picture they uploaded. One recipe, so the same person looks the same on every screen, and
+// never in the brand's accent (that reads as the brand, not a person). Decorative: the name is
+// always printed beside it. Size it with a size-* class.
+export function PersonAvatar({ name, picture, className }: { name?: string | null; picture?: string | null; className?: string }) {
+  if (picture) {
+    // eslint-disable-next-line @next/next/no-img-element
+    return <img src={picture} alt="" aria-hidden="true" draggable={false} className={cn("size-8 shrink-0 select-none rounded-full bg-inset object-cover", className)} />;
+  }
+  const index = identityIndex((name ?? "").trim().toLowerCase() || "?");
+  return (
+    <span
+      aria-hidden="true"
+      style={{ backgroundColor: `var(--identity-${index + 1})`, backgroundImage: identityGradient(index) }}
+      className={cn(DISC, LIT, EDGE_RING, "size-8 text-white", className)}
+    >
+      <Letters letters={initialOf(name)} />
     </span>
   );
 }

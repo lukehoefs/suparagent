@@ -47,13 +47,27 @@ export const SIZES: Record<ButtonSize, string> = {
 };
 
 // One look for every text control: a 1 px line-field edge (3:1 on every ground a field sits on,
-// WCAG 1.4.11) on the raised fill with a faint inner shade, darker on hover. Focus draws the focus
-// colour on the edge and a 3 px halo around it, in place of the page's outline; aria-invalid draws
+// WCAG 1.4.11) on the raised fill with a faint inner shade, darker on hover. Focus draws a 2 px edge
+// in the focus colour (the border plus a 1 px shadow, 3:1 or more on every ground, so the cue never
+// rests on the faint halo alone) and a 3 px halo around it, in place of the page's outline; aria-invalid draws
 // the danger edge and halo (the message under the field says what to fix). A disabled field is the
 // inset well with a faint value. 16 px on touch screens stops iOS zooming on focus.
 export const CONTROL =
   "w-full rounded-field border border-line-field bg-raised px-3 py-2 text-sm text-ink placeholder:text-faint inset-shadow-[0_1px_1px_rgb(0_0_0/0.03)] " +
   "transition-[border-color,box-shadow,background-color] duration-(--dur-fast) ease-(--ease-ui) hover:border-faint " +
-  "focus-visible:border-focus focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-(--focus-halo) " +
+  "focus-visible:border-focus focus-visible:shadow-[0_0_0_1px_var(--focus)] focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-(--focus-halo) " +
   "aria-[invalid=true]:border-danger aria-[invalid=true]:ring-3 aria-[invalid=true]:ring-(--danger-halo) " +
   "disabled:cursor-not-allowed disabled:border-line-strong disabled:bg-inset disabled:text-faint touch:text-base";
+
+// The chosen row in a list or nav (a selected result, the open conversation, the settings page you
+// are on, a selected file): the iris accent-bg with its label in ink (ink and ink-muted hold 4.5:1
+// on it, scripts/check-contrast.mjs), dE 3.8 from a hovered row, so it never reads as hover.
+export const SELECTED = "bg-accent-bg text-ink";
+
+// The active option in a listbox or the command palette (design type-and-scales section 7): the
+// accent at 15% with its label in accent-text.
+export const SELECTED_OPTION = "bg-(--select-tint) text-accent-text";
+
+// The amber wash of a card that waits on you (an approval in chat, on Today, and the sign-in's
+// picture of one): the warning-bg at 60% fading out by three quarters down, over the raised fill.
+export const WAITING_WASH = "bg-[linear-gradient(180deg,color-mix(in_srgb,var(--warning-bg)_60%,transparent),transparent_75%)]";
