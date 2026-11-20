@@ -46,9 +46,11 @@ async def read_page(page_id: str, rt=Depends(get_runtime)):
 
 @router.get("/history")
 async def read_history(rt=Depends(get_runtime)):
+    """The saved versions, newest first, each with its colour overrides, and the app's own
+    colours (`defaults`, per mode) that a version's overrides sit on."""
     async with rt.session() as db:
         rows = await ui.history(db, rt.owner_id, limit=ui.KEEP)
-    return {"revisions": [ui.revision_out(r) for r in rows]}
+    return {"revisions": [ui.revision_out(r) for r in rows], "defaults": ui.THEME_DEFAULTS}
 
 
 @router.post("/restore")

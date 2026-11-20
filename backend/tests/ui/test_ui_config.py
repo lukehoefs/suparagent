@@ -137,6 +137,41 @@ async def test_save_history_undo_and_reset(sessions, owner):
         assert (await client.post("/api/v1/ui-config/restore", json={"revision_id": 999999999})).status_code == 409
 
 
+async def test_history_shows_each_versions_colours_and_the_apps_own(sessions, owner):
+    async with sessions() as db:
+        blue = ui.set_theme(ui.empty(), "light", {"accent": "#1d4ed8", "accent-text": "#1d4ed8"})[0]
+        await ui.save(db, owner, blue, summary="blue", source="agent", actor="Hoefs")
+        both = ui.set_theme(blue, "dark", {"accent-text": "#93c5fd"})[0]
+        await ui.save(db, owner, both, summary="dark too", source="agent", actor="Hoefs")
+        await ui.save(db, owner, ui.save_page(both, "sales", "Sales", "<p>x</p>")[0], summary="page",
+                      source="agent", actor="Hoefs")
+        await db.commit()
+
+    async with _client(sessions, owner) as client:
+        await client.post("/api/v1/ui-config/restore", json={"revision_id": 0})
+        body = (await client.get("/api/v1/ui-config/history")).json()
+    newest_first = [(r["summary"], r["theme"], r["pages"]) for r in body["revisions"]]
+    assert newest_first == [
+        ("Back to the default look", {"light": {}, "dark": {}}, 0),
+        ("page", {"light": {"accent": "#1d4ed8", "accent-text": "#1d4ed8"}, "dark": {"accent-text": "#93c5fd"}}, 1),
+        ("dark too", {"light": {"accent": "#1d4ed8", "accent-text": "#1d4ed8"}, "dark": {"accent-text": "#93c5fd"}}, 0),
+        ("blue", {"light": {"accent": "#1d4ed8", "accent-text": "#1d4ed8"}, "dark": {}}, 0),
+    ]
+    # Every field a version had before is still there, with the same meaning.
+    for revision in body["revisions"]:
+        assert {"id", "summary", "source", "actor", "agent_id", "restored_from", "created_at", "pages"} <= set(revision)
+    # The app's own colours that the overrides sit on, for both modes and every token an agent may set.
+    assert body["defaults"] == ui.THEME_DEFAULTS
+    assert set(body["defaults"]["light"]) == set(body["defaults"]["dark"]) == set(ui.THEME_TOKENS)
+
+
+def test_a_version_saved_without_a_theme_still_lists_with_empty_colours():
+    row = UiRevision(id=7, owner_id="x", summary="old", source="agent", actor="A", config={"pages": []})
+    assert ui.revision_out(row)["theme"] == {"light": {}, "dark": {}}
+    row.config = None
+    assert ui.revision_out(row)["theme"] == {"light": {}, "dark": {}} and ui.revision_out(row)["pages"] == 0
+
+
 async def test_an_owner_never_sees_another_owners_look(sessions, owner):
     other = "od_rt_" + uuid4().hex
     async with sessions() as db:

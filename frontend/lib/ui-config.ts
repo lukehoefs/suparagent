@@ -14,7 +14,13 @@ export type UiConfigResponse = { version: number | null; config: UiConfig };
 export type UiRevision = {
   id: number; summary: string; source: "agent" | "person" | "restore" | string; actor: string;
   agent_id: number | null; restored_from: number | null; created_at: string | null; pages: number;
+  // That version's colour overrides per mode (token -> hex; empty where it kept the app's own).
+  // Absent from older servers.
+  theme?: UiConfig["theme"];
 };
+// GET /ui-config/history. `defaults` (newer servers) are the app's own colours per mode, for every
+// token an agent may set (backend THEME_DEFAULTS), that a version's overrides sit on.
+export type UiHistoryResponse = { revisions: UiRevision[]; defaults?: UiConfig["theme"] };
 
 export const EMPTY_UI_CONFIG: UiConfig = {
   theme: { light: {}, dark: {} },
