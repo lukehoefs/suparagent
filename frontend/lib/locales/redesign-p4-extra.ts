@@ -25,6 +25,11 @@ const en = {
   "composer.mic.insecure": "Voice typing needs a secure (https) connection and a browser that can record.",
   "composer.mic.unavailable": "Voice typing isn’t set up on this server.",
   "composer.mic.recording": "Recording, {time}",
+  "liveComputer.reconnecting": "Reconnecting…",
+  "liveComputer.dropped": "The live view dropped",
+  "liveComputer.unavailable": "Can’t open the live view",
+  "liveComputer.retryIn": "Trying again in {seconds} s",
+  "liveComputer.tryNow": "Try now",
 } as const;
 type Keys = keyof typeof en;
 
@@ -49,6 +54,11 @@ const de: Record<Keys, string> = {
   "composer.mic.insecure": "Diktieren braucht eine sichere (https-)Verbindung und einen Browser, der aufnehmen kann.",
   "composer.mic.unavailable": "Diktieren ist auf diesem Server nicht eingerichtet.",
   "composer.mic.recording": "Aufnahme, {time}",
+  "liveComputer.reconnecting": "Neu verbinden…",
+  "liveComputer.dropped": "Die Live-Ansicht wurde unterbrochen",
+  "liveComputer.unavailable": "Die Live-Ansicht lässt sich nicht öffnen",
+  "liveComputer.retryIn": "Neuer Versuch in {seconds} s",
+  "liveComputer.tryNow": "Jetzt versuchen",
 };
 const es: Record<Keys, string> = {
   "liveComputer.none": "Este agente no tiene un ordenador en la nube que mostrar.",
@@ -71,6 +81,11 @@ const es: Record<Keys, string> = {
   "composer.mic.insecure": "El dictado necesita una conexión segura (https) y un navegador que pueda grabar.",
   "composer.mic.unavailable": "El dictado no está configurado en este servidor.",
   "composer.mic.recording": "Grabando, {time}",
+  "liveComputer.reconnecting": "Reconectando…",
+  "liveComputer.dropped": "La vista en directo se ha cortado",
+  "liveComputer.unavailable": "No se puede abrir la vista en directo",
+  "liveComputer.retryIn": "Se volverá a intentar en {seconds} s",
+  "liveComputer.tryNow": "Intentar ahora",
 };
 const fr: Record<Keys, string> = {
   "liveComputer.none": "Cet agent n’a pas d’ordinateur cloud à afficher.",
@@ -93,6 +108,11 @@ const fr: Record<Keys, string> = {
   "composer.mic.insecure": "La dictée nécessite une connexion sécurisée (https) et un navigateur capable d’enregistrer.",
   "composer.mic.unavailable": "La dictée n’est pas configurée sur ce serveur.",
   "composer.mic.recording": "Enregistrement, {time}",
+  "liveComputer.reconnecting": "Reconnexion…",
+  "liveComputer.dropped": "La vue en direct s’est interrompue",
+  "liveComputer.unavailable": "Impossible d’ouvrir la vue en direct",
+  "liveComputer.retryIn": "Nouvel essai dans {seconds} s",
+  "liveComputer.tryNow": "Réessayer maintenant",
 };
 const it: Record<Keys, string> = {
   "liveComputer.none": "Questo agente non ha un computer cloud da mostrare.",
@@ -115,6 +135,11 @@ const it: Record<Keys, string> = {
   "composer.mic.insecure": "La dettatura richiede una connessione sicura (https) e un browser che possa registrare.",
   "composer.mic.unavailable": "La dettatura non è configurata su questo server.",
   "composer.mic.recording": "Registrazione, {time}",
+  "liveComputer.reconnecting": "Riconnessione…",
+  "liveComputer.dropped": "La vista dal vivo si è interrotta",
+  "liveComputer.unavailable": "Impossibile aprire la vista dal vivo",
+  "liveComputer.retryIn": "Nuovo tentativo tra {seconds} s",
+  "liveComputer.tryNow": "Riprova ora",
 };
 const ja: Record<Keys, string> = {
   "liveComputer.none": "このエージェントには表示できるクラウドコンピューターがありません。",
@@ -137,6 +162,11 @@ const ja: Record<Keys, string> = {
   "composer.mic.insecure": "音声入力には安全な (https) 接続と録音できるブラウザーが必要です。",
   "composer.mic.unavailable": "このサーバーでは音声入力が設定されていません。",
   "composer.mic.recording": "録音中、{time}",
+  "liveComputer.reconnecting": "再接続しています…",
+  "liveComputer.dropped": "ライブ表示が切れました",
+  "liveComputer.unavailable": "ライブ表示を開けません",
+  "liveComputer.retryIn": "{seconds} 秒後にもう一度試します",
+  "liveComputer.tryNow": "今すぐ試す",
 };
 const ko: Record<Keys, string> = {
   "liveComputer.none": "이 에이전트에는 표시할 클라우드 컴퓨터가 없습니다.",
@@ -159,6 +189,11 @@ const ko: Record<Keys, string> = {
   "composer.mic.insecure": "음성 입력에는 보안(https) 연결과 녹음이 가능한 브라우저가 필요합니다.",
   "composer.mic.unavailable": "이 서버에는 음성 입력이 설정되어 있지 않습니다.",
   "composer.mic.recording": "녹음 중, {time}",
+  "liveComputer.reconnecting": "다시 연결하는 중…",
+  "liveComputer.dropped": "실시간 화면 연결이 끊겼습니다",
+  "liveComputer.unavailable": "실시간 화면을 열 수 없습니다",
+  "liveComputer.retryIn": "{seconds}초 후 다시 시도합니다",
+  "liveComputer.tryNow": "지금 시도",
 };
 const nl: Record<Keys, string> = {
   "liveComputer.none": "Deze agent heeft geen cloudcomputer om te tonen.",
@@ -181,6 +216,11 @@ const nl: Record<Keys, string> = {
   "composer.mic.insecure": "Dicteren heeft een beveiligde (https-)verbinding en een browser die kan opnemen nodig.",
   "composer.mic.unavailable": "Dicteren is niet ingesteld op deze server.",
   "composer.mic.recording": "Opnemen, {time}",
+  "liveComputer.reconnecting": "Opnieuw verbinden…",
+  "liveComputer.dropped": "De live weergave is weggevallen",
+  "liveComputer.unavailable": "De live weergave kan niet worden geopend",
+  "liveComputer.retryIn": "Nieuwe poging over {seconds} s",
+  "liveComputer.tryNow": "Nu proberen",
 };
 const pl: Record<Keys, string> = {
   "liveComputer.none": "Ten agent nie ma komputera w chmurze do pokazania.",
@@ -203,6 +243,11 @@ const pl: Record<Keys, string> = {
   "composer.mic.insecure": "Dyktowanie wymaga bezpiecznego połączenia (https) i przeglądarki, która może nagrywać.",
   "composer.mic.unavailable": "Dyktowanie nie jest skonfigurowane na tym serwerze.",
   "composer.mic.recording": "Nagrywanie, {time}",
+  "liveComputer.reconnecting": "Ponowne łączenie…",
+  "liveComputer.dropped": "Podgląd na żywo został przerwany",
+  "liveComputer.unavailable": "Nie można otworzyć podglądu na żywo",
+  "liveComputer.retryIn": "Ponowna próba za {seconds} s",
+  "liveComputer.tryNow": "Spróbuj teraz",
 };
 const pt: Record<Keys, string> = {
   "liveComputer.none": "Este agente não tem um computador na nuvem para mostrar.",
@@ -225,6 +270,11 @@ const pt: Record<Keys, string> = {
   "composer.mic.insecure": "O ditado precisa de uma conexão segura (https) e de um navegador que grave.",
   "composer.mic.unavailable": "O ditado não está configurado neste servidor.",
   "composer.mic.recording": "Gravando, {time}",
+  "liveComputer.reconnecting": "Reconectando…",
+  "liveComputer.dropped": "A visualização ao vivo caiu",
+  "liveComputer.unavailable": "Não foi possível abrir a visualização ao vivo",
+  "liveComputer.retryIn": "Tentando de novo em {seconds} s",
+  "liveComputer.tryNow": "Tentar agora",
 };
 const ru: Record<Keys, string> = {
   "liveComputer.none": "У этого агента нет облачного компьютера для показа.",
@@ -247,6 +297,11 @@ const ru: Record<Keys, string> = {
   "composer.mic.insecure": "Для голосового ввода нужно защищённое (https) соединение и браузер, умеющий записывать звук.",
   "composer.mic.unavailable": "Голосовой ввод не настроен на этом сервере.",
   "composer.mic.recording": "Запись, {time}",
+  "liveComputer.reconnecting": "Переподключение…",
+  "liveComputer.dropped": "Прямой показ прервался",
+  "liveComputer.unavailable": "Не удаётся открыть прямой показ",
+  "liveComputer.retryIn": "Повтор через {seconds} с",
+  "liveComputer.tryNow": "Повторить сейчас",
 };
 const tr: Record<Keys, string> = {
   "liveComputer.none": "Bu ajanın gösterilecek bir bulut bilgisayarı yok.",
@@ -269,6 +324,11 @@ const tr: Record<Keys, string> = {
   "composer.mic.insecure": "Sesle yazma, güvenli (https) bir bağlantı ve kayıt yapabilen bir tarayıcı gerektirir.",
   "composer.mic.unavailable": "Sesle yazma bu sunucuda kurulu değil.",
   "composer.mic.recording": "Kaydediliyor, {time}",
+  "liveComputer.reconnecting": "Yeniden bağlanıyor…",
+  "liveComputer.dropped": "Canlı görüntü kesildi",
+  "liveComputer.unavailable": "Canlı görüntü açılamıyor",
+  "liveComputer.retryIn": "{seconds} sn içinde yeniden denenecek",
+  "liveComputer.tryNow": "Şimdi dene",
 };
 const zh: Record<Keys, string> = {
   "liveComputer.none": "这个智能体没有可显示的云端电脑。",
@@ -291,6 +351,11 @@ const zh: Record<Keys, string> = {
   "composer.mic.insecure": "语音输入需要安全 (https) 连接和能录音的浏览器。",
   "composer.mic.unavailable": "此服务器未设置语音输入。",
   "composer.mic.recording": "正在录音，{time}",
+  "liveComputer.reconnecting": "正在重新连接…",
+  "liveComputer.dropped": "实时画面已中断",
+  "liveComputer.unavailable": "无法打开实时画面",
+  "liveComputer.retryIn": "{seconds} 秒后重试",
+  "liveComputer.tryNow": "立即重试",
 };
 
 export const redesignP4Messages = { en, de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, zh };

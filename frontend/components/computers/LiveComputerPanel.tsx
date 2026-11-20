@@ -33,19 +33,22 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { InspectorCollapsed } from "@/components/shell/Inspector";
 import { RemoteScreen, RemoteStatusPill } from "./RemoteScreen";
 import { useFullscreen } from "./useFullscreen";
-import { useRemoteScreenshot } from "./useRemoteScreenshot";
 import { useRemoteViewer } from "./useRemoteViewer";
+import { useScreenPicture } from "./useScreenPicture";
 
 const LIST_EVERY_MS = 30_000;
 const BODY = "flex flex-col gap-3.5";
 
 export function LiveComputerPanel({
   agentId,
+  computerId,
   agentName,
   onControlChange,
   className,
 }: {
   agentId: number;
+  // The computer as the agent list already knows it: its kept picture shows while its details load.
+  computerId?: number | null;
   agentName: string;
   onControlChange?: (held: boolean) => void;
   className?: string;
@@ -58,6 +61,9 @@ export function LiveComputerPanel({
   const refresh = useCallback(() => setTick((n) => n + 1), []);
   // A list read that overlaps Take control or Hand back is dropped: it may carry the state from before.
   const [clock] = useState(createChangeClock);
+  // Last frame first: the picture this page already holds of the computer (the screen cache), read
+  // only from memory here, stands in for the screen skeleton until the computer's details arrive.
+  const kept = useScreenPicture({ source: "remote", id: computerId ?? 0, active: false });
   const held = computer ? computer.human_control : null;
   const heard = useRef(onControlChange);
   useEffect(() => { heard.current = onControlChange; }, [onControlChange]);
@@ -93,7 +99,13 @@ export function LiveComputerPanel({
         ) : (
           <div role="status" className="flex flex-col gap-3.5">
             <span className="sr-only">{t("computers.loading")}</span>
-            <Skeleton className="aspect-[16/10] w-full rounded-field" />
+            {kept.url ? (
+              // A local object URL from the screen cache, so next/image has nothing to optimise.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={kept.url} alt="" className="aspect-[16/10] w-full rounded-field border border-line bg-black object-contain" />
+            ) : (
+              <Skeleton className="aspect-[16/10] w-full rounded-field" />
+            )}
             <Skeleton className="h-6 w-32 rounded-full" />
             <Skeleton className="h-9 w-full" />
           </div>
@@ -129,9 +141,12 @@ function Loaded({
   // Folded to the panel's icon strip, nobody sees the screen: let the stream go until it shows again.
   const collapsed = useContext(InspectorCollapsed);
   const viewer = useRemoteViewer({ computerId: computer.id, mode, enabled: computer.live_view && !collapsed, onControlLost: onRefresh });
-  const broken = viewer.status === "failed" || viewer.status === "lost";
-  // The last picture stands in while the live view cannot be shown.
-  const picture = useRemoteScreenshot(computer.id, online && (!computer.live_view || broken));
+  // Last frame first, then live: the picture kept from this computer's last view or read (the screen
+  // cache) shows at once under "Connecting…", and fresh ones are read while the live view has none of
+  // its own (connecting, dropped, or no live view at all) and the panel is not folded to its strip.
+  // Offline, the placeholder says why instead.
+  const screenPicture = useScreenPicture({ source: "remote", id: computer.id, active: online && !collapsed && viewer.status !== "live" });
+  const picture = online ? screenPicture.url : null;
   const screen = useRef<HTMLDivElement>(null);
   const fullscreen = useFullscreen(screen);
 

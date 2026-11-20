@@ -1490,7 +1490,7 @@ export function ChatApp() {
       solid: true,
       inline: livePanelInline,
       onClose: closeLive,
-      body: <LiveComputerPanel key={remoteAgent.id} agentId={remoteAgent.id} agentName={remoteAgent.name} onControlChange={(held) => setRemoteControl(remoteAgent.id, held)} />,
+      body: <LiveComputerPanel key={remoteAgent.id} agentId={remoteAgent.id} computerId={remoteAgent.remote_computer?.id} agentName={remoteAgent.name} onControlChange={(held) => setRemoteControl(remoteAgent.id, held)} />,
     } : null;
 
   return (
