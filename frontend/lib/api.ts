@@ -1636,6 +1636,8 @@ export const api = {
   releaseBrowserControl: (agentId: number, leaseId: string) => request<ControlSnapshot>(`/agents/${agentId}/browser/control`, { method: "POST", keepalive: true, body: JSON.stringify({ action: "release", lease_id: leaseId }) }),
   browserControlHeartbeat: (agentId: number, leaseId: string) => request<void>(`/agents/${agentId}/browser/control/heartbeat`, { method: "POST", body: JSON.stringify({ lease_id: leaseId }) }),
   computerScreenshot: (id: number) => requestBlobUrl(`/computers/${id}/screenshot`),
+  // The same picture as bytes, for the screen cache (lib/screen-cache.ts), which makes its own addresses.
+  computerScreenshotBlob: (id: number, signal?: AbortSignal) => requestBlob(`/computers/${id}/screenshot`, signal),
   createAgentComputer: (agentId: number, settings: ComputerSettings & { provider?: "docker" | "muapi" | "boat"; kind?: ComputerKind; start?: boolean } = {}) =>
     request<Computer>(`/agents/${agentId}/computer`, { method: "POST", body: JSON.stringify(settings) }),
 
@@ -2082,10 +2084,14 @@ async function requestForm<T>(path: string, body: FormData, signal?: AbortSignal
   return (await res.json()) as T;
 }
 
-async function requestBlobUrl(path: string): Promise<string> {
-  const res = await fetch(`${API_BASE}${path}`, { credentials: "include" });
+async function requestBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await fetch(`${API_BASE}${path}`, { credentials: "include", signal });
   if (!res.ok) throw await errorFrom(res);
-  return URL.createObjectURL(await res.blob());
+  return res.blob();
+}
+
+async function requestBlobUrl(path: string): Promise<string> {
+  return URL.createObjectURL(await requestBlob(path));
 }
 
 export { ApiError };

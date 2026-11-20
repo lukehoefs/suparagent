@@ -2,6 +2,7 @@
 import { request, setCsrfToken } from "./api";
 import type { PairingScope } from "./access-label";
 import type { AuthStatus, Device, PairingCode, SessionInfo } from "./session";
+import { swr } from "./swr";
 
 function remember(session: SessionInfo): SessionInfo {
   setCsrfToken(session.csrf_token);
@@ -25,6 +26,8 @@ export const auth = {
       await request<void>("/auth/logout", { method: "POST" });
     } finally {
       setCsrfToken(null);
+      // What this person read must not show to whoever signs in next in this tab.
+      swr.clear();
     }
   },
   pair: async (code: string, label: string) => {

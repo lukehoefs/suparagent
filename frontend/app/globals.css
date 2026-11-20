@@ -513,3 +513,14 @@ body::before {
     display: none;
   }
 }
+
+/* ---- Redesign foundation: toast exit (components/ui/Toast.tsx) ----
+   A toast leaves through this keyframe, not an opacity-0 utility (lib/touch-actions.test.mjs), and
+   its end removes it. Kept apart from the token blocks at the top, which Phase 1 owns. Under reduced
+   motion the global rule above shortens it to nothing. */
+@theme inline {
+  --animate-toast-out: toast-out var(--dur-fast) var(--ease-ui) forwards;
+}
+@keyframes toast-out {
+  to { opacity: 0; transform: translateY(4px) scale(0.98); }
+}

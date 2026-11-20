@@ -45,6 +45,14 @@ import { statesMessages } from "./locales/states-extra.ts";
 import { plannerEditorMessages } from "./locales/planner-editor-extra.ts";
 import { polishStatesMessages } from "./locales/polish-states-extra.ts";
 import { approvalRulesMessages } from "./locales/approval-rules-extra.ts";
+import { redesignSharedMessages } from "./locales/redesign-shared-extra.ts";
+import { redesignP1Messages } from "./locales/redesign-p1-extra.ts";
+import { redesignP2Messages } from "./locales/redesign-p2-extra.ts";
+import { redesignP3Messages } from "./locales/redesign-p3-extra.ts";
+import { redesignP4Messages } from "./locales/redesign-p4-extra.ts";
+import { redesignP5Messages } from "./locales/redesign-p5-extra.ts";
+import { redesignP6Messages } from "./locales/redesign-p6-extra.ts";
+import { redesignP7Messages } from "./locales/redesign-p7-extra.ts";
 
 export const en = {
   "theme.label": "Theme",
@@ -1197,7 +1205,7 @@ const catalogs: Record<Locale, Partial<Record<MessageKey, string>>> = {
 };
 
 type SupplementalCatalog = Record<Locale, Record<string, string>>;
-const supplementalCatalogs = [agentTeamMessages, knowledgeRoutinesMessages, appSettingsMessages, agentsShellMessages, agentsRosterMessages, agentsNewMessages, agentsEditMessages, agentsBlueprintsMessages, agentsModelMessages, agentsToolsMessages, agentsProfileMessages, agentsAutomationMessages, agentModeMessages, approvalCardMessages, computersMessages, sidebarMessages, todayMessages, tasksMessages, resultsMessages, permissionsMessages, appsMessages, routinesMessages, workspaceSettingsMessages, paletteMessages, signinMessages, statesMessages, plannerEditorMessages, chatPageMessages, uiCustomMessages, inspectorMessages, layoutPolishMessages, chatPolishMessages, polishStatesMessages, approvalRulesMessages] as unknown as SupplementalCatalog[];
+const supplementalCatalogs = [agentTeamMessages, knowledgeRoutinesMessages, appSettingsMessages, agentsShellMessages, agentsRosterMessages, agentsNewMessages, agentsEditMessages, agentsBlueprintsMessages, agentsModelMessages, agentsToolsMessages, agentsProfileMessages, agentsAutomationMessages, agentModeMessages, approvalCardMessages, computersMessages, sidebarMessages, todayMessages, tasksMessages, resultsMessages, permissionsMessages, appsMessages, routinesMessages, workspaceSettingsMessages, paletteMessages, signinMessages, statesMessages, plannerEditorMessages, chatPageMessages, uiCustomMessages, inspectorMessages, layoutPolishMessages, chatPolishMessages, polishStatesMessages, approvalRulesMessages, redesignSharedMessages, redesignP1Messages, redesignP2Messages, redesignP3Messages, redesignP4Messages, redesignP5Messages, redesignP6Messages, redesignP7Messages] as unknown as SupplementalCatalog[];
 const writableCatalogs = catalogs as unknown as Record<Locale, Record<string, string>>;
 for (const locale of LOCALES) {
   for (const supplemental of supplementalCatalogs) {
