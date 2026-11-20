@@ -60,7 +60,7 @@ export function AppearanceSettings() {
   return (
     <div className="flex flex-col gap-6">
       {/* Light or dark first: this is where people look for it. */}
-      <ThemeCard />
+      <ThemeCard title={t("theme.label")} />
       <SettingsCard
         title={t("uiCustom.title")}
         description={t("uiCustom.description")}
