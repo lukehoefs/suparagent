@@ -10,10 +10,9 @@ import { can } from "@/lib/permissions";
 import { isComputerTool, toolLabel } from "@/lib/computers";
 import { cn } from "@/lib/cn";
 import { turnUsageText } from "@/lib/everyday";
-import { compactedLabel, recalledLabel } from "@/lib/memory";
 import type { TranscriptItem } from "@/lib/transcript";
 import { useLanguageChoice, useT } from "@/lib/use-i18n";
-import { toolRunSummary } from "@/lib/transcript-view";
+import { noiseEvents, noiseSummary, toolRunSummary, type KeepAliveEvent, type NoiseEvent } from "@/lib/transcript-view";
 import { endedTurnKeys, failedTurnCopy, formatToolDuration, isAddress, toolArgument, toolDurationMs, toolResultCount } from "@/lib/chat-page";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { Banner } from "@/components/ui/Banner";
@@ -771,15 +770,6 @@ export function TurnEnd({
   );
 }
 
-export function SessionReset({ item }: { item: Item<"session_reset"> }) {
-  return (
-    <p className="border-y border-dashed border-line py-2 text-center text-xs text-muted">
-      {item.message ||
-        "The engine's session for this conversation was reset. The messages above are shown for reference only."}
-    </p>
-  );
-}
-
 // Marks a call that runs in the agent's computer rather than on this machine.
 function ComputerBadge() {
   const t = useT();
@@ -793,31 +783,96 @@ function ComputerBadge() {
   );
 }
 
-// What recall put in front of the person's message. Always shown, so nothing
-// the engine was given is hidden (docs/MEMORY.md).
-export function RecalledChip({ item }: { item: Item<"recalled"> }) {
+// ------------------------------------------------------------------------------ system noise
+// What the app did by itself (design: "› 3 system events · cache keep-alive ok"): one dim row that
+// opens to show each event. Nothing is hidden: a reset session, a summary of earlier messages, a
+// switch to the fallback engine and what recall gave the agent each keep their full text inside.
+
+type Translate = ReturnType<typeof useT>;
+
+const NOISE_KIND_KEY: Record<string, string> = {
+  keep_alive: "transcript.noise.keepAlive",
+  session_reset: "transcript.noise.sessionReset",
+  compacted: "transcript.noise.compacted",
+  engine_switched: "transcript.noise.engineSwitchedShort",
+  recalled: "transcript.noise.recalled",
+};
+
+function keepAliveLine(event: KeepAliveEvent, t: Translate): string {
+  if (event.ended === null) return t("transcript.noise.keepAliveRunning");
+  const reply = event.reply.replace(/\s+/g, " ").trim();
+  if (event.ended !== "completed" || !reply) return t("transcript.noise.keepAliveUnfinished");
+  return t("transcript.noise.keepAliveAnswered", { text: reply.length > 60 ? `${reply.slice(0, 59)}…` : reply });
+}
+
+function engineLine(item: Item<"engine_switched">, t: Translate): string {
+  return item.model
+    ? t("transcript.noise.engineSwitchedModel", { from: item.from, to: item.to, model: item.model })
+    : t("transcript.noise.engineSwitched", { from: item.from, to: item.to });
+}
+
+function recalledLine(item: Item<"recalled">, t: Translate): string {
+  const n = item.notes.length + item.conversations.length;
+  return n === 1 ? t("transcript.noise.recalledOne") : t("transcript.noise.recalledCount", { n });
+}
+
+// One event's own line: what the collapsed row says when it holds a single event.
+function noiseLine(event: NoiseEvent<TranscriptItem>, t: Translate): string {
+  switch (event.kind) {
+    case "keep_alive":
+      return keepAliveLine(event, t);
+    case "engine_switched":
+      return engineLine(event.item as Item<"engine_switched">, t);
+    case "recalled":
+      return recalledLine(event.item as Item<"recalled">, t);
+    default:
+      return t(NOISE_KIND_KEY[event.kind]);
+  }
+}
+
+function CompactedEvent({ item }: { item: Item<"compacted"> }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
+  const body = item.folded > 1 ? t("transcript.noise.compactedBody", { n: item.folded })
+    : item.folded === 1 ? t("transcript.noise.compactedBodyOne") : t("transcript.noise.compactedBodyNone");
   return (
-    <div className="self-end text-xs text-muted">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="cursor-pointer rounded-full border border-line px-2.5 py-0.5 hover:bg-hover"
-      >
-        🧠 {recalledLabel(item.notes.length, item.conversations.length)}
-      </button>
-      {open && (
-        <ul className="mt-1 max-w-xl space-y-1 rounded-field border border-line bg-raised p-2 text-left">
-          <li className="text-muted">Background for the agent, not instructions. It grants no permission.</li>
-          {item.notes.map((n, i) => (
-            <li key={`n${i}`}>
-              <span className="font-mono">memory/{n.name}</span>: {n.snippet}
+    <div className="flex flex-col gap-1">
+      <p className="font-medium text-ink">{t("transcript.noise.compacted")}</p>
+      <p>
+        {body}
+        {item.writtenBy && ` ${t("transcript.noise.compactedBy", { model: item.writtenBy })}`}
+      </p>
+      {item.summary && (
+        <>
+          <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="cursor-pointer self-start text-accent-text underline underline-offset-2 hover:text-ink touch:min-h-11">
+            {open ? t("transcript.noise.hideSummary") : t("transcript.noise.showSummary")}
+          </button>
+          {open && <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-field bg-code p-2.5 font-mono text-xs text-ink">{item.summary}</pre>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function RecalledEvent({ item }: { item: Item<"recalled"> }) {
+  const t = useT();
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="font-medium text-ink">{recalledLine(item, t)}</p>
+      <p className="text-faint">{t("transcript.noise.recalledHint")}</p>
+      {(item.notes.length > 0 || item.conversations.length > 0) && (
+        <ul className="flex flex-col gap-1">
+          {item.notes.map((note, i) => (
+            <li key={`n${i}`} className="break-words">
+              <span className="font-mono text-ink">memory/{note.name}</span>: {note.snippet}
             </li>
           ))}
-          {item.conversations.map((c, i) => (
-            <li key={`c${i}`}>
-              <span className="font-medium">“{c.title || "untitled"}”</span>
-              {c.at ? ` (${c.at.slice(0, 10)})` : ""}, {c.role === "user" ? "you said" : "the agent said"}: {c.snippet}
+          {item.conversations.map((passage, i) => (
+            <li key={`c${i}`} className="break-words">
+              <span className="font-medium text-ink">{passage.title || t("transcript.noise.untitled")}</span>
+              {passage.at && <span className="tabular-nums text-faint"> · {passage.at.slice(0, 10)}</span>}
+              {" · "}
+              {t(passage.role === "user" ? "transcript.noise.youSaid" : "transcript.noise.agentSaid")}: {passage.snippet}
             </li>
           ))}
         </ul>
@@ -826,31 +881,85 @@ export function RecalledChip({ item }: { item: Item<"recalled"> }) {
   );
 }
 
-// The turn moved to the agent's fallback engine: always shown, never silent.
-export function EngineSwitched({ item }: { item: Item<"engine_switched"> }) {
-  return (
-    <div role="status" className="rounded-card border border-warning/50 bg-warning/10 px-3.5 py-2.5 text-xs">
-      <p className="font-medium text-ink">
-        Switched engine: {item.from} → {item.to}
-        {item.model ? ` (${item.model})` : ""}
-      </p>
-      {item.message && <p className="mt-1 whitespace-pre-wrap break-words text-muted">{item.message}</p>}
-    </div>
-  );
+function NoiseEventView({ event }: { event: NoiseEvent<TranscriptItem> }) {
+  const t = useT();
+  switch (event.kind) {
+    case "keep_alive": {
+      const time = formatMessageTime(event.ts, t);
+      return (
+        <p className="flex min-w-0 gap-2">
+          {time && (
+            <time dateTime={event.ts ?? undefined} title={event.ts ? new Date(event.ts).toLocaleString() : undefined} className="shrink-0 tabular-nums text-faint">
+              {time}
+            </time>
+          )}
+          <span className="min-w-0 break-words">{keepAliveLine(event, t)}</span>
+        </p>
+      );
+    }
+    case "session_reset": {
+      const item = event.item as Item<"session_reset">;
+      return (
+        <div className="flex flex-col gap-1">
+          <p className="font-medium text-ink">{t("transcript.noise.sessionReset")}</p>
+          <p className="break-words">{item.message || t("transcript.noise.sessionResetBody")}</p>
+        </div>
+      );
+    }
+    case "compacted":
+      return <CompactedEvent item={event.item as Item<"compacted">} />;
+    case "engine_switched": {
+      const item = event.item as Item<"engine_switched">;
+      return (
+        <div className="flex flex-col gap-1">
+          <p className="font-medium text-ink">{engineLine(item, t)}</p>
+          {item.message && <p className="whitespace-pre-wrap break-words">{item.message}</p>}
+        </div>
+      );
+    }
+    case "recalled":
+      return <RecalledEvent item={event.item as Item<"recalled">} />;
+  }
 }
 
-// Earlier messages were folded into a summary for the engine.
-export function CompactedMarker({ item }: { item: Item<"compacted"> }) {
+// A run of system events as one dim, expandable row. Its button names what it holds, so a screen
+// reader hears "3 system events, Cache keep-alive" and whether it is open.
+export function SystemNoise({ items }: { items: TranscriptItem[] }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
+  const events = noiseEvents(items);
+  if (events.length === 0) return null;
+  const summary = noiseSummary(events);
+  const title = summary.count === 1 ? noiseLine(events[0], t) : t("transcript.noise.events", { n: summary.count });
+  const kinds = summary.count === 1 ? [] : summary.kinds.map((kind) => t(NOISE_KIND_KEY[kind.kind]));
+  const keepAlive = events.some((event) => event.kind === "keep_alive");
   return (
-    <div className="border-y border-dashed border-line py-2 text-center text-xs text-muted">
-      <p>{compactedLabel(item.folded, item.writtenBy)}</p>
-      {item.summary && (
-        <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-1 cursor-pointer underline">
-          {open ? "Hide the summary" : "Show the summary"}
-        </button>
+    <div className="flex min-w-0 flex-col text-xs text-faint">
+      <button
+        type="button"
+        aria-expanded={open}
+        title={t("transcript.noise.open")}
+        onClick={() => setOpen((on) => !on)}
+        className="-mx-1.5 inline-flex min-h-7 min-w-0 max-w-[calc(100%+0.75rem)] cursor-pointer items-center gap-1.5 self-start rounded-field px-1.5 text-left transition-colors duration-(--dur-fast) hover:bg-hover hover:text-muted touch:min-h-11"
+      >
+        <ChevronRight size={12} strokeWidth={1.75} aria-hidden="true" className={cn("shrink-0 transition-transform duration-(--dur-fast)", open && "rotate-90")} />
+        <span className="min-w-0 truncate">
+          {title}
+          {kinds.length > 0 && <span> · {kinds.join(" · ")}</span>}
+        </span>
+      </button>
+      {open && (
+        <div className="ml-[11px] mt-1 flex flex-col gap-2 border-l border-line py-1 pl-3.5 text-muted">
+          {keepAlive && <p className="animate-list-in text-faint">{t("transcript.noise.keepAliveHint")}</p>}
+          <ul className="flex flex-col gap-2">
+            {events.map((event, index) => (
+              <li key={event.key} className="animate-list-in" style={{ "--list-index": index + 1 } as React.CSSProperties}>
+                <NoiseEventView event={event} />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      {open && <pre className="mt-2 whitespace-pre-wrap break-words text-left font-mono">{item.summary}</pre>}
     </div>
   );
 }

@@ -20,6 +20,16 @@ export type TeamJobItem = { kind: "team_job"; key: string; turnId: number | null
 
 export type NeedsYouItem = { kind: "needs_you"; key: string; turnId: number | null; cardId: string; revision: number; title: string; subtitle: string; emptyText: string; more: number; checkedAt?: string; providerCheckedAt?: string; timeZone?: string; sources?: Record<string, string>; rows: NeedsYouRow[] };
 
+// A turn the app started itself. The backend marks its cache keep-alive ping with
+// `turn.started.system = "cache_keep_warm"` (app/services/cache_keep_warm.py); pings stored before
+// that mark existed are known by their exact prompt, PING_TEXT there.
+export type SystemTurn = "cache_keep_warm";
+export const KEEP_ALIVE_TEXT = "Cache keep-alive. Reply with the single word: ok";
+
+export function systemTurnOf(data: Record<string, unknown>): { system?: SystemTurn } {
+  return data.system === "cache_keep_warm" || data.prompt_text === KEEP_ALIVE_TEXT ? { system: "cache_keep_warm" } : {};
+}
+
 // The member who sent a turn, when the server named one (a workspace shared by several people).
 function personOf(data: Record<string, unknown>): { person?: string } {
   const label = text(record(data.person).label).trim();
@@ -33,7 +43,8 @@ export type TranscriptItem =
   | { kind: "team_setup"; key: string; turnId: number | null; requestId: string; undoAvailable: boolean; rows: { action: string; agentId: number; name: string; changes?: { field: string; before: unknown; after: unknown }[] }[] }
   | { kind: "routine_change"; key: string; turnId: number | null; requestId: string; routineId: number; name: string; action: string; paused: boolean; note: string }
   | { kind: "agent_created"; key: string; turnId: number | null; agentId: number; name: string; title: string }
-  | { kind: "user"; key: string; turnId: number | null; text: string; attachments: AttachmentRef[]; skills?: string[]; ts?: string; person?: string }
+  // `system`: a turn the app sent itself, not the person (today only the cache keep-alive ping).
+  | { kind: "user"; key: string; turnId: number | null; text: string; attachments: AttachmentRef[]; skills?: string[]; ts?: string; person?: string; system?: SystemTurn }
   | {
       kind: "assistant";
       key: string;
@@ -214,7 +225,7 @@ export function applyEvent(state: Transcript, event: ThreadEvent): Transcript {
         typing: null,
         items: [
           ...state.items,
-          { kind: "user", key, turnId: id, text: text(data.prompt_text), attachments: attachmentRefs(data.attachments), ts: event.ts, ...personOf(data) },
+          { kind: "user", key, turnId: id, text: text(data.prompt_text), attachments: attachmentRefs(data.attachments), ts: event.ts, ...personOf(data), ...systemTurnOf(data) },
         ],
       };
 

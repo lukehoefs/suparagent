@@ -2,11 +2,11 @@
 
 import { ArrowDown, Plus } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { formatReactionReply, isLatestAssistantMessage, loadThreadReactions, saveThreadReaction, type ReactionKind, type ReactionsMap } from "@/lib/reactions";
 import type { ApprovalScope } from "@/lib/api";
 import type { Transcript, TranscriptItem } from "@/lib/transcript";
-import { announcement, groupToolCalls } from "@/lib/transcript-view";
+import { announcement, collapseSystemNoise, groupToolCalls, systemTurnRunning, withoutNoise } from "@/lib/transcript-view";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -21,10 +21,7 @@ import {
   ApprovalCard,
   AssistantMessage,
   DateDivider,
-  SessionReset,
-  RecalledChip,
-  CompactedMarker,
-  EngineSwitched,
+  SystemNoise,
   ToolGroup,
   type Remembered,
   TurnEnd,
@@ -45,12 +42,14 @@ const REACT_GRACE_MS = 5000;
 
 // Says the few things worth hearing (an approval waiting, a finished answer, a failure) once,
 // in a visually hidden polite region. The transcript itself is not live: it would be re-read on
-// every tool update.
+// every tool update. It is given the items without the system noise, so a keep-alive's "ok" is
+// never read out.
 function Announcer({ items }: { items: Transcript["items"] }) {
+  const t = useT();
   const [text, setText] = useState("");
   const spoken = useRef<string | null>(null);
   useEffect(() => {
-    const next = announcement(items);
+    const next = announcement(items, t);
     if (next && next.key !== spoken.current) {
       // The first look at a conversation is history, not news: remember it without speaking.
       if (spoken.current !== null) setText(next.text);
@@ -58,7 +57,7 @@ function Announcer({ items }: { items: Transcript["items"] }) {
     } else if (!next && spoken.current === null) {
       spoken.current = "";
     }
-  }, [items]);
+  }, [items, t]);
   return <div role="status" aria-live="polite" className="sr-only">{text}</div>;
 }
 
@@ -219,6 +218,12 @@ export function Conversation({
   }));
 
   const reactions = threadReactions.id === threadId ? threadReactions.map : loadThreadReactions(threadId);
+  // The conversation without what the app did by itself (keep-alive pings, resets, summaries,
+  // engine switches, recall): what is announced, where usage lines go, and which answer is the
+  // latest (the one that takes a reaction) are read from it.
+  const spoken = useMemo(() => withoutNoise(transcript.items), [transcript.items]);
+  // A keep-alive running now: its "ok" is not typed out and nothing says the agent is working.
+  const systemRunning = systemTurnRunning(transcript.items, transcript.runningTurnId);
 
   const toast = useToast();
   const touch = useMediaQuery(TOUCH, false);
@@ -278,15 +283,16 @@ export function Conversation({
   // is the call it holds (design: Chat.html, MobileChat.html): the transcript ends with the agent's
   // words. The call comes back as a normal row once it is answered.
   const awaiting = awaitingCalls(transcript.items);
-  const groupedItems = groupToolCalls(transcript.items.filter((item) =>
-    !(item.kind === "approval" && item.status === "pending") && !(item.kind === "tool" && awaiting.has(item.key))));
+  // Runs of system noise fold into one dim row each before the tool calls are grouped.
+  const groupedItems = groupToolCalls(collapseSystemNoise(transcript.items.filter((item) =>
+    !(item.kind === "approval" && item.status === "pending") && !(item.kind === "tool" && awaiting.has(item.key)))));
   const dividerKeys = dateDividerKeys(groupedItems);
   // The agent's face and name open each run of its replies (a plain chat has no agent to show).
   const runs = agentRunStarts(groupedItems, dividerKeys);
   // Each turn's usage line sits with its last answer's actions (shown on hover), not on its own.
-  const homes = usageHomes(transcript.items);
+  const homes = usageHomes(spoken);
   const usageFor = new Map<string, string>();
-  for (const item of transcript.items) {
+  for (const item of spoken) {
     if (item.kind !== "turn_end" || item.turnId === null) continue;
     const home = homes.get(item.turnId);
     const usage = turnUsage(item);
@@ -297,7 +303,7 @@ export function Conversation({
     // its first line starts below it, so at rest nothing is under the bar and the page looks as it
     // did; scrolling, the lines pass under the frosted bar.
     <div className={cn("relative flex min-h-0 flex-1 flex-col", underChrome && "mt-[calc(var(--chat-under)*-1)]")}>
-      <Announcer items={transcript.items} />
+      <Announcer items={spoken} />
       {/* Only the conversation scrolls; the approval card and composer stay pinned below it. */}
       <div
         ref={scroller}
@@ -394,6 +400,9 @@ export function Conversation({
                 case "agent_created":
                   node = <AgentCreatedCard key={item.key} item={item} />;
                   break;
+                case "noise":
+                  node = <SystemNoise key={item.key} items={item.items as TranscriptItem[]} />;
+                  break;
                 case "tool_group":
                   node = (
                     <ToolGroup
@@ -407,7 +416,7 @@ export function Conversation({
                   node = <UserMessage key={item.key} item={item} threadId={threadId} onBranch={onBranch} />;
                   break;
                 case "assistant": {
-                  const canReplyToMessage = !item.incomplete && isLatestAssistantMessage(item.key, transcript.items);
+                  const canReplyToMessage = !item.incomplete && isLatestAssistantMessage(item.key, spoken);
                   node = (
                     <AssistantMessage
                       key={item.key}
@@ -442,18 +451,6 @@ export function Conversation({
                 case "turn_end":
                   node = <TurnEnd key={item.key} item={item} agentName={agent?.name} showUsage={item.turnId === null || !homes.has(item.turnId)} onOpenComputer={onOpenComputer} computersHref={computersHref} />;
                   break;
-                case "session_reset":
-                  node = <SessionReset key={item.key} item={item} />;
-                  break;
-                case "recalled":
-                  node = <RecalledChip key={item.key} item={item} />;
-                  break;
-                case "compacted":
-                  node = <CompactedMarker key={item.key} item={item} />;
-                  break;
-                case "engine_switched":
-                  node = <EngineSwitched key={item.key} item={item} />;
-                  break;
               }
 
               if (agent && runs.starts.has(item.key)) {
@@ -476,7 +473,7 @@ export function Conversation({
               return node;
             })}
 
-          {transcript.typing !== null && transcript.typing !== "" && (
+          {transcript.typing !== null && transcript.typing !== "" && !systemRunning && (
             // A reply typed straight after the person spoke opens a run, so it carries the byline
             // now and keeps it when it lands as a stored message (nothing moves).
             agent && !runs.openAtEnd ? (
@@ -493,7 +490,7 @@ export function Conversation({
               (design: MobileChat.html); the line comes back while the agent works. `working` stays
               true while a call waits (the turn runs on, nothing is being typed), so the phone case
               is left out whatever it says. */}
-          {transcript.runningTurnId !== null && (working || waitingOnYou) && !(phone && waitingOnYou) && (
+          {transcript.runningTurnId !== null && !systemRunning && (working || waitingOnYou) && !(phone && waitingOnYou) && (
             <WorkingStatus key={transcript.runningTurnId} phase={workingPhase(transcript.items)} turnId={transcript.runningTurnId} />
           )}
         </div>

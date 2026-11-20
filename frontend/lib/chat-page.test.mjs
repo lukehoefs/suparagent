@@ -208,6 +208,8 @@ test("the agent's face opens each run of its replies, once", () => {
   // A new day's divider and a session reset each start a fresh run.
   assert.deepEqual([...agentRunStarts(items, new Set(["a4"])).starts], ["t1", "a3", "a4"]);
   assert.deepEqual([...agentRunStarts([{ key: "a", kind: "assistant" }, { key: "r", kind: "session_reset" }, { key: "b", kind: "assistant" }]).starts], ["a", "b"]);
+  // So does a row of system noise: the answer after a keep-alive is a new turn.
+  assert.deepEqual([...agentRunStarts([{ key: "a", kind: "assistant" }, { key: "n", kind: "noise" }, { key: "b", kind: "assistant" }]).starts], ["a", "b"]);
   // The person spoke last: a reply being typed opens a new run.
   assert.equal(agentRunStarts([{ key: "a", kind: "assistant" }, { key: "u", kind: "user" }]).openAtEnd, false);
 });
