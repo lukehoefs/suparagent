@@ -100,7 +100,7 @@ export function PictureField({ agent, name }: { agent: Agent; name: string }) {
 
   return (
     <div className="flex flex-wrap items-start gap-4">
-      <Avatar agentId={agent.id} name={name} size="xl" className="size-16 text-h3" />
+      <Avatar agentId={agent.id} name={name} size="xl" className="size-16" />
       <div className="min-w-0 flex-1">
         <p className="text-label font-medium text-ink">{t("agentProfile.picture.title")}</p>
         <p className="mt-0.5 text-small text-muted">{t("agentProfile.picture.hint", { name })}</p>

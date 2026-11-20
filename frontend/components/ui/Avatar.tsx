@@ -1,37 +1,153 @@
 "use client";
 
+import type { CSSProperties } from "react";
 import { MessageSquare, Monitor, MonitorOff } from "lucide-react";
+import { ringGeometry, shownStatus, type RingStatus } from "@/lib/avatar-ring";
 import { cn } from "@/lib/cn";
-import { identityVar, initialsOf } from "@/lib/identity";
+import { identityGradient, identityIndex, identityVar, initialsOf } from "@/lib/identity";
 import { useAgentPicture } from "./AvatarPictures";
 
-// Two-letter initials, so the type sits a step smaller than the circle would suggest.
-// xxs is the 16 px face on a meta line (Results); xl the 48 px faces in the pinned grid and trays.
-const SIZES = { xxs: "size-4 text-[10px]", xs: "size-5 text-[9px]", sm: "size-6 text-[10px]", md: "size-8 text-[12px]", row: "size-[34px] text-[12px]", lg: "size-11 text-[15px]", xl: "size-12 text-[18px]" } as const;
+// The face sizes (their pixels are in lib/avatar-ring.ts RING_SIZES). xxs is the 16 px face on a
+// meta line (Results); xl the 48 px faces in the pinned grid and trays; md (32 px) is also the face
+// on the collapsed sidebar rail.
+const SIZES = { xxs: "size-4", xs: "size-5", sm: "size-6", md: "size-8", row: "size-[34px]", lg: "size-11", xl: "size-12" } as const;
 const ICONS = { xxs: 9, xs: 10, sm: 12, md: 16, row: 16, lg: 22, xl: 22 } as const;
 // The computer badge (design: Main.html): 18 px on the grid's large faces, 16 px on smaller ones.
 const BADGE = { xxs: "size-4", xs: "size-4", sm: "size-4", md: "size-4", row: "size-4", lg: "size-[18px]", xl: "size-[18px]" } as const;
 const BADGE_ICON = { xxs: 10, xs: 10, sm: 10, md: 10, row: 10, lg: 12, xl: 12 } as const;
 
-// What an agent is doing, as the bottom-right dot: blue working, amber (the amber line colour) waiting for you.
+export type AvatarSize = keyof typeof SIZES;
+
+// The disc every face shares: round, centred, the display face for its letters, never selected. It
+// is a size container, so the letters below scale with the disc whatever size a caller gives it.
+const DISC = "@container inline-flex shrink-0 select-none items-center justify-center rounded-full font-display font-semibold leading-none tracking-[-0.01em]";
+// A soft top highlight and bottom shade, so the gradient face reads as a lit disc, not a flat dot.
+const LIT = "shadow-[inset_0_1px_0_rgb(255_255_255/0.18),inset_0_-1px_1px_rgb(0_0_0/0.12)]";
+// The letters: one initial at about 0.43 of the disc (14 px on 32, 21 on 48), a touch more on the
+// smallest faces so it stays legible (8 px on 16); two letters (a two-word name) a step smaller.
+const ONE_LETTER = "text-[length:calc(2px+37cqw)]";
+const TWO_LETTERS = "text-[length:calc(1.5px+31cqw)]";
+
+// Geist's capitals sit a little above the middle of a one-line box, so they drop by a hair to look
+// centred on the disc.
+function Letters({ letters }: { letters: string }) {
+  return <span className={cn("relative top-[0.06em]", [...letters].length > 1 ? TWO_LETTERS : ONE_LETTER)}>{letters}</span>;
+}
+
+// What an agent is doing, as a ring around its face (design FINAL.md section 8):
+// - working: a running-blue arc of 36% turning once every 1.2 s on a faint running track; under
+//   reduced motion it holds still as an arc, never a full ring;
+// - waiting (on you): a full amber (warning-line) ring with a halo that breathes from 2 to 5 px;
+//   under reduced motion the halo rests at 2 px;
+// - idle: a quiet 1.5 px ring in the field-edge grey;
+// - error: a full danger ring and a small "!" badge at the bottom right, cut out of the ground;
+// - null: no ring.
+// The ring and arc colours hold 3:1 on every ground an avatar sits on (scripts/check-contrast.mjs).
+// Colour is never the only cue: the avatar is decorative, so every caller says the status in words.
+export type AvatarStatus = RingStatus | null;
+// The older name for the two states the first sidebar showed; `activity` still works as an alias.
 export type AvatarActivity = "working" | "waiting" | null;
 // Its computer, as the bottom-left badge: a monitor, green while on, grey and slashed while off.
 // null: it has none.
 export type AvatarComputer = "on" | "off" | null;
 
+// The ground an avatar sits on (see Avatar's `edge`), as the colour token and the fill utility.
+type Edge = "app" | "hover" | "surface" | "raised";
+const EDGE_VAR = { app: "--bg-app", hover: "--bg-hover", surface: "--bg-surface", raised: "--bg-raised" } as const;
+const EDGE_FILL = { app: "bg-app", hover: "bg-hover", surface: "bg-surface", raised: "bg-raised" } as const;
+
+// The ring drawn around a face of `size` (absolutely placed in the face's box, so it takes no
+// layout space; leave the ring's 3 to 4 px clear around an avatar that carries a status). Its
+// numbers per size (gap, stroke, badge, halo) are in lib/avatar-ring.ts.
+function StatusRing({ status, size, edge }: { status: RingStatus; size: AvatarSize; edge: Edge }) {
+  const { out, box, mid, r, stroke, dash, idleOut, idleStroke, badge, badgeOffset, cut, haloRest, haloPeak } = ringGeometry(size);
+  if (status === "working") {
+    // Drawn in the ring box's own pixels; it stretches with the face if a caller resizes it.
+    return (
+      <svg
+        aria-hidden="true"
+        viewBox={`0 0 ${box} ${box}`}
+        fill="none"
+        style={{ top: -out, left: -out, width: `calc(100% + ${2 * out}px)`, height: `calc(100% + ${2 * out}px)` }}
+        className="pointer-events-none absolute origin-center motion-safe:animate-ring-spin"
+      >
+        <circle cx={mid} cy={mid} r={r} strokeWidth={stroke} className="stroke-running/26" />
+        <circle
+          cx={mid}
+          cy={mid}
+          r={r}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={dash}
+          transform={`rotate(-90 ${mid} ${mid})`}
+          className="stroke-running"
+        />
+      </svg>
+    );
+  }
+  const idle = status === "idle";
+  const ring = (
+    <span
+      aria-hidden="true"
+      style={{ inset: -(idle ? idleOut : out), borderWidth: idle ? idleStroke : stroke }}
+      className={cn(
+        "pointer-events-none absolute rounded-full border-solid",
+        idle ? "border-line-field opacity-85" : status === "waiting" ? "border-warning-line" : "border-danger",
+      )}
+    />
+  );
+  if (status === "waiting") {
+    return (
+      <>
+        <span
+          aria-hidden="true"
+          style={{ inset: -out, "--ring-halo-rest": `${haloRest}px`, "--ring-halo-peak": `${haloPeak}px` } as CSSProperties}
+          className="pointer-events-none absolute rounded-full avatar-halo motion-safe:animate-ring-halo"
+        />
+        {ring}
+      </>
+    );
+  }
+  if (status === "error") {
+    // Its centre on the ring's centre line at 45 degrees, below and right of the face's middle.
+    return (
+      <>
+        {ring}
+        <span
+          aria-hidden="true"
+          style={{ right: badgeOffset, bottom: badgeOffset, width: badge, height: badge, boxShadow: `0 0 0 ${cut}px var(${EDGE_VAR[edge]})` }}
+          className="pointer-events-none absolute inline-flex items-center justify-center rounded-full bg-danger-fill text-white"
+        >
+          <svg viewBox="0 0 16 16" fill="none" className="size-full" aria-hidden="true">
+            <path d="M8 4.2v4.6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            <circle cx="8" cy="11.7" r="1.25" fill="currentColor" />
+          </svg>
+        </span>
+      </>
+    );
+  }
+  return ring;
+}
+
 // An agent's picture: the picture an admin uploaded or generated for it when it has one (see
-// AvatarPictures.ts), else its initials on a colour derived from its id. With no agent (a plain
-// chat) it shows a neutral chat glyph. Decorative: the name is always printed beside it, and the
-// badges are restated in words (labels and status lines) wherever they appear. With
-// `computerLabel` ("Computer on") the computer badge is an image with that name and hint.
-// `edge` is the colour the avatar sits on, which the badge's disc and the dot's ring take so they
-// look cut out of it: the sidebar ("app"), a selected row or open group tray ("hover"), a page
-// ("surface"), or the phone menu sheet ("raised": its frosted glass is closest to bg-raised, which is
-// also its solid fallback).
+// AvatarPictures.ts), else its initials (one letter, two for a two-word name) in white on its
+// identity gradient: a 135 degree blend from its colour into that colour's end stop, picked by a
+// hash of its id (lib/identity.ts), so it survives renames and matches the phone app. White holds
+// 4.5:1 on both stops. With no agent (a plain chat) it shows a neutral chat glyph. Decorative: the
+// name is always printed beside it, and the status ring and badges are restated in words (labels
+// and status lines) wherever they appear. With `computerLabel` ("Computer on") the computer badge
+// is an image with that name and hint.
+// `status` draws the ring (AvatarStatus above). `activity` is its older alias for working and
+// waiting, kept so earlier callers compile; a `status` that is given (null included) wins.
+// `edge` is the colour the avatar sits on, which the computer badge's disc and the error badge's
+// rim take so they look cut out of it: the sidebar ("app"), a selected row or open group tray
+// ("hover"), a page ("surface"), or the phone menu sheet ("raised": its frosted glass is closest to
+// bg-raised, which is also its solid fallback).
 export function Avatar({
   agentId,
   name,
   size = "md",
+  status,
   activity = null,
   computer = null,
   computerLabel,
@@ -40,56 +156,52 @@ export function Avatar({
 }: {
   agentId: number | null;
   name?: string | null;
-  size?: keyof typeof SIZES;
+  size?: AvatarSize;
+  status?: AvatarStatus;
+  /** The older alias of `status` (working and waiting only); new callers use `status`. */
   activity?: AvatarActivity;
   computer?: AvatarComputer;
   computerLabel?: string;
-  edge?: "app" | "hover" | "surface" | "raised";
+  edge?: Edge;
   className?: string;
 }) {
   const picture = useAgentPicture(agentId);
-  const base = "inline-flex shrink-0 select-none items-center justify-center rounded-full font-semibold";
+  const shown = shownStatus(status, activity);
+  const own = !shown && !computer ? className : undefined;
+  let face;
   if (agentId === null) {
-    return (
-      <span aria-hidden="true" className={cn(base, "bg-inset text-muted", SIZES[size], className)}>
+    face = (
+      <span aria-hidden="true" className={cn(DISC, "bg-inset text-muted ring-1 ring-inset ring-line", SIZES[size], own)}>
         <MessageSquare size={ICONS[size]} />
       </span>
     );
-  }
-  const own = !activity && !computer ? className : undefined;
-  const face = picture ? (
+  } else if (picture) {
     // A local object URL (the bytes sit behind the session), so next/image has nothing to optimise.
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={picture} alt="" aria-hidden="true" draggable={false} className={cn("shrink-0 select-none rounded-full bg-inset object-cover", SIZES[size], own)} />
-  ) : (
-    <span aria-hidden="true" style={{ backgroundColor: identityVar(agentId) }} className={cn(base, "text-white", SIZES[size], own)}>
-      {initialsOf(name)}
-    </span>
-  );
-  if (!activity && !computer) return face;
+    face = <img src={picture} alt="" aria-hidden="true" draggable={false} className={cn("shrink-0 select-none rounded-full bg-inset object-cover", SIZES[size], own)} />;
+  } else {
+    face = (
+      <span
+        aria-hidden="true"
+        style={{ backgroundColor: identityVar(agentId), backgroundImage: identityGradient(identityIndex(agentId)) }}
+        className={cn(DISC, LIT, "text-white", SIZES[size], own)}
+      >
+        <Letters letters={initialsOf(name)} />
+      </span>
+    );
+  }
+  if (!shown && !computer) return face;
   const labelled = Boolean(computer && computerLabel);
-  // The dot is 12 px in all: an 8 px fill inside a 2 px border in the edge colour (design: Main.html).
-  const edgeBorder = { app: "border-app", hover: "border-hover", surface: "border-surface", raised: "border-raised" }[edge];
-  const edgeFill = { app: "bg-app", hover: "bg-hover", surface: "bg-surface", raised: "bg-raised" }[edge];
   return (
     <span aria-hidden={labelled ? undefined : "true"} className={cn("relative inline-flex shrink-0", className)}>
       {face}
-      {activity && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "absolute bottom-0 right-0 box-border size-3 rounded-full border-2",
-            edgeBorder,
-            activity === "working" ? "animate-pulse bg-running" : "bg-warning-line",
-          )}
-        />
-      )}
+      {shown && <StatusRing status={shown} size={size} edge={edge} />}
       {computer && (
         <span
           {...(labelled ? { role: "img", "aria-label": computerLabel, title: computerLabel } : {})}
           className={cn(
             "absolute -bottom-1 -left-1 inline-flex items-center justify-center rounded-full",
-            edgeFill,
+            EDGE_FILL[edge],
             BADGE[size],
             computer === "on" ? "text-success" : "text-faint",
           )}
@@ -99,6 +211,27 @@ export function Avatar({
             : <MonitorOff size={BADGE_ICON[size]} strokeWidth={1.9} aria-hidden="true" />}
         </span>
       )}
+    </span>
+  );
+}
+
+// The same face before an agent exists (the new-agent preview): it has no id yet, so no identity
+// colour, only its typed initials on a neutral disc, or a dashed outline and "?" while it has no
+// name. Decorative, like Avatar.
+export function AvatarPlaceholder({ name, size = "md", className }: { name?: string | null; size?: AvatarSize; className?: string }) {
+  const letters = initialsOf(name);
+  const named = Boolean((name ?? "").trim());
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        DISC,
+        SIZES[size],
+        named ? cn("bg-hover text-ink", LIT) : "border border-dashed border-line-strong text-muted",
+        className,
+      )}
+    >
+      <Letters letters={letters} />
     </span>
   );
 }

@@ -30,8 +30,8 @@ const ITEM = "flex min-w-0 flex-col gap-2.5 rounded-card border border-warning-l
 const TEXT = "flex min-w-0 flex-col sm:flex-1 sm:basis-44";
 // The face and the two lines, the face centred against them.
 const HEAD = "flex min-w-0 items-center gap-2.5";
-// 30 px with 11 px initials on a phone (MobileToday.html), 24 px in the wide row.
-const FACE = "max-sm:size-[30px] max-sm:text-[11px]";
+// 30 px on a phone (MobileToday.html), 24 px in the wide row; the initial scales with the face.
+const FACE = "max-sm:size-[30px]";
 const HEADLINE = "text-body text-ink sm:text-label";
 // The line under the sentence (what the call asks for): one line on a phone (MobileToday.html),
 // up to two in the wide row (Today.html), so a search is read whole.

@@ -229,7 +229,7 @@ function AgentSettings({ agentId, tab: asked }: { agentId: number; tab: AgentTab
     <div className={PAGE}>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex min-w-0 items-center gap-3">
-          <Avatar agentId={agent.id} name={agent.name} size="lg" className="size-10 text-[15px]" />
+          <Avatar agentId={agent.id} name={agent.name} size="lg" className="size-10" />
           <div className="min-w-0">
             <h1 className="truncate text-h2 font-semibold tracking-[-0.01em] text-ink">{agent.name}</h1>
             <p className="truncate text-small text-muted">

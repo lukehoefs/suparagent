@@ -112,8 +112,9 @@ const PAIRS = [
     ["success", bg, 4.5], ["warning", bg, 4.5], ["danger", bg, 4.5], ["running", bg, 4.5],
   ]),
   // Status rings and dots are UI parts: 3:1 on every ground an avatar sits on. The waiting ring
-  // and dot use warning-line; the working arc uses running.
-  ...["bg-app", "bg-surface", "bg-raised", "bg-hover", "accent-bg"].flatMap((bg) => [["warning-line", bg, 3], ["running", bg, 3], ["danger", bg, 3]]),
+  // and dot use warning-line; the working arc uses running; the error ring uses danger
+  // (components/ui/Avatar.tsx). Wells (bg-inset: room member chips, inset lists) count too.
+  ...["bg-app", "bg-surface", "bg-raised", "bg-hover", "bg-inset", "accent-bg"].flatMap((bg) => [["warning-line", bg, 3], ["running", bg, 3], ["danger", bg, 3]]),
   // A text field's, select's, checkbox's or radio's edge (line-field) is a UI part: 3:1.
   ...["bg-app", "bg-surface", "bg-raised", "bg-inset"].map((bg) => ["line-field", bg, 3]),
   // Accent text and links use accent-text; the accent itself is a fill with white on it.
@@ -189,6 +190,9 @@ function glassPairs(variant) {
     ...["ink", "ink-muted", "ink-faint", "accent-text"].map((fg) => [fg, null, 4.5]),
     ...STATUS.map((fg) => [fg, null, words ? 4.5 : 3]),
     ...(words ? STATUS.map((s) => [`${s}-on`, `${s}-bg`, 4.5]) : []),
+    // An avatar's waiting ring (and the waiting dot) on any glass: the palette, menus, the phone
+    // sheet, the sidebar canvas. The working arc and error ring are status colours, checked above.
+    ["warning-line", null, 3],
     ["focus", null, 3],
     // A select's chosen row (ui/Select.tsx: bg-accent/15, text-accent-text) and an off switch in a dialog.
     ...(variant === "glass-strong" ? [["accent-text", "accent/15", 4.5], ["toggle-off", null, 3], ["line-field", null, 3]] : []),
@@ -232,10 +236,43 @@ function washFailures(name, set) {
   return failures;
 }
 
+// An agent's accent tint (lib/agent-accent.ts; the block "Redesign 2.3" in globals.css). Per theme,
+// for each of the ten identity colours: the mark (the colour lifted toward white by --agent-lift)
+// holds 3:1 on every ground, and every text colour holds 4.5:1 on the soft fill (the mark at
+// --agent-soft-mix) laid over the page, a card, the canvas or a hovered row.
+// Rows: [theme, foreground, ground, ratio, minimum].
+const TINT_TEXT = ["ink", "ink-muted", "ink-faint", "accent-text", "success", "warning", "danger", "running"];
+export function agentTintRatios(source = css) {
+  const shared = tokens(source, ":root {\n  --identity-1");
+  const base = tokens(source, ":root {\n  --agent-lift");
+  const themes = [
+    ["light", tokens(source, ':root,\n:root[data-theme="light"]'), base],
+    ["dark", tokens(source, ':root[data-theme="dark"]'), { ...base, ...tokens(source, ':root[data-theme="dark"] {\n  --agent-lift') }],
+  ];
+  const rows = [];
+  for (const [name, set, knobs] of themes) {
+    const lift = parseFloat(knobs["agent-lift"]) / 100;
+    const soft = parseFloat(knobs["agent-soft-mix"]) / 100;
+    for (let i = 1; i <= 10; i++) {
+      const mark = parse(shared[`identity-${i}`]).rgb.map((c) => c * (1 - lift) + 255 * lift);
+      for (const bg of SURFACES) rows.push([name, `identity-${i} mark`, bg, ratioOf(mark, stack(set[bg])), 3]);
+      const fill = `rgba(${mark.map((c) => Math.round(c)).join(",")},${soft})`;
+      for (const bg of ["bg-app", "bg-surface", "bg-raised", "bg-hover"]) {
+        const ground = stack(set[bg], fill);
+        for (const fg of TINT_TEXT) rows.push([name, fg, `identity-${i} soft over ${bg}`, ratioOf(stack(set[fg]), ground), 4.5]);
+      }
+    }
+  }
+  return rows;
+}
+
 export function check() {
   const shared = tokens(css, ":root {\n  --identity-1");
   const themes = { light: tokens(css, ':root,\n:root[data-theme="light"]'), dark: tokens(css, ':root[data-theme="dark"]') };
   const failures = [];
+  for (const [name, fg, ground, got, min] of agentTintRatios()) {
+    if (got < min) failures.push(`${name}: ${fg} on ${ground} is ${got.toFixed(2)}:1, needs ${min}:1`);
+  }
   for (const [name, set] of Object.entries(themes)) {
     for (const [fg, bg, min] of PAIRS) {
       const got = ratio(set[fg], set[bg], set["bg-surface"]);
@@ -270,6 +307,13 @@ function pairsReport() {
     const a = shared[`identity-${i}`], b = shared[`identity-end-${i}`];
     console.log(`  identity-${String(i).padEnd(3)} ${a} ${ratio("#ffffff", a).toFixed(2).padStart(6)}:1   end ${b} ${ratio("#ffffff", b).toFixed(2).padStart(6)}:1`);
   }
+  console.log("\nagent tint (the lowest mark and text ratio per theme)");
+  const worst = new Map();
+  for (const row of agentTintRatios()) {
+    const key = `${row[0]} ${row[1].endsWith("mark") ? "mark" : "text on the soft fill"}`;
+    if (!worst.has(key) || row[3] < worst.get(key)[3]) worst.set(key, row);
+  }
+  for (const [key, [, fg, ground, got, min]] of worst) console.log(`  ${key.padEnd(30)} ${got.toFixed(2).padStart(6)}:1  (needs ${min}; ${fg} on ${ground})`);
 }
 
 // `--glass`: the lowest ratio of each text token on each glass surface, and the backdrop it is on.
