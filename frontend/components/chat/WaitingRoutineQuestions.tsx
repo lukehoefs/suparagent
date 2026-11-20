@@ -35,7 +35,7 @@ export function WaitingRoutineQuestions({ agentId, openThreadId }: { agentId: nu
   return (
     <section aria-live="polite" className="mx-auto w-full max-w-3xl space-y-3 px-4 pt-3">
       {shown.map((run) => (
-        <div key={run.run_id} className="space-y-2 rounded-lg border border-amber-400/60 p-3">
+        <div key={run.run_id} className="space-y-2 rounded-lg border border-warning-line p-3">
           <p className="text-sm font-medium">{t("knowledgeRoutines.waitingInChat", { name: run.routine_name })}</p>
           {run.approvals.map((approval) => (
             <SharedApproval

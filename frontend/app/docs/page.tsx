@@ -63,7 +63,7 @@ function DocsLoadingSkeleton() {
   return (
     <div className="flex h-screen w-full items-center justify-center bg-surface text-muted">
       <div className="flex items-center gap-3">
-        <Sparkles size={20} className="animate-spin text-emerald-500" />
+        <Sparkles size={20} className="animate-spin text-accent-text" />
         <span className="text-sm font-medium">Loading documentation…</span>
       </div>
     </div>
@@ -239,7 +239,7 @@ function DocsView() {
               S
             </span>
             <span className="wordmark text-sm hidden sm:inline">lukethomas</span>
-            <span className="rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-500 border border-emerald-500/20">
+            <span className="rounded-md bg-accent-bg px-1.5 py-0.5 text-[11px] font-semibold text-accent-text border border-accent/20">
               DOCS
             </span>
           </Link>
@@ -250,7 +250,7 @@ function DocsView() {
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="flex w-full items-center justify-between rounded-lg border border-line bg-surface-muted/50 px-3 py-1.5 text-xs text-muted transition hover:border-line-hover hover:bg-surface-muted cursor-pointer"
+            className="flex w-full items-center justify-between rounded-lg border border-line bg-inset px-3 py-1.5 text-xs text-muted transition hover:border-line-strong hover:bg-hover cursor-pointer"
           >
             <span className="flex items-center gap-2">
               <Search size={14} className="text-muted" />
@@ -311,11 +311,11 @@ function DocsView() {
                 className={cn(
                   "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold transition-colors cursor-pointer",
                   activeSlug === "index"
-                    ? "bg-emerald-500/10 text-emerald-500 border-l-2 border-emerald-500"
+                    ? "bg-accent-bg text-accent-text border-l-2 border-accent"
                     : "text-ink/80 hover:bg-hover hover:text-ink"
                 )}
               >
-                <BookOpen size={14} className={activeSlug === "index" ? "text-emerald-500" : "text-muted"} />
+                <BookOpen size={14} className={activeSlug === "index" ? "text-accent-text" : "text-muted"} />
                 <span>lukethomas documentation</span>
               </button>
             </div>
@@ -337,7 +337,7 @@ function DocsView() {
                     )}
                   >
                     <div className="flex items-center gap-2">
-                      <Icon size={14} className={hasActiveChild ? "text-emerald-500" : "text-muted"} />
+                      <Icon size={14} className={hasActiveChild ? "text-accent-text" : "text-muted"} />
                       <span>{category.name}</span>
                     </div>
                     <ChevronDown
@@ -358,12 +358,12 @@ function DocsView() {
                               className={cn(
                                 "flex w-full items-center justify-between rounded-md px-2 py-1 text-left text-[12.5px] transition-colors cursor-pointer",
                                 isActive
-                                  ? "bg-emerald-500/10 text-emerald-500 font-semibold border-l-2 -ml-[9px] pl-2 border-emerald-500"
+                                  ? "bg-accent-bg text-accent-text font-semibold border-l-2 -ml-[9px] pl-2 border-accent"
                                   : "text-muted hover:bg-hover hover:text-ink"
                               )}
                             >
                               <span className="truncate">{item.title}</span>
-                              {isActive && <ChevronRight size={12} className="shrink-0 text-emerald-500" />}
+                              {isActive && <ChevronRight size={12} className="shrink-0 text-accent-text" />}
                             </button>
                           </li>
                         );
@@ -435,7 +435,7 @@ function DocsView() {
                   className="flex items-center gap-1.5 rounded-md border border-line bg-surface px-2.5 py-1 text-xs font-medium text-muted transition hover:bg-hover hover:text-ink cursor-pointer"
                   aria-label="Copy markdown text"
                 >
-                  {copiedMd ? <Check size={12} className="text-emerald-500" /> : <Copy size={12} />}
+                  {copiedMd ? <Check size={12} className="text-success" /> : <Copy size={12} />}
                   <span>{copiedMd ? "Copied" : "Copy Markdown"}</span>
                 </button>
 
@@ -501,13 +501,13 @@ function DocsView() {
                 <button
                   type="button"
                   onClick={() => navigateToDoc(prevArticle.slug)}
-                  className="group flex flex-col rounded-xl border border-line bg-surface-muted/20 p-4 text-left transition hover:border-emerald-500/50 hover:bg-surface-muted/50 cursor-pointer"
+                  className="group flex flex-col rounded-xl border border-line bg-inset p-4 text-left transition hover:border-accent/50 hover:bg-hover cursor-pointer"
                 >
                   <span className="flex items-center gap-1 text-xs text-muted">
                     <ArrowLeft size={12} className="transition-transform group-hover:-translate-x-0.5" />
                     <span>Previous</span>
                   </span>
-                  <span className="mt-1 text-sm font-semibold text-ink group-hover:text-emerald-500 transition-colors">
+                  <span className="mt-1 text-sm font-semibold text-ink group-hover:text-accent-text transition-colors">
                     {prevArticle.title}
                   </span>
                   <span className="text-[11px] text-muted">{prevArticle.category}</span>
@@ -520,13 +520,13 @@ function DocsView() {
                 <button
                   type="button"
                   onClick={() => navigateToDoc(nextArticle.slug)}
-                  className="group flex flex-col items-end rounded-xl border border-line bg-surface-muted/20 p-4 text-right transition hover:border-emerald-500/50 hover:bg-surface-muted/50 cursor-pointer"
+                  className="group flex flex-col items-end rounded-xl border border-line bg-inset p-4 text-right transition hover:border-accent/50 hover:bg-hover cursor-pointer"
                 >
                   <span className="flex items-center gap-1 text-xs text-muted">
                     <span>Next</span>
                     <ArrowRight size={12} className="transition-transform group-hover:translate-x-0.5" />
                   </span>
-                  <span className="mt-1 text-sm font-semibold text-ink group-hover:text-emerald-500 transition-colors">
+                  <span className="mt-1 text-sm font-semibold text-ink group-hover:text-accent-text transition-colors">
                     {nextArticle.title}
                   </span>
                   <span className="text-[11px] text-muted">{nextArticle.category}</span>
@@ -571,7 +571,7 @@ function DocsView() {
                         className={cn(
                           "block py-1 transition-colors border-l-2 pl-2.5 cursor-pointer",
                           isActive
-                            ? "border-emerald-500 text-emerald-500 font-semibold"
+                            ? "border-accent text-accent-text font-semibold"
                             : "border-transparent text-muted hover:text-ink hover:border-line"
                         )}
                       >
@@ -604,7 +604,7 @@ function DocsView() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="ml-3 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted"
               />
-              <kbd className="rounded border border-line bg-surface-muted px-1.5 py-0.5 font-mono text-[10px] text-muted">
+              <kbd className="rounded border border-line bg-inset px-1.5 py-0.5 font-mono text-[10px] text-muted">
                 ESC
               </kbd>
             </div>
@@ -629,7 +629,7 @@ function DocsView() {
                       >
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-semibold text-ink">{res.title}</span>
-                          <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[10px] text-muted">
+                          <span className="rounded bg-inset px-1.5 py-0.5 text-[10px] text-muted">
                             {res.category}
                           </span>
                         </div>

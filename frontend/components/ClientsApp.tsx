@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, Monitor, Plus, RotateCw, Smartphone, Tablet, Trash2, Users } from "lucide-react";
 import { api, type Agent, type ClientsResponse, type PortalClient } from "@/lib/api";
+import { CLIENT_SWATCHES, swatchFor } from "@/lib/client-swatches";
 import { cn } from "@/lib/cn";
 import { Badge } from "@/components/ui/Badge";
 import { Banner } from "@/components/ui/Banner";
@@ -19,11 +20,11 @@ const DEVICES: { id: Device; label: string; width: string; icon: typeof Monitor 
   { id: "tablet", label: "Tablet", width: "820px", icon: Tablet },
   { id: "phone", label: "Phone", width: "390px", icon: Smartphone },
 ];
-const SWATCHES = ["#4f46e5", "#0ea5e9", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#64748b"];
-
-const blank = (): PortalClient => ({
-  id: Math.random().toString(16).slice(2, 14), name: "New client", portal_path: "/", contact: "", notes: "", agent_ids: [], color: SWATCHES[0],
-});
+// A new client starts on one of the identity swatches (lib/client-swatches.ts), picked from its id.
+const blank = (): PortalClient => {
+  const id = Math.random().toString(16).slice(2, 14);
+  return { id, name: "New client", portal_path: "/", contact: "", notes: "", agent_ids: [], color: swatchFor(id) };
+};
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 
 // Clients: who has a branded portal, which agents work for them, and a live "client view" of that portal.
@@ -164,11 +165,11 @@ function ClientDetail({ client, agents, origins, onChange, onRemove }: {
         <div className="min-h-0 flex-1 bg-inset/60 p-4">
           <div className="mx-auto flex h-full min-h-[560px] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg transition-[max-width] duration-300" style={{ maxWidth: width }}>
             <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-line px-3">
-              <span className="size-2.5 rounded-full bg-[#ff5f57]" /><span className="size-2.5 rounded-full bg-[#febc2e]" /><span className="size-2.5 rounded-full bg-[#28c840]" />
+              <span className="size-2.5 rounded-full bg-line-strong" /><span className="size-2.5 rounded-full bg-line-strong" /><span className="size-2.5 rounded-full bg-line-strong" />
               <span className="mx-auto truncate rounded-md bg-inset px-3 py-0.5 text-[11px] text-muted">{portalUrl.replace("https://", "")}</span>
             </div>
             <iframe key={`${previewUrl}-${reload}`} src={previewUrl} title={`${client.name} portal (client view)`}
-              className="min-h-0 w-full flex-1 bg-white" referrerPolicy="no-referrer" />
+              className="min-h-0 w-full flex-1 bg-surface" referrerPolicy="no-referrer" />
           </div>
         </div>
         <p className="px-5 pb-3 text-xs text-muted">
@@ -186,8 +187,8 @@ function ClientDetail({ client, agents, origins, onChange, onRemove }: {
         <label className="block space-y-1.5"><span className="text-sm font-medium">Main contact</span>
           <Input value={client.contact} maxLength={200} placeholder="Name, email" onChange={(e) => onChange({ contact: e.target.value })} /></label>
         <div className="space-y-1.5"><span className="text-sm font-medium">Colour</span>
-          <div className="flex gap-2">{SWATCHES.map((s) => (
-            <button key={s} type="button" aria-label={`Colour ${s}`} onClick={() => onChange({ color: s })}
+          <div className="flex flex-wrap gap-2">{CLIENT_SWATCHES.map((s) => (
+            <button key={s} type="button" aria-label={`Colour ${s}`} aria-pressed={client.color === s} onClick={() => onChange({ color: s })}
               className={cn("size-6 rounded-full ring-offset-2 ring-offset-surface transition", client.color === s && "ring-2 ring-ink")} style={{ background: s }} />
           ))}</div></div>
         <div className="space-y-1.5"><span className="text-sm font-medium">Agents working for this client</span>

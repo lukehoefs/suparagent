@@ -50,7 +50,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
   };
 
   return (
-    <div className="group relative my-5 overflow-hidden rounded-xl border border-line bg-surface-muted/60 dark:bg-black/50">
+    <div className="group relative my-5 overflow-hidden rounded-xl border border-line bg-code">
       <div className="flex items-center justify-between border-b border-line/60 bg-surface/80 px-4 py-1.5 text-xs text-muted">
         <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-muted">
           {language || "text"}
@@ -61,7 +61,7 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
           className="flex items-center gap-1.5 rounded px-2 py-1 text-xs text-muted transition hover:bg-hover hover:text-ink cursor-pointer"
           aria-label="Copy code"
         >
-          {copied ? <Check size={13} className="text-emerald-500" /> : <Copy size={13} />}
+          {copied ? <Check size={13} className="text-success" /> : <Copy size={13} />}
           <span>{copied ? "Copied" : "Copy"}</span>
         </button>
       </div>
@@ -74,12 +74,12 @@ function CodeBlock({ code, language }: { code: string; language: string }) {
 
 function CalloutBox({ type, title, children }: { type: string; title?: string; children: React.ReactNode }) {
   const configs: Record<string, { icon: typeof Info; label: string; bg: string; border: string; text: string }> = {
-    NOTE: { icon: Info, label: "Note", bg: "bg-blue-500/10", border: "border-blue-500/30", text: "text-blue-500" },
-    INFO: { icon: Info, label: "Info", bg: "bg-blue-500/10", border: "border-blue-500/30", text: "text-blue-500" },
-    TIP: { icon: Lightbulb, label: "Tip", bg: "bg-emerald-500/10", border: "border-emerald-500/30", text: "text-emerald-500" },
-    WARNING: { icon: AlertTriangle, label: "Warning", bg: "bg-amber-500/10", border: "border-amber-500/30", text: "text-amber-500" },
-    IMPORTANT: { icon: AlertCircle, label: "Important", bg: "bg-violet-500/10", border: "border-violet-500/30", text: "text-violet-500" },
-    CAUTION: { icon: ShieldAlert, label: "Caution", bg: "bg-rose-500/10", border: "border-rose-500/30", text: "text-rose-500" },
+    NOTE: { icon: Info, label: "Note", bg: "bg-inset", border: "border-line-strong", text: "text-muted" },
+    INFO: { icon: Info, label: "Info", bg: "bg-inset", border: "border-line-strong", text: "text-muted" },
+    TIP: { icon: Lightbulb, label: "Tip", bg: "bg-accent-bg/50", border: "border-accent/25", text: "text-accent-text" },
+    WARNING: { icon: AlertTriangle, label: "Warning", bg: "bg-warning-bg/60", border: "border-warning-line/50", text: "text-warning-on" },
+    IMPORTANT: { icon: AlertCircle, label: "Important", bg: "bg-accent-bg/50", border: "border-accent/25", text: "text-accent-text" },
+    CAUTION: { icon: ShieldAlert, label: "Caution", bg: "bg-danger-bg/60", border: "border-danger/40", text: "text-danger-on" },
   };
 
   const key = (type || "NOTE").toUpperCase();
@@ -120,12 +120,12 @@ function CardView({
     <a
       href={href}
       onClick={handleClick}
-      className="group flex flex-col justify-between rounded-xl border border-line bg-surface-muted/30 p-4 transition-all duration-150 hover:border-emerald-500/50 hover:bg-surface-muted/70 hover:shadow-xs cursor-pointer"
+      className="group flex flex-col justify-between rounded-xl border border-line bg-inset p-4 transition-all duration-150 hover:border-accent/50 hover:bg-hover hover:shadow-xs cursor-pointer"
     >
       <div>
-        <div className="flex items-center justify-between text-sm font-semibold text-ink group-hover:text-emerald-500 transition-colors">
+        <div className="flex items-center justify-between text-sm font-semibold text-ink group-hover:text-accent-text transition-colors">
           <span>{title}</span>
-          <ArrowUpRight size={14} className="text-muted group-hover:text-emerald-500 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+          <ArrowUpRight size={14} className="text-muted group-hover:text-accent-text transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
         </div>
         {description && (
           <p className="mt-1.5 text-xs leading-relaxed text-muted">{description}</p>
@@ -184,7 +184,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
             key={match.index}
             type="button"
             onClick={() => onNavigateDoc?.(docSlug)}
-            className="inline font-medium text-emerald-500 underline underline-offset-4 decoration-emerald-500/40 hover:decoration-emerald-500 cursor-pointer"
+            className="inline font-medium text-accent-text underline underline-offset-4 decoration-accent-text/40 hover:decoration-accent-text cursor-pointer"
           >
             {label}
             {anchor && <span className="text-xs text-muted ml-0.5">#{anchor}</span>}
@@ -197,7 +197,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
             href={href}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-0.5 font-medium text-emerald-500 underline underline-offset-4 decoration-emerald-500/40 hover:decoration-emerald-500"
+            className="inline-flex items-center gap-0.5 font-medium text-accent-text underline underline-offset-4 decoration-accent-text/40 hover:decoration-accent-text"
           >
             <span>{label}</span>
             <ExternalLink size={11} className="inline ml-0.5 opacity-70" />
@@ -208,7 +208,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
           <a
             key={match.index}
             href={href}
-            className="inline font-medium text-emerald-500 underline underline-offset-4 decoration-emerald-500/40 hover:decoration-emerald-500"
+            className="inline font-medium text-accent-text underline underline-offset-4 decoration-accent-text/40 hover:decoration-accent-text"
           >
             {label}
           </a>
@@ -232,7 +232,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
         return (
           <code
             key={i}
-            className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-[12px] font-medium text-ink border border-line/60"
+            className="rounded bg-code px-1.5 py-0.5 font-mono text-[12px] font-medium text-ink border border-line/60"
           >
             {token.slice(1, -1)}
           </code>
@@ -259,7 +259,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
         return (
           <span
             key={i}
-            className="block text-[11px] font-bold tracking-[0.12em] uppercase text-emerald-500 mb-2"
+            className="block text-[11px] font-bold tracking-[0.12em] uppercase text-accent-text mb-2"
           >
             {textInside}
           </span>
@@ -299,7 +299,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
       elements.push(
         <span
           key={`kicker-${index}`}
-          className="block text-[11px] font-bold tracking-[0.12em] uppercase text-emerald-500 mb-3"
+          className="block text-[11px] font-bold tracking-[0.12em] uppercase text-accent-text mb-3"
         >
           {text}
         </span>
@@ -330,7 +330,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
           {statItems.map((st, i) => (
             <div
               key={i}
-              className="rounded-2xl border border-line bg-surface-muted/30 p-4 transition hover:bg-surface-muted/60"
+              className="rounded-2xl border border-line bg-inset p-4 transition hover:bg-hover"
             >
               <strong className="block text-sm font-semibold tracking-tight text-ink">
                 {st.strong}
@@ -459,7 +459,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
       elements.push(
         <blockquote
           key={`quote-${index}`}
-          className="my-4 border-l-2 border-emerald-500/60 pl-4 italic text-muted"
+          className="my-4 border-l-2 border-accent/60 pl-4 italic text-muted"
         >
           {quoteLines.map((ql, i) => (
             <p key={i} className="my-1">{renderInline(ql)}</p>
@@ -494,7 +494,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
             <a
               href={`#${id}`}
               onClick={(e) => handleAnchorClick(e, id)}
-              className="ml-2 inline-block opacity-0 transition-opacity group-hover:opacity-100 text-muted hover:text-emerald-500 cursor-pointer"
+              className="ml-2 inline-block opacity-0 transition-opacity group-hover:opacity-100 text-muted hover:text-accent-text cursor-pointer"
               aria-label={`Link to ${cleanText}`}
             >
               <Hash size={18} className="inline" />
@@ -512,7 +512,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
             <a
               href={`#${id}`}
               onClick={(e) => handleAnchorClick(e, id)}
-              className="ml-2 inline-block opacity-0 transition-opacity group-hover:opacity-100 text-muted hover:text-emerald-500 cursor-pointer"
+              className="ml-2 inline-block opacity-0 transition-opacity group-hover:opacity-100 text-muted hover:text-accent-text cursor-pointer"
               aria-label={`Link to ${cleanText}`}
             >
               <Hash size={16} className="inline" />
@@ -530,7 +530,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
             <a
               href={`#${id}`}
               onClick={(e) => handleAnchorClick(e, id)}
-              className="ml-2 inline-block opacity-0 transition-opacity group-hover:opacity-100 text-muted hover:text-emerald-500 cursor-pointer"
+              className="ml-2 inline-block opacity-0 transition-opacity group-hover:opacity-100 text-muted hover:text-accent-text cursor-pointer"
               aria-label={`Link to ${cleanText}`}
             >
               <Hash size={14} className="inline" />
@@ -548,7 +548,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
             <a
               href={`#${id}`}
               onClick={(e) => handleAnchorClick(e, id)}
-              className="ml-2 inline-block opacity-0 transition-opacity group-hover:opacity-100 text-muted hover:text-emerald-500 cursor-pointer"
+              className="ml-2 inline-block opacity-0 transition-opacity group-hover:opacity-100 text-muted hover:text-accent-text cursor-pointer"
               aria-label={`Link to ${cleanText}`}
             >
               <Hash size={13} className="inline" />
@@ -585,7 +585,7 @@ export function DocsMarkdown({ content, articleTitle, onNavigateDoc, onHeadingsE
         elements.push(
           <div key={`table-${index}`} className="my-6 overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-left text-xs sm:text-sm">
-              <thead className="border-b border-line bg-surface-muted/70 text-ink font-semibold">
+              <thead className="border-b border-line bg-inset text-ink font-semibold">
                 <tr>
                   {headerRow.map((cell, ci) => (
                     <th key={ci} className="px-4 py-2.5 font-semibold text-ink">

@@ -29,6 +29,7 @@ import {
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { request } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
+import { identityVar } from "@/lib/identity";
 import { useT } from "@/lib/use-i18n";
 import { Applies } from "./Applies";
 import { LanguageSettings } from "./LanguageSettings";
@@ -36,12 +37,16 @@ import { SaveBar } from "./SaveBar";
 import { SavedConfirmation, useSavedConfirmation } from "./SavedConfirmation";
 import { SettingsCard } from "./SettingsCard";
 
-const PROVIDER_COLORS: Record<string, string> = {
-  anthropic: "#D97706",
-  google: "#2563EB",
-  openai: "#10B981",
-  openrouter: "#8B5CF6",
-  codex: "#059669",
+// Each provider wears an agent identity colour (app/globals.css --identity-N), from the lighter of
+// the two tiers so its bar and dot read on the dark card too: umber for Anthropic, slate for Google,
+// teal for OpenAI, berry for Codex, plum for OpenRouter. Identity, not status: never the status
+// green, amber, red or blue. Any other provider hashes to one of the ten, as an agent does.
+const PROVIDER_SLOTS: Record<string, number> = {
+  anthropic: 7,
+  google: 5,
+  openai: 2,
+  openrouter: 4,
+  codex: 6,
 };
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -69,10 +74,10 @@ function formatDateLong(iso: string): string {
 
 function providerColor(provider: string): string {
   const key = provider.toLowerCase();
-  for (const [p, col] of Object.entries(PROVIDER_COLORS)) {
-    if (key.includes(p)) return col;
+  for (const [p, slot] of Object.entries(PROVIDER_SLOTS)) {
+    if (key.includes(p)) return `var(--identity-${slot})`;
   }
-  return "var(--accent, #6366F1)";
+  return identityVar(key);
 }
 
 /* ─── Avatar Component ─── */
@@ -358,7 +363,7 @@ export function ProfileSettings() {
 
             <div className="group rounded-xl border border-line bg-raised p-4 transition-colors hover:border-line/80">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
-                <Activity size={14} className="text-emerald-500" />
+                <Activity size={14} className="text-accent-text" />
                 <span>Peak day</span>
               </dt>
               <dd className="mt-2">
@@ -373,7 +378,7 @@ export function ProfileSettings() {
 
             <div className="group rounded-xl border border-line bg-raised p-4 transition-colors hover:border-line/80">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
-                <Calendar size={14} className="text-sky-500" />
+                <Calendar size={14} className="text-accent-text" />
                 <span>Messages</span>
               </dt>
               <dd className="mt-2">
@@ -386,7 +391,7 @@ export function ProfileSettings() {
 
             <div className="group rounded-xl border border-line bg-raised p-4 transition-colors hover:border-line/80">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
-                <Flame size={14} className="text-amber-500" />
+                <Flame size={14} className="text-accent-text" />
                 <span>Current streak</span>
               </dt>
               <dd className="mt-2">
@@ -401,7 +406,7 @@ export function ProfileSettings() {
 
             <div className="group rounded-xl border border-line bg-raised p-4 transition-colors hover:border-line/80">
               <dt className="flex items-center gap-1.5 text-xs font-medium text-muted">
-                <Flame size={14} className="text-rose-500" />
+                <Flame size={14} className="text-accent-text" />
                 <span>Longest streak</span>
               </dt>
               <dd className="mt-2">
