@@ -885,6 +885,14 @@ export type Thread = {
   archived_at: string | null;
   created_at: string;
   updated_at: string;
+  // The newest turn, cache keep-alive pings skipped (GET /threads and GET /threads/{id} fill
+  // these; other routes and older servers leave them out or null). `last_preview` is its answer,
+  // else its prompt, as one plain line of at most 120 characters. `last_turn_status` is its
+  // stored status: running | succeeded | failed | cancelled | interrupted. `last_turn_at` (ISO)
+  // is when it finished, else when it started.
+  last_preview?: string | null;
+  last_turn_status?: string | null;
+  last_turn_at?: string | null;
 };
 
 export type ThreadTurn = {

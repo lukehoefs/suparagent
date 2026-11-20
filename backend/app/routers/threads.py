@@ -83,6 +83,15 @@ async def _with_computers(rt: ThreadRuntime, threads: list) -> list[ThreadRespon
     return out
 
 
+def _with_latest(response: ThreadResponse, latest: store.LatestTurn | None) -> ThreadResponse:
+    """The response with its newest turn's preview, status and time, when it has a turn."""
+    if latest is None:
+        return response
+    return response.model_copy(
+        update={"last_preview": latest.preview, "last_turn_status": latest.status, "last_turn_at": latest.at}
+    )
+
+
 def _error(status_code: int, code: str, message: str) -> HTTPException:
     return HTTPException(status_code=status_code, detail={"error_code": code, "message": message})
 
@@ -129,12 +138,14 @@ async def list_threads(
     limit: int = Query(100, ge=1, le=500),
     rt: ThreadRuntime = Depends(get_runtime),
 ):
-    """Newest activity first."""
+    """Newest activity first. Each carries its newest turn's preview, status and time (cache
+    keep-alive pings skipped), read for the whole page in one statement."""
     async with rt.session() as db:
         threads = await store.list_threads(
             db, rt.owner_id, include_archived=include_archived, limit=limit, kind=kind
         )
-    return await _with_computers(rt, threads)
+        latest = await store.latest_turns(db, [thread.id for thread in threads])
+    return [_with_latest(response, latest.get(response.id)) for response in await _with_computers(rt, threads)]
 
 
 @router.get("/{thread_id}", response_model=ThreadDetailResponse)
@@ -143,7 +154,11 @@ async def get_thread(thread_id: int, rt: ThreadRuntime = Depends(get_runtime)):
     async with rt.session() as db:
         turns = await store.list_turns(db, thread_id)
     running = next((turn.id for turn in turns if turn.status == "running"), None)
-    detail = (await _with_computers(rt, [thread]))[0].model_dump()
+    newest = next((turn for turn in reversed(turns) if not store.is_keep_alive_ping(turn)), None)
+    latest = None if newest is None else store.latest_turn(
+        newest.status, newest.started_at, newest.finished_at, newest.result, newest.prompt_text
+    )
+    detail = _with_latest((await _with_computers(rt, [thread]))[0], latest).model_dump()
     return ThreadDetailResponse(
         **detail,
         turns=[TurnResponse.model_validate(turn) for turn in turns],

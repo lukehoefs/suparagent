@@ -31,7 +31,9 @@ Event payloads, so adapters and readers agree:
 `type` is free text: a new type needs no migration.
 """
 
+import re
 import secrets
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -74,6 +76,43 @@ def make_title(prompt: str) -> str:
     if len(text) <= TITLE_MAX_CHARS:
         return text
     return text[: TITLE_MAX_CHARS - 1].rstrip() + "…"
+
+
+# A conversation list's one-line preview of a turn (ThreadResponse.last_preview).
+PREVIEW_MAX_CHARS = 120
+# At most this much of a stored answer or prompt is read to make one.
+PREVIEW_READ_CHARS = 1000
+# Markdown at a line start that reads as noise in one line: headings, quotes, bullets.
+_PREVIEW_LINE_MARKS = re.compile(r"^(?:\s*(?:[#>*]+|[-+](?=\s)))*\s*")
+# A code fence line on its own (with its language, if any).
+_PREVIEW_FENCE = re.compile(r"^\s*(?:```|~~~)[\w+-]*\s*$")
+
+
+def make_preview(text: str | None) -> str | None:
+    """One line of plain text: fences, backticks, bold markers and line-start heading, quote and
+    bullet marks dropped, whitespace collapsed, clipped to PREVIEW_MAX_CHARS with an ellipsis.
+    None when nothing is left."""
+    if not text:
+        return None
+    lines = [_PREVIEW_LINE_MARKS.sub("", line) for line in text.splitlines() if not _PREVIEW_FENCE.match(line)]
+    flat = " ".join(" ".join(lines).replace("`", "").replace("**", "").split())
+    if not flat:
+        return None
+    if len(flat) <= PREVIEW_MAX_CHARS:
+        return flat
+    return flat[: PREVIEW_MAX_CHARS - 1].rstrip() + "…"
+
+
+def not_keep_alive_ping():
+    """SQL: the turn is not a cache keep-alive ping (cache_keep_warm.py). A ping is an internal
+    turn with the exact PING_TEXT, which always runs with the restricted origin; the turn row has
+    no mark of its own, so older pings are known by the two together."""
+    return or_(Turn.prompt_text != cache_keep_warm.PING_TEXT, func.coalesce(Turn.origin, "") != "restricted")
+
+
+def is_keep_alive_ping(turn: Turn) -> bool:
+    """The same test as `not_keep_alive_ping`, on a loaded turn."""
+    return turn.prompt_text == cache_keep_warm.PING_TEXT and turn.origin == "restricted"
 
 
 def cap_tool_output(output: str) -> tuple[str, bool]:
@@ -234,6 +273,52 @@ async def get_turn(db: AsyncSession, turn_id: int) -> Turn | None:
 async def list_turns(db: AsyncSession, thread_id: int) -> list[Turn]:
     query = select(Turn).where(Turn.thread_id == thread_id).order_by(Turn.seq)
     return list((await db.execute(query)).scalars())
+
+
+@dataclass(frozen=True)
+class LatestTurn:
+    """What a conversation list shows of a thread's newest turn."""
+
+    status: str
+    # When it finished, else when it started (it is still running, or was cut off).
+    at: datetime
+    # Its answer, else its prompt, as one short line (make_preview).
+    preview: str | None
+
+
+def latest_turn(status: str, started_at: datetime, finished_at: datetime | None,
+                result: str | None, prompt_text: str | None) -> LatestTurn:
+    # Cut here too, so a loaded turn gives the same preview as `latest_turns` reads.
+    def head(text: str | None) -> str | None:
+        return text[:PREVIEW_READ_CHARS] if text else None
+
+    return LatestTurn(status=status, at=finished_at or started_at,
+                      preview=make_preview(head(result)) or make_preview(head(prompt_text)))
+
+
+async def latest_turns(db: AsyncSession, thread_ids: list[int]) -> dict[int, LatestTurn]:
+    """Each listed thread's newest turn that is not a cache keep-alive ping, in one statement
+    (a grouped subquery on the turn's (thread, seq) key), reading only the start of the answer
+    and prompt. Threads with no such turn are left out."""
+    if not thread_ids:
+        return {}
+    newest = (
+        select(Turn.thread_id.label("thread_id"), func.max(Turn.seq).label("seq"))
+        .where(Turn.thread_id.in_(thread_ids), not_keep_alive_ping())
+        .group_by(Turn.thread_id)
+        .subquery()
+    )
+    rows = await db.execute(
+        select(
+            Turn.thread_id, Turn.status, Turn.started_at, Turn.finished_at,
+            func.substr(Turn.result, 1, PREVIEW_READ_CHARS),
+            func.substr(Turn.prompt_text, 1, PREVIEW_READ_CHARS),
+        ).join(newest, and_(Turn.thread_id == newest.c.thread_id, Turn.seq == newest.c.seq))
+    )
+    return {
+        thread_id: latest_turn(status, started, finished, result, prompt)
+        for thread_id, status, started, finished, result, prompt in rows
+    }
 
 
 async def list_events(
