@@ -27,6 +27,7 @@ import { useSession } from "@/components/AuthGate";
 import { ConversationSearch } from "@/components/chat/ConversationSearch";
 import { type AvatarActivity } from "@/components/ui/Avatar";
 import { IconButton } from "@/components/ui/IconButton";
+import { Mark } from "@/components/ui/Logo";
 import { SlidersIcon } from "@/components/ui/SlidersIcon";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import { Wordmark } from "@/components/ui/Wordmark";
@@ -524,6 +525,11 @@ export function Sidebar({
     return (
       <nav aria-label={t("shell.conversations")} className="flex h-full min-h-0 flex-col items-stretch gap-3 px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4 text-ink">
         <div className="flex flex-col items-center gap-1">
+          {/* The mark heads the rail as the lockup heads the full column, on the same 36 px row so
+              it does not jump when the column folds; it is an image named "lukethomas". */}
+          <div className="mb-1 flex h-9 items-center">
+            <Mark size={28} />
+          </div>
           <IconButton label={t("shell.newChat")} onClick={() => newChat()}>
             <Plus size={18} strokeWidth={1.7} />
           </IconButton>
