@@ -1,12 +1,14 @@
 "use client";
 
-// The schedule part of the routine editor (design: Routines.html: Days, Time and Timezone, then a
-// small "Advanced" disclosure, then the next run): when it runs, and the server's own check of the
-// draft, which says the next dates the scheduler would use (POST /routines/preview). The other
-// kinds of schedule (every few minutes, once, only by hand, cron) are chosen under the disclosure.
-// Save waits for that check: it uses the answer when there is one and otherwise asks the server
-// itself (useSchedulePreview's check), then saves or says why not.
-import { Calendar } from "lucide-react";
+// The schedule part of the routine editor. First a plain-English field ("every weekday at 8am",
+// lib/schedule-phrase.ts): what it reads goes straight into the draft, and the line under it says
+// the schedule back in the reader's language with the next three runs the server worked out (POST
+// /routines/preview), before anything is saved. The same line describes the schedule when nothing
+// is typed. The fields to set it by hand (kind, days and time, interval, date, cron, time zone)
+// stay under a disclosure; changing one clears the phrase, since it no longer says what runs.
+// Save waits for the server's check: it uses the answer when there is one and otherwise asks the
+// server itself (useSchedulePreview's check), then saves or says why not.
+import { Calendar, CircleHelp, Clock } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { api, ApiError, type ScheduleKind } from "@/lib/api";
 import { browserTimezone, schedulePreviewKey, type ScheduleDraft } from "@/lib/routines";
@@ -16,14 +18,17 @@ import {
   SCHEDULE_KIND_ORDER,
   schedulePreviewable,
   shortMoment,
+  splitPlaceholder,
   timeZoneChoices,
   timeZoneOptions,
   toggleDay,
   usesTimezone,
   weekdayName,
   WEEK_ORDER,
+  zoneCity,
   type DraftField,
 } from "@/lib/routines-page";
+import { applyPhrase, describeSchedule, parseSchedulePhrase, type PhraseProblem } from "@/lib/schedule-phrase";
 import type { Words } from "@/lib/agent-automation";
 import { useT } from "@/lib/use-i18n";
 import { cn } from "@/lib/cn";
@@ -98,11 +103,27 @@ export function useSchedulePreview(schedule: ScheduleDraft): SchedulePreviewStat
   return { key, ready, current: ready && result?.key === key ? result : null, check, retry };
 }
 
+// The hint for a phrase the field could not read (lib/locales/redesign-p6-extra.ts).
+const PROBLEM_KEYS: Record<PhraseProblem, string> = {
+  unknown: "schedule.phrase.unknown",
+  time: "schedule.phrase.time",
+  range: "schedule.phrase.range",
+  intervalTime: "schedule.phrase.intervalTime",
+  dayOfMonth: "schedule.phrase.dayOfMonth",
+  date: "schedule.phrase.date",
+  past: "schedule.phrase.past",
+  whichDay: "schedule.phrase.whichDay",
+};
+
+// How many of the server's next dates the line lists.
+const NEXT_RUNS = 3;
+
 export function ScheduleFields({
   value,
   onChange,
   preview,
   problems,
+  initialPhrase,
 }: {
   value: ScheduleDraft;
   onChange: (next: ScheduleDraft) => void;
@@ -110,12 +131,17 @@ export function ScheduleFields({
   preview: SchedulePreviewState;
   // Shown only once Save has been pressed.
   problems: Partial<Record<DraftField, Words>>;
+  // A phrase to start from (a starter's schedulePhrase, lib/prefill.ts): read once, on mount.
+  initialPhrase?: string;
 }) {
   const t = useT();
   const locale = useLocale();
+  const phraseId = useId();
+  const statusId = useId();
   const daysId = useId();
   const zonesId = useId();
-  const set = (patch: Partial<ScheduleDraft>) => onChange({ ...value, ...patch });
+  const [phrase, setPhrase] = useState(initialPhrase ?? "");
+  const [byHand, setByHand] = useState(false);
   // Every zone the browser knows, read once (with UTC and the routine's own zone).
   const [zones] = useState(() => timeZoneChoices(value.timezone));
   // Each by its city ("Tijuana time"); the value stays the IANA name the server stores.
@@ -128,6 +154,43 @@ export function ScheduleFields({
   const kindOptions = useMemo(() => SCHEDULE_KIND_ORDER.map((kind) => ({ value: kind, label: t(`routines.kind.${kind}`) })), [t]);
   const weekdays = value.kind === "weekdays";
 
+  // What the phrase reads as now, in the routine's zone (a one-time run is a time there).
+  const read = (text: string, draft: ScheduleDraft) => parseSchedulePhrase(text, { timezone: draft.timezone.trim() || "UTC", time: draft.time });
+  const result = phrase.trim() ? read(phrase, value) : null;
+
+  const typePhrase = (text: string) => {
+    setPhrase(text);
+    const next = text.trim() ? read(text, value) : null;
+    if (next?.ok) onChange(applyPhrase(value, next.patch));
+  };
+  // A field set by hand: the phrase no longer says what runs, so it goes.
+  const set = (patch: Partial<ScheduleDraft>) => {
+    setPhrase("");
+    onChange({ ...value, ...patch });
+  };
+  // A new zone keeps the phrase: it is read again there ("in 2 hours" is another wall-clock time).
+  const setZone = (timezone: string) => {
+    const moved = { ...value, timezone };
+    const again = phrase.trim() ? read(phrase, moved) : null;
+    onChange(again?.ok ? applyPhrase(moved, again.patch) : moved);
+  };
+
+  // A starter's phrase is read once, as if typed.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || !initialPhrase?.trim()) return;
+    seeded.current = true;
+    const next = read(initialPhrase, value);
+    if (next?.ok) onChange(applyPhrase(value, next.patch));
+    // Only on mount: later edits go through typePhrase.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const described = describeSchedule(value, locale, t);
+  const zoneName = zoned ? (zoneCity(shownZone) ? t("routines.zone.city", { city: zoneCity(shownZone)! }) : shownZone) : null;
+  const dates = current?.status === "valid" ? current.dates.slice(0, NEXT_RUNS).map((iso) => shortMoment(iso, locale, shownZone)).filter(Boolean) : null;
+  const manual = value.kind === "manual";
+
   const zoneField = (
     <Field label={t("routines.field.timezone")}>
       {(ids) => (zonePicker ? (
@@ -135,7 +198,7 @@ export function ScheduleFields({
           {...ids}
           value={value.timezone}
           options={zoneOptions}
-          onChange={(event) => set({ timezone: event.target.value })}
+          onChange={(event) => setZone(event.target.value)}
           className="h-control touch:h-touch"
         />
       ) : (
@@ -144,7 +207,7 @@ export function ScheduleFields({
             {...ids}
             list={zonesId}
             value={value.timezone}
-            onChange={(event) => set({ timezone: event.target.value })}
+            onChange={(event) => setZone(event.target.value)}
             spellCheck={false}
             autoComplete="off"
           />
@@ -160,43 +223,59 @@ export function ScheduleFields({
   // picker in it, which may have focus) is never mounted afresh when the kind changes.
   return (
     <div className="flex flex-col gap-3.5">
-      {weekdays ? (
-        <>
-          <div className="flex flex-col gap-1.5">
-            <span id={daysId} className="text-small font-medium text-muted">{t("routines.field.days")}</span>
-            <div role="group" aria-labelledby={daysId} className="flex flex-wrap gap-1.5">
-              {WEEK_ORDER.map((day) => {
-                const on = value.days.includes(day);
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    aria-pressed={on}
-                    aria-label={weekdayName(day, locale, "long")}
-                    onClick={() => set({ days: toggleDay(value.days, day) })}
-                    className={cn(
-                      "inline-flex size-9 cursor-pointer items-center justify-center rounded-field border text-small font-medium transition-colors duration-(--dur-fast) touch:size-11",
-                      on ? "border-accent bg-accent-bg text-accent-text" : "border-line bg-raised text-muted hover:bg-hover hover:text-ink",
-                    )}
-                  >
-                    {t(dayChipKey(day))}
-                  </button>
-                );
-              })}
-            </div>
-            {problems.days && <p role="alert" className="text-xs text-danger">{t(problems.days.key, problems.days.params)}</p>}
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <Field label={t("routines.field.time")}>
-              {(ids) => <Input {...ids} type="time" value={value.time} onChange={(event) => set({ time: event.target.value })} required />}
-            </Field>
-            {zoneField}
-          </div>
-        </>
-      ) : null}
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={phraseId} className="text-small font-medium text-ink">{t("schedule.phrase.label")}</label>
+        <Input
+          id={phraseId}
+          value={phrase}
+          onChange={(event) => typePhrase(event.target.value)}
+          placeholder={t("schedule.phrase.placeholder")}
+          aria-describedby={statusId}
+          // The phrase is English whatever the page's language, so the browser checks it as English.
+          lang="en"
+          spellCheck={false}
+          autoComplete="off"
+          enterKeyHint="done"
+        />
+        {/* What runs, said back, and when it runs next: read out as it changes. */}
+        <div id={statusId} role="status" className="flex min-w-0 items-start gap-2 pt-0.5 text-xs">
+          {result && !result.ok ? (
+            <>
+              <CircleHelp size={14} strokeWidth={1.8} aria-hidden="true" className="mt-0.5 shrink-0 text-faint" />
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-ink">{t(PROBLEM_KEYS[result.problem])}</span>
+                {described && <span className="text-muted">{t("schedule.phrase.kept", { schedule: described })}</span>}
+              </span>
+            </>
+          ) : (
+            <>
+              <Clock size={14} strokeWidth={1.8} aria-hidden="true" className="mt-0.5 shrink-0 text-faint" />
+              <span className="flex min-w-0 flex-col gap-0.5">
+                {described ? (
+                  <span className="font-medium text-ink [overflow-wrap:anywhere]">{zoneName ? `${described} · ${zoneName}` : described}</span>
+                ) : null}
+                {manual ? null : !ready ? (
+                  <span className="text-muted">{t("routines.preview.incomplete")}</span>
+                ) : current === null ? (
+                  <span className="text-muted">{t("routines.preview.checking")}</span>
+                ) : dates !== null ? (
+                  <span className="text-muted">{dates.length > 0 ? <NextRuns dates={dates} /> : t("routines.preview.none")}</span>
+                ) : null}
+              </span>
+            </>
+          )}
+        </div>
+        {current?.status === "invalid" && (
+          <p role="alert" className="mt-1 flex items-start gap-2 rounded-field bg-danger-bg px-3 py-2.5 text-label font-medium text-danger-on">
+            <Calendar size={15} strokeWidth={1.7} aria-hidden="true" className="mt-px shrink-0" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{current.problem}</span>
+          </p>
+        )}
+        {current?.status === "failed" && <CheckFailed onRetry={retry} />}
+      </div>
 
-      {/* Open from the start only when the routine already runs on another kind of schedule. */}
-      <Disclosure title={t("routines.schedule.advanced")} defaultOpen={!weekdays}>
+      {/* Open while a field in it has a problem to fix (after Save). */}
+      <Disclosure title={t("schedule.byHand")} open={byHand || Boolean(problems.days || problems.everyMinutes)} onOpenChange={setByHand}>
         <Field label={t("routines.field.runs")}>
           {(ids) => (
             <Select
@@ -208,66 +287,112 @@ export function ScheduleFields({
             />
           )}
         </Field>
-      </Disclosure>
 
-      {value.kind === "interval" && (
-        <Field
-          label={t("routines.field.every")}
-          hint={t("routines.field.everyHint")}
-          error={problems.everyMinutes ? t(problems.everyMinutes.key, problems.everyMinutes.params) : undefined}
-        >
-          {(ids) => (
-            <Input
-              {...ids}
-              type="number"
-              inputMode="numeric"
-              min={5}
-              max={10080}
-              value={value.everyMinutes}
-              onChange={(event) => set({ everyMinutes: event.target.value })}
-              className="sm:max-w-40"
-            />
-          )}
-        </Field>
-      )}
+        {weekdays && (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <span id={daysId} className="text-small font-medium text-ink">{t("routines.field.days")}</span>
+              <div role="group" aria-labelledby={daysId} className="flex flex-wrap gap-1.5">
+                {WEEK_ORDER.map((day) => {
+                  const on = value.days.includes(day);
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      aria-pressed={on}
+                      aria-label={weekdayName(day, locale, "long")}
+                      onClick={() => set({ days: toggleDay(value.days, day) })}
+                      className={cn(
+                        "inline-flex size-9 cursor-pointer items-center justify-center rounded-field border text-small font-medium transition-colors duration-(--dur-fast) touch:size-11",
+                        on ? "border-accent bg-accent-bg text-accent-text" : "border-line-field bg-raised text-muted hover:bg-hover hover:text-ink",
+                      )}
+                    >
+                      {t(dayChipKey(day))}
+                    </button>
+                  );
+                })}
+              </div>
+              {problems.days && <p role="alert" className="text-xs text-danger">{t(problems.days.key, problems.days.params)}</p>}
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label={t("routines.field.time")}>
+                {(ids) => <Input {...ids} type="time" value={value.time} onChange={(event) => set({ time: event.target.value })} required />}
+              </Field>
+              {zoneField}
+            </div>
+          </>
+        )}
 
-      {value.kind === "once" && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label={t("routines.field.at")}>
-            {(ids) => <Input {...ids} type="datetime-local" value={value.at} onChange={(event) => set({ at: event.target.value })} required />}
-          </Field>
-          {zoneField}
-        </div>
-      )}
-
-      {value.kind === "cron" && (
-        <>
-          <Field label={t("routines.field.cron")} hint={t("routines.field.cronHint")}>
+        {value.kind === "interval" && (
+          <Field
+            label={t("routines.field.every")}
+            hint={t("routines.field.everyHint")}
+            error={problems.everyMinutes ? t(problems.everyMinutes.key, problems.everyMinutes.params) : undefined}
+          >
             {(ids) => (
               <Input
                 {...ids}
-                value={value.expression}
-                onChange={(event) => set({ expression: event.target.value })}
-                spellCheck={false}
-                autoComplete="off"
-                className="font-mono"
+                type="number"
+                inputMode="numeric"
+                min={5}
+                max={10080}
+                value={value.everyMinutes}
+                onChange={(event) => set({ everyMinutes: event.target.value })}
+                className="sm:max-w-40"
               />
             )}
           </Field>
-          {zoneField}
-        </>
-      )}
+        )}
 
-      {value.kind === "manual" ? (
-        <>
-          <p className="text-small text-muted">{t("routines.field.manualHint")}</p>
-          {current?.status === "invalid" && <p role="alert" className="text-xs text-danger">{current.problem}</p>}
-          {current?.status === "failed" && <CheckFailed onRetry={retry} />}
-        </>
-      ) : (
-        <SchedulePreviewBox current={current} incomplete={!ready} zone={shownZone} locale={locale} onRetry={retry} />
-      )}
+        {value.kind === "once" && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field label={t("routines.field.at")}>
+              {(ids) => <Input {...ids} type="datetime-local" value={value.at} onChange={(event) => set({ at: event.target.value })} required />}
+            </Field>
+            {zoneField}
+          </div>
+        )}
+
+        {value.kind === "cron" && (
+          <>
+            <Field label={t("routines.field.cron")} hint={t("routines.field.cronHint")}>
+              {(ids) => (
+                <Input
+                  {...ids}
+                  value={value.expression}
+                  onChange={(event) => set({ expression: event.target.value })}
+                  spellCheck={false}
+                  autoComplete="off"
+                  className="font-mono"
+                />
+              )}
+            </Field>
+            {zoneField}
+          </>
+        )}
+
+        {manual && <p className="text-small text-muted">{t("routines.field.manualHint")}</p>}
+      </Disclosure>
     </div>
+  );
+}
+
+// "Next: Fri Nov 20, 8:00 AM · Mon Nov 23, 8:00 AM": the line wraps between dates, never inside one.
+function NextRuns({ dates }: { dates: string[] }) {
+  const t = useT();
+  const around = splitPlaceholder(t("routines.next.dates"), "dates");
+  if (!around) return <>{t("routines.next.dates", { dates: dates.join(" · ") })}</>;
+  return (
+    <>
+      {around[0]}
+      {dates.map((date, index) => (
+        <span key={index}>
+          {index > 0 && " · "}
+          <span className="whitespace-nowrap">{date}</span>
+        </span>
+      ))}
+      {around[1]}
+    </>
   );
 }
 
@@ -275,61 +400,12 @@ export function ScheduleFields({
 function CheckFailed({ onRetry }: { onRetry: () => void }) {
   const t = useT();
   return (
-    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-field bg-inset px-3 py-2.5 text-label text-muted">
+    <div role="status" className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-field bg-inset px-3 py-2.5 text-label text-muted">
       <span className="flex min-w-0 flex-[1_1_12rem] items-start gap-2">
         <Calendar size={15} strokeWidth={1.7} aria-hidden="true" className="mt-px shrink-0" />
         <span className="min-w-0">{t("routines.preview.failed")}</span>
       </span>
       <Button onClick={onRetry}>{t("routines.preview.retry")}</Button>
-    </div>
-  );
-}
-
-function SchedulePreviewBox({
-  current,
-  incomplete,
-  zone,
-  locale,
-  onRetry,
-}: {
-  current: SchedulePreview | null;
-  incomplete: boolean;
-  zone: string;
-  locale: string;
-  onRetry: () => void;
-}) {
-  const t = useT();
-  if (incomplete) {
-    return (
-      <p role="status" className="flex items-start gap-2 rounded-field bg-inset px-3 py-2.5 text-label text-muted">
-        <Calendar size={15} strokeWidth={1.7} aria-hidden="true" className="mt-px shrink-0" />
-        <span className="min-w-0">{t("routines.preview.incomplete")}</span>
-      </p>
-    );
-  }
-  if (current?.status === "invalid") {
-    return (
-      <p role="alert" className="flex items-start gap-2 rounded-field bg-danger-bg px-3 py-2.5 text-label font-medium text-danger-on">
-        <Calendar size={15} strokeWidth={1.7} aria-hidden="true" className="mt-px shrink-0" />
-        <span className="min-w-0 [overflow-wrap:anywhere]">{current.problem}</span>
-      </p>
-    );
-  }
-  if (current?.status === "failed") return <CheckFailed onRetry={onRetry} />;
-  const dates = current?.status === "valid" ? current.dates : null;
-  // Only the next run (the card lists the next three), in the zone picked above, so without its name.
-  const first = (dates ?? []).map((iso) => shortMoment(iso, locale, zone)).find(Boolean);
-  return (
-    <div role="status" className="flex items-start gap-2 rounded-field bg-inset px-3 py-2.5 text-label">
-      {/* The design's plain calendar, in the ink of "Next: …" (muted with the line while it is checked). */}
-      <Calendar size={15} strokeWidth={1.7} aria-hidden="true" className={cn("mt-px shrink-0", dates === null && "text-muted")} />
-      <div className="min-w-0">
-        {dates === null ? (
-          <p className="text-muted">{t("routines.preview.checking")}</p>
-        ) : (
-          <p className="font-medium text-ink">{first ? t("routines.preview.next", { when: first }) : t("routines.preview.none")}</p>
-        )}
-      </div>
     </div>
   );
 }
