@@ -86,7 +86,7 @@ export function AppDialog({ app, composio, onOpenKey, onClose }: { app: CatalogA
                         <Button disabled={busy} onClick={() => setConfirming(null)}>{t("apps.app.keep")}</Button>
                       </span>
                     ) : (
-                      <Button variant="ghost" className="text-muted hover:text-ink" disabled={busy}
+                      <Button variant="deny" disabled={busy}
                         aria-label={t("apps.app.disconnectAria", { account: name })} onClick={() => setConfirming(account.id)}>{t("apps.app.disconnect")}</Button>
                     )}
                   </li>

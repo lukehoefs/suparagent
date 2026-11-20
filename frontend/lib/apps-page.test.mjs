@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   ALL_MARKET, AppsError, accountStatus, addedListings, listingKey, listingsToAdd, appStatus, canGrant, canTurnOn, cardNameKey, catalogQuery, checkAll, connectedAppCards,
-  createBody, EMPTY_SERVER_FORM, endpointHost, endpointLabel, errorText, overlappingApp, serverActions, serverLabel, serverQualifiers, exactGrants, formFor, formReady, listingBadge, listingState, marketApps, marketFilterActive,
+  createBody, duplicateServers, secretRejected, EMPTY_SERVER_FORM, endpointHost, endpointLabel, errorText, overlappingApp, serverActions, serverLabel, serverQualifiers, exactGrants, formFor, formReady, listingBadge, listingState, marketApps, marketFilterActive,
   marketListings, marketplaceRedirectHref, problemOf, rawStatus, reserveSignInTab, reserveTab, sameSet, serverHintKey, serverStart, serverStatus,
   shownTools, signInFinished, sourceNoticeKey, testedLineKey, testFailed, testFailedHintKey, testPassed, toggleTool,
 } from './apps-page.ts';
@@ -50,8 +50,10 @@ test('hints say what to do next', () => {
   assert.equal(serverHintKey(server({ state: 'unreachable', last_error_code: 'endpoint_mismatch' })), 'apps.add.unreachableHint');
   assert.equal(serverHintKey(server({ state: 'unreachable', last_error_code: 'invalid_response' })), 'apps.servers.unreachableHint');
   assert.equal(serverHintKey(server({ state: 'needs_sign_in', auth_mode: 'oauth' })), 'apps.servers.signInHint');
-  assert.equal(serverHintKey(server({ state: 'needs_sign_in', auth_mode: 'oauth', oauth_signed_in: true })), 'apps.servers.signInHint');
-  assert.equal(serverHintKey(server({ state: 'needs_sign_in', auth_mode: 'header' })), 'apps.servers.secretRejected');
+  // Signed in, but the server turned that sign-in down: sign in again.
+  assert.equal(serverHintKey(server({ state: 'needs_sign_in', auth_mode: 'oauth', oauth_signed_in: true })), 'apps.fix.signInAgainHint');
+  // A rejected secret is replaced (and tested again at once).
+  assert.equal(serverHintKey(server({ state: 'needs_sign_in', auth_mode: 'header' })), 'apps.fix.secretHint');
   assert.equal(serverHintKey(server({ state: 'disabled' })), null);
 });
 
@@ -288,6 +290,36 @@ test('the old marketplace address lands on the same place in Apps', () => {
   assert.equal(marketplaceRedirectHref('', '#"><script>'), '/apps/');
 });
 
+test('a broken server leads with its fix', () => {
+  const s = (patch) => server({ last_error_code: null, ...patch });
+  // Executor #2: its bearer token was turned down. Replace secret, not another test of the same one.
+  const rejected = s({ state: 'needs_sign_in', auth_mode: 'bearer', credential_configured: true, enabled: true, last_error_code: 'authentication_failed' });
+  assert.deepEqual(serverActions(rejected), { primary: 'replaceSecret', secondary: null, more: ['testAgain', 'turnOff'] });
+  assert.equal(secretRejected(rejected), true);
+  assert.deepEqual(serverActions({ ...rejected, auth_mode: 'header', enabled: false }), { primary: 'replaceSecret', secondary: null, more: ['testAgain'] });
+  // No secret saved (it was removed): Add secret. Another error with a secret saved: test again.
+  assert.equal(secretRejected({ ...rejected, credential_configured: false }), false);
+  assert.equal(secretRejected({ ...rejected, last_error_code: 'connect_failed' }), false);
+  // An OAuth server whose sign-in was turned down signs in again; one never signed in signs in.
+  assert.deepEqual(serverActions(s({ state: 'needs_sign_in', auth_mode: 'oauth', oauth_signed_in: true, last_error_code: 'authentication_failed' })), { primary: 'signInAgain', secondary: null, more: [] });
+  assert.equal(secretRejected(s({ auth_mode: 'oauth', credential_configured: true, last_error_code: 'authentication_failed' })), false);
+  // Unreachable: test again.
+  assert.equal(serverActions(s({ state: 'unreachable', last_error_code: 'dns_failed', enabled: true })).primary, 'retry');
+});
+
+test('a copy with the same name and address is offered for removal, never the one that is on', () => {
+  const s = (id, name, endpoint, patch = {}) => ({ id, name, endpoint, enabled: false, state: 'not_tested', ...patch });
+  const list = [
+    s('a', 'Executor', 'https://exec.example.com/mcp'),
+    s('b', 'executor ', 'https://EXEC.example.com/mcp/', { enabled: true, state: 'connected' }),
+    s('c', 'Executor', 'https://exec.example.com/other'),
+    s('d', 'Notes', 'https://notes.example.com/mcp'),
+    s('e', 'Notes', 'https://notes.example.com/mcp'),
+  ];
+  assert.deepEqual([...duplicateServers(list)].sort(), ['a', 'e']);
+  assert.deepEqual([...duplicateServers([s('x', 'One', 'https://one.example.com')])], []);
+});
+
 test('servers that share a name are told apart by host, then by address, then by number', () => {
   const s = (id, name, endpoint) => ({ id, name, endpoint });
   const byHost = serverQualifiers([
@@ -318,7 +350,8 @@ test('a server card has one primary action, and the rest go beside it or into it
   const s = (patch) => server({ last_error_code: null, ...patch });
   assert.deepEqual(serverActions(s({ auth_mode: 'oauth' })), { primary: 'signIn', secondary: null, more: [] });
   assert.deepEqual(serverActions(s({ auth_mode: 'bearer', enabled: true })), { primary: 'addSecret', secondary: null, more: ['turnOff'] });
-  assert.deepEqual(serverActions(s({ state: 'unreachable', last_error_code: 'connect_failed' })), { primary: 'retry', secondary: 'editDetails', more: [] });
+  // A failed test is tested again; its address and Edit details are under the card's Details.
+  assert.deepEqual(serverActions(s({ state: 'unreachable', last_error_code: 'connect_failed' })), { primary: 'retry', secondary: null, more: [] });
   assert.deepEqual(serverActions(s({})), { primary: 'test', secondary: null, more: [] });
   assert.deepEqual(serverActions(s({ state: 'disabled' })), { primary: 'turnOn', secondary: null, more: ['testAgain'] });
   assert.deepEqual(serverActions(s({ state: 'connected', enabled: true })), { primary: 'grants', secondary: null, more: ['testAgain', 'turnOff'] });

@@ -75,7 +75,7 @@ export function ComposioKeyDialog({ composio, onClose }: { composio: Composio; o
               </>
             ) : (
               <div>
-                <Button variant="ghost" className="text-muted hover:text-ink" disabled={busy} onClick={() => setRemoving(true)}>{t("apps.key.remove")}</Button>
+                <Button variant="deny" disabled={busy} onClick={() => setRemoving(true)}>{t("apps.key.remove")}</Button>
               </div>
             )}
           </div>

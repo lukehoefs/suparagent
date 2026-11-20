@@ -67,22 +67,50 @@ export function testFailed(server: Pick<CustomMcpConnection, "last_error_code">)
   return server.last_error_code !== null;
 }
 
-// The buttons of a server card: one primary action (the next step for this server), at most one
-// secondary beside it, and the rest in the card's "..." menu (which also always holds Edit and
-// Remove). Signing in or adding the secret comes first; after a failed test, Try again with Edit
-// details beside it; a draft is tested; a tested server that is off is turned on; one that is on
-// has its grants managed, with Test again and Turn off in the menu.
-export type ServerAction = "signIn" | "addSecret" | "test" | "retry" | "editDetails" | "turnOn" | "turnOff" | "grants" | "testAgain";
+// The buttons of a server card: one primary action (the next step for this server, or its fix when
+// something is wrong), at most one secondary beside it, and the rest in the card's "..." menu (which
+// also always holds Edit and Remove; the card's Details sits beside it). The fixes come first: a
+// rejected secret is replaced (and tested again at once), a turned-down OAuth sign-in is signed in
+// again, a missing secret is added, and a failed test is tested again (its address and Edit details
+// are under Details). Then a draft is tested, a tested server that is off is turned on, and one that
+// is on has its grants managed, with Test again and Turn off in the menu.
+export type ServerAction = "signIn" | "signInAgain" | "addSecret" | "replaceSecret" | "test" | "retry" | "editDetails" | "turnOn" | "turnOff" | "grants" | "testAgain";
 export function serverActions(
   server: Pick<CustomMcpConnection, "state" | "enabled" | "auth_mode" | "oauth_signed_in" | "credential_configured" | "last_error_code">,
 ): { primary: ServerAction | null; secondary: ServerAction | null; more: ServerAction[] } {
   const off: ServerAction[] = server.enabled ? ["turnOff"] : [];
+  if (secretRejected(server)) return { primary: "replaceSecret", secondary: null, more: ["testAgain", ...off] };
   const start = serverStart(server);
+  if (start === "signIn") return { primary: server.oauth_signed_in ? "signInAgain" : "signIn", secondary: null, more: off };
   if (start !== "test") return { primary: start, secondary: null, more: off };
-  if (testFailed(server)) return { primary: "retry", secondary: "editDetails", more: off };
+  if (testFailed(server)) return { primary: "retry", secondary: null, more: off };
   if (canGrant(server)) return { primary: "grants", secondary: null, more: ["testAgain", "turnOff"] };
   if (canTurnOn(server)) return { primary: "turnOn", secondary: null, more: ["testAgain"] };
   return { primary: "test", secondary: null, more: off };
+}
+
+// The server turned down the secret saved for it (a bearer token or a header value): the fix is a
+// new secret, not another test of the same one.
+export function secretRejected(server: Pick<CustomMcpConnection, "auth_mode" | "credential_configured" | "last_error_code">): boolean {
+  return server.auth_mode !== "oauth" && server.auth_mode !== "none" && server.credential_configured && server.last_error_code === "authentication_failed";
+}
+
+// Servers that look like leftover copies: the same name and the same address as another server (the
+// "#2" a card's name then carries). In each such group the one that is on stays unflagged (else the
+// first in the list); the others are offered "Remove duplicate".
+export function duplicateServers(servers: readonly Pick<CustomMcpConnection, "id" | "name" | "endpoint" | "enabled" | "state">[]): Set<string> {
+  const groups = new Map<string, typeof servers[number][]>();
+  for (const server of servers) {
+    const key = `${sameName(server.name)}\u0000${endpointLabel(server.endpoint).replace(/\/+$/, "").toLocaleLowerCase()}`;
+    groups.set(key, [...(groups.get(key) ?? []), server]);
+  }
+  const out = new Set<string>();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const keep = group.find((server) => server.enabled && server.state === "connected") ?? group[0];
+    for (const server of group) if (server !== keep) out.add(server.id);
+  }
+  return out;
 }
 
 // The backend's codes for a test that never reached the server.
@@ -177,7 +205,10 @@ export function overlappingApp<A extends { app: string; name: string }>(
 export function serverHintKey(server: ServerLike & Pick<CustomMcpConnection, "last_error_code">): string | null {
   if (server.state === "unreachable") return notReached(server) ? "apps.add.unreachableHint" : "apps.servers.unreachableHint";
   if (server.state !== "needs_sign_in") return null;
-  return server.auth_mode === "oauth" ? "apps.servers.signInHint" : "apps.servers.secretRejected";
+  // A sign-in the server turned down asks for a new one; a rejected secret for a new secret (Replace
+  // secret, which tests it again at once).
+  if (server.auth_mode === "oauth") return server.oauth_signed_in ? "apps.fix.signInAgainHint" : "apps.servers.signInHint";
+  return "apps.fix.secretHint";
 }
 
 // The line under a server's name. A failed test keeps no list of tools (the backend drops it), so

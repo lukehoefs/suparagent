@@ -12,6 +12,7 @@ import { useT } from "@/lib/use-i18n";
 import { Banner } from "@/components/ui/Banner";
 import { BrandIcon } from "@/components/ui/BrandIcon";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Input } from "@/components/ui/Input";
 import { StatusPill } from "@/components/ui/StatusPill";
@@ -88,6 +89,8 @@ function Installed({ item, connection, agents, market, onDirtyChange }: {
   const [tools, setTools] = useState<MarketplaceTool[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // Removing the token clears every agent's grants for this server, so it asks first.
+  const [confirmUntoken, setConfirmUntoken] = useState(false);
   const needsToken = connection.manifest.auth_mode === "bearer_token";
 
   const run = async (key: string, work: () => Promise<void>) => {
@@ -134,12 +137,7 @@ function Installed({ item, connection, agents, market, onDirtyChange }: {
               toast(t("apps.listing.tokenSaved"));
             })}>{t("apps.listing.saveToken")}</Button>
             {connection.credential_configured && (
-              <Button variant="ghost" className="text-muted hover:text-ink" disabled={busy !== null} onClick={() => void run("untoken", async () => {
-                await api.removeMarketplaceCredential(connection.id);
-                setTools(null);
-                await market.refresh();
-                toast(t("apps.listing.tokenRemoved"));
-              })}>{t("apps.listing.removeToken")}</Button>
+              <Button variant="deny" loading={busy === "untoken"} disabled={busy !== null} onClick={() => setConfirmUntoken(true)}>{t("apps.listing.removeToken")}</Button>
             )}
           </div>
         </div>
@@ -160,6 +158,24 @@ function Installed({ item, connection, agents, market, onDirtyChange }: {
           </>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmUntoken}
+        onOpenChange={setConfirmUntoken}
+        title={t("apps.fix.removeTokenTitle", { name: item.listing.name })}
+        description={t("apps.fix.removeTokenBody")}
+        confirmLabel={t("apps.listing.removeToken")}
+        cancelLabel={t("common.cancel")}
+        danger
+        onConfirm={() => {
+          setConfirmUntoken(false);
+          void run("untoken", async () => {
+            await api.removeMarketplaceCredential(connection.id);
+            setTools(null);
+            await market.refresh();
+            toast(t("apps.listing.tokenRemoved"));
+          });
+        }}
+      />
     </div>
   );
 }
@@ -218,7 +234,7 @@ export function ListingDialog({ item, agents, market, onClose }: { item: MarketL
       </>
     ) : (
       <>
-        <Button variant="ghost" className="mr-auto text-muted hover:text-ink" disabled={busy !== null} onClick={() => setRemoving(true)}>{t("apps.listing.remove")}</Button>
+        <Button variant="deny" className="mr-auto" disabled={busy !== null} onClick={() => setRemoving(true)}>{t("apps.listing.remove")}</Button>
         <Button onClick={guard.request}>{t("common.close")}</Button>
       </>
     )
