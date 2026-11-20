@@ -1,7 +1,7 @@
 // Rules for the Agents roster page (/agents/): which agents show, in what order, what status a
 // card may claim, and the engine line. Only plain lib imports, so node tests can load it.
 import { modelLabel } from "./agents.ts";
-import { waitingRows } from "./sidebar.ts";
+import { newestThreads, threadName, waitingRows } from "./sidebar.ts";
 
 type AgentLike = { id: number; name: string; pinned?: boolean; archived_at: string | null };
 type ModelLike = { id: string; label: string; default: boolean };
@@ -11,8 +11,8 @@ type ThreadLike = { id: number; agent_id?: number | null };
 type AttentionLike = { kind: string; title: string; thread_id: number | null };
 type ClientLike = { id: string; agent_ids: readonly number[] };
 
-// The pill colours of the status language: blue working, amber waiting for you, grey idle.
-export type RosterStatus = "running" | "waiting" | "idle";
+// The pill colours of the status language: blue working, amber waiting for you, red error, grey idle.
+export type RosterStatus = "running" | "waiting" | "idle" | "error";
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
 
@@ -47,13 +47,68 @@ export function waitingAgentIds(attention: readonly AttentionLike[] | null | und
   return ids;
 }
 
-/** The status a card may show, or null when nothing reports one. Only team members have a live
- * state (GET /team); anyone else shows waiting only when an attention row belongs to them. Waiting
- * outranks working: only the person can move it on. */
-export function agentStatus(agentId: number, teamAgents: readonly TeamAgentLike[] | null | undefined, waiting: ReadonlySet<number>): RosterStatus | null {
+/** The status a card may show, or null when nothing reports one: the same one status the sidebar
+ * shows (lib/sidebar.ts agentActivities). Team members have a live state (GET /team); anyone shows
+ * waiting when an attention row belongs to them, working while one of its answers runs
+ * (`running`, GET /today/running, owner and admin), and error when its newest conversation failed
+ * or an engine row names it (`errors`). Waiting outranks working (only the person can move it on),
+ * working outranks error (it is going again), and idle is claimed only from the team's own state or
+ * while what runs is known (`known`), never as a guess. */
+export function agentStatus(
+  agentId: number,
+  teamAgents: readonly TeamAgentLike[] | null | undefined,
+  waiting: ReadonlySet<number>,
+  extra: { running?: ReadonlySet<number>; errors?: ReadonlySet<number>; known?: boolean } = {},
+): RosterStatus | null {
   if (waiting.has(agentId)) return "waiting";
+  if (extra.running?.has(agentId)) return "running";
   const member = teamAgents?.find((agent) => agent.id === agentId);
-  return member ? teamStatus(member.state) : null;
+  const team = member ? teamStatus(member.state) : null;
+  if (team === "running" || team === "waiting") return team;
+  if (extra.errors?.has(agentId)) return "error";
+  if (team === "idle" || extra.known) return "idle";
+  return null;
+}
+
+type RunningLike = { thread_id: number; agent_id: number | null; title: string | null; started_at: string; current_step?: string | null; approvals: readonly unknown[] };
+
+/** What an agent is doing now: its newest running answer (GET /today/running), by agent id. `step`
+ * is that answer's latest tool call (null before the first), `title` its conversation's name. */
+export function runningByAgent(running: readonly RunningLike[] | null | undefined): Map<number, { threadId: number; title: string | null; step: string | null; since: string; waiting: boolean }> {
+  const out = new Map<number, { threadId: number; title: string | null; step: string | null; since: string; waiting: boolean }>();
+  const newestFirst = [...(running ?? [])].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at));
+  for (const turn of newestFirst) {
+    if (turn.agent_id === null || out.has(turn.agent_id)) continue;
+    out.set(turn.agent_id, {
+      threadId: turn.thread_id,
+      title: threadName(turn.title).name,
+      step: turn.current_step?.trim() || null,
+      since: turn.started_at,
+      waiting: turn.approvals.length > 0,
+    });
+  }
+  return out;
+}
+
+type LastThreadLike = { id: number; agent_id?: number | null; title: string | null; archived_at: string | null; updated_at: string; last_turn_at?: string | null };
+
+/** What an agent did last: its newest live conversation's name (a routine run by its routine's name)
+ * and when it last moved; null with no conversation. */
+export function lastActivity(threads: readonly LastThreadLike[] | null | undefined, agentId: number): { threadId: number; title: string | null; at: string } | null {
+  const thread = newestThreads(threads).get(agentId);
+  if (!thread) return null;
+  return { threadId: thread.id, title: threadName(thread.title).name, at: thread.last_turn_at ?? thread.updated_at };
+}
+
+type ScreenAgentLike = { remote_computer?: { id: number; state: string } | null; computer?: { id: number; kind?: string; state: string } | null };
+
+/** The computer whose screen an agent card can show: its cloud computer (on while its gateway answers),
+ * else its own desktop (on while it runs; a shell computer has no screen); null with neither. */
+export function agentScreen(agent: ScreenAgentLike): { source: "remote" | "local"; id: number; on: boolean } | null {
+  if (agent.remote_computer) return { source: "remote", id: agent.remote_computer.id, on: agent.remote_computer.state === "online" };
+  const local = agent.computer;
+  if (local && local.kind === "desktop" && local.state !== "missing" && local.state !== "deleting") return { source: "local", id: local.id, on: local.state === "running" };
+  return null;
 }
 
 /** The engine line: the engine's name and the model the agent really uses. A null model is the

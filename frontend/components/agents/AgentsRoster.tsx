@@ -1,13 +1,18 @@
 "use client";
 
 import { Bot, Plus, Search } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
-import { api, ApiError, type Agent, type Engine, type PortalClient } from "@/lib/api";
+import { useId, useMemo, useState, type CSSProperties } from "react";
+import { api, ApiError, type Agent } from "@/lib/api";
 import { agentChatHref, BLUEPRINTS_HREF, editAgentHref, newAgentHref } from "@/lib/agent-pages";
 import { collaboration } from "@/lib/collaboration";
-import { agentStatus, clientAgentIds, clientsCovering, engineSummary, splitRoster, waitingAgentIds } from "@/lib/roster";
-import { computerBadge } from "@/lib/sidebar";
+import { agentScreen, agentStatus, clientAgentIds, clientsCovering, engineSummary, lastActivity, runningByAgent, splitRoster, waitingAgentIds } from "@/lib/roster";
+import { shellKeys, shellOwner } from "@/lib/shell-keys";
+import { agentComputerBadge, errorAgentIds, newestThreads, threadFailed } from "@/lib/sidebar";
+import { cacheKey } from "@/lib/swr";
+import { useSwr } from "@/lib/use-swr";
 import { useT } from "@/lib/use-i18n";
+import { useSession } from "@/components/AuthGate";
+import { useRunningTurns } from "@/components/shell/useRunningTurns";
 import { filterAgents } from "@/components/chat/agents/agent-list";
 import { useAppShell } from "@/components/shell/AppShell";
 import { forgetAgentPicture } from "@/components/ui/AvatarPictures";
@@ -16,81 +21,52 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input, Select } from "@/components/ui/Input";
-import { Skeleton } from "@/components/ui/Skeleton";
 import { Card } from "@/components/ui/Surface";
 import { Switch } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
-import { AgentCard, type CardActions } from "./roster/AgentCard";
+import { AgentCard, AgentCardSkeleton, type CardActions, type CardActivity } from "./roster/AgentCard";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { removeAgentFromClients } from "./agent-clients";
 import { TeamSection } from "./roster/TeamSection";
 import { useAgentCounts } from "./roster/useAgentCounts";
 
-// GET /team is the only live per-agent state; read it this often while the page is in view.
+// GET /team is the members' live state; read it this often while the page is in view.
 const TEAM_EVERY_MS = 5_000;
 // The old agents dialog keeps import, export, migration, templates and duplicate until they move here.
 const AGENTS_DIALOG_HREF = "/chat/?view=agents";
-const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4";
+const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(340px,100%),1fr))] gap-4";
 
-// The Agents roster and Team section (design: Agents.html), inside the app shell. Lists come from
-// the shell (useAppShell); the page adds the engines, the clients (admin), the skill and tool
-// counts (admin, as cards come into view) and a 5 s team poll while visible.
+// The Agents roster and Team section (design: the FINAL agent cards), inside the app shell. Lists
+// come from the shell (useAppShell); the page adds the engines and the clients (admin) from the
+// client cache (lib/use-swr.ts: the last answer at once, read again in the background), the answers
+// running now (owner and admin, for "Now" and the working pill), the skill and tool counts (admin,
+// as cards come into view) and a 5 s team poll while visible (the shell's own team key, so the
+// sidebar and the Team section move together).
 export function AgentsRoster() {
   const t = useT();
   const toast = useToast();
+  const { session } = useSession();
   const { agents, threads, team, teamStatus, openTeam, attention, refreshAgents, refreshThreads, refreshTeam, isAdmin, mayManageAgents, loadError } = useAppShell();
   const archivedHeadingId = useId();
+  const owner = shellOwner(session);
+  useSwr(shellKeys(session).team, () => collaboration.team(), { refreshMs: TEAM_EVERY_MS });
+  const enginesRead = useSwr(cacheKey(owner, "/engines"), () => api.getEngines(), { persist: true });
+  // Clients are owner and admin data (GET /clients); a member would get 403, so it is not asked.
+  const clientsRead = useSwr(isAdmin ? cacheKey(owner, "/clients") : null, () => api.getClients().then((response) => response.clients));
+  const running = useRunningTurns(isAdmin);
 
   const [query, setQuery] = useState("");
   const [clientId, setClientId] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   // undefined while loading, null when the list could not be read.
-  const [engines, setEngines] = useState<Engine[] | null | undefined>(undefined);
-  const [clients, setClients] = useState<PortalClient[] | null>(null);
+  const engines = enginesRead.data ?? (enginesRead.failed ? null : undefined);
+  const clients = clientsRead.data ?? null;
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [archiving, setArchiving] = useState<Agent | null>(null);
   const [deleting, setDeleting] = useState<Agent | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const { counts, request: requestCounts } = useAgentCounts(isAdmin);
-
-  useEffect(() => {
-    let alive = true;
-    api.getEngines()
-      .then((list) => { if (alive) setEngines(list); })
-      .catch(() => { if (alive) setEngines(null); });
-    return () => { alive = false; };
-  }, []);
-
-  // Clients are owner and admin data (GET /clients); a member would get 403, so it is not asked.
-  useEffect(() => {
-    if (!isAdmin) return;
-    let alive = true;
-    api.getClients()
-      .then((response) => { if (alive) setClients(response.clients); })
-      .catch(() => { if (alive) setClients(null); });
-    return () => { alive = false; };
-  }, [isAdmin]);
-
-  // The team's live state, every 5 s while the page is visible; on return it is read at once.
-  useEffect(() => {
-    let timer: number | null = null;
-    const tick = () => {
-      refreshTeam();
-    };
-    const start = () => { if (timer === null) timer = window.setInterval(tick, TEAM_EVERY_MS); };
-    const stop = () => { if (timer !== null) { window.clearInterval(timer); timer = null; } };
-    const onVisibility = () => {
-      if (document.hidden) stop();
-      else { tick(); start(); }
-    };
-    if (!document.hidden) start();
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      stop();
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [refreshTeam]);
 
   const engineLabels = useMemo(() => new Map((engines ?? []).map((engine) => [engine.id, engine.label])), [engines]);
   const { live, archived } = useMemo(() => splitRoster(agents), [agents]);
@@ -100,6 +76,26 @@ export function AgentsRoster() {
   const shownLive = shown(live);
   const shownArchived = showArchived ? shown(archived) : [];
   const waiting = useMemo(() => waitingAgentIds(attention, threads), [attention, threads]);
+  // The same one status the sidebar shows: what runs (owner and admin), what waits, and errors from
+  // each agent's newest conversation and the engine rows that name it.
+  const now = useMemo(() => runningByAgent(running), [running]);
+  const runningIds = useMemo(() => new Set([...now.entries()].filter(([, turn]) => !turn.waiting).map(([id]) => id)), [now]);
+  const errors = useMemo(() => {
+    const ids = errorAgentIds(attention, threads);
+    for (const [id, thread] of newestThreads(threads)) if (threadFailed(thread)) ids.add(id);
+    return ids;
+  }, [attention, threads]);
+  const activityOf = (agent: Agent): CardActivity | null => {
+    const current = now.get(agent.id);
+    if (current) {
+      // While it waits on you the pill says so, and the line names the conversation it waits in;
+      // while it works, the step it is on.
+      const text = current.waiting ? current.title ?? current.step : current.step ?? current.title;
+      if (text) return { kind: "now", text, at: current.since, href: `/chat/?thread=${current.threadId}` };
+    }
+    const last = lastActivity(threads, agent.id);
+    return last?.title ? { kind: "last", text: last.title, at: last.at, href: `/chat/?thread=${last.threadId}` } : null;
+  };
   const leadId = team?.team?.lead_agent_id ?? null;
   const clientsCount = clientsCovering(clients, new Set(live.map((agent) => agent.id)));
   const showClientFilter = isAdmin && clients !== null && clients.length > 0;
@@ -156,9 +152,11 @@ export function AgentsRoster() {
   const actionsFor = (agent: Agent, isArchived: boolean): CardActions => {
     const isLead = leadId === agent.id;
     return {
-      onPin: mayManageAgents && !isArchived ? () => void run(agent, () => api.updateAgent(agent.id, { pinned: !agent.pinned })) : undefined,
+      onPin: mayManageAgents && !isArchived
+        ? () => void run(agent, () => api.updateAgent(agent.id, { pinned: !agent.pinned }), agent.pinned ? t("agentCard.unpinned", { name: agent.name }) : t("agentCard.pinned", { name: agent.name }))
+        : undefined,
       onLead: isAdmin && !isArchived
-        ? () => void run(agent, () => (isLead ? collaboration.clearLead(agent.id) : collaboration.lead(agent.id)))
+        ? () => void run(agent, () => (isLead ? collaboration.clearLead(agent.id) : collaboration.lead(agent.id)), isLead ? t("shellToast.leadRemoved", { name: agent.name }) : t("shellToast.leadSet", { name: agent.name }))
         : undefined,
       onArchive: mayManageAgents && !isArchived ? () => setArchiving(agent) : undefined,
       onRestore: mayManageAgents && isArchived
@@ -168,15 +166,17 @@ export function AgentsRoster() {
     };
   };
 
-  const card = (agent: Agent, isArchived: boolean) => (
-    <li key={agent.id} className="min-w-0">
+  const card = (agent: Agent, isArchived: boolean, index = 0) => (
+    <li key={agent.id} className="min-w-0 animate-list-in" style={{ "--list-index": index } as CSSProperties}>
       <AgentCard
         agent={agent}
         archived={isArchived}
         engine={engines === undefined ? null : engineSummary(agent, engines)}
-        status={isArchived ? null : agentStatus(agent.id, team?.agents, waiting)}
+        status={isArchived ? null : agentStatus(agent.id, team?.agents, waiting, { running: runningIds, errors, known: running !== null })}
         isLead={!isArchived && leadId === agent.id}
-        computer={isArchived ? null : computerBadge(agent.computer?.state)}
+        computer={isArchived ? null : agentComputerBadge(agent.remote_computer, agent.computer?.state)}
+        screen={isAdmin && !isArchived ? agentScreen(agent) : null}
+        activity={isArchived ? null : activityOf(agent)}
         chatHref={isArchived ? null : agentChatHref(threads, agent.id)}
         settingsHref={!isArchived && (isAdmin || mayManageAgents) ? editAgentHref(agent.id) : null}
         counts={isAdmin && !isArchived ? counts.get(agent.id) ?? null : undefined}
@@ -194,21 +194,9 @@ export function AgentsRoster() {
   let roster;
   if (!loaded) {
     roster = loadError ? null : (
-      <div role="status" className={GRID}>
+      <div role="status" aria-busy="true" className={GRID}>
         <span className="sr-only">{t("roster.loading")}</span>
-        {[0, 1, 2].map((key) => (
-          <Card key={key} className="flex flex-col gap-3.5">
-            <div className="flex items-center gap-3">
-              <Skeleton className="size-10 rounded-full" />
-              <div className="flex flex-1 flex-col gap-1.5">
-                <Skeleton className="h-4 w-28" />
-                <Skeleton className="h-3 w-20" />
-              </div>
-            </div>
-            <Skeleton className="h-6 w-40 rounded-full" />
-            <Skeleton className="h-9 w-24" />
-          </Card>
-        ))}
+        {[0, 1, 2].map((key) => <AgentCardSkeleton key={key} />)}
       </div>
     );
   } else if (empty) {
@@ -242,7 +230,7 @@ export function AgentsRoster() {
       />
     );
   } else {
-    roster = <ul aria-label={t("sidebar.agents")} className={GRID}>{shownLive.map((agent) => card(agent, false))}</ul>;
+    roster = <ul aria-label={t("sidebar.agents")} className={GRID}>{shownLive.map((agent, index) => card(agent, false, index))}</ul>;
   }
 
   return (

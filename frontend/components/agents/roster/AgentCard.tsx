@@ -1,25 +1,30 @@
 "use client";
 
 import { Archive, ArchiveRestore, Crown, MessageSquare, MoreHorizontal, Pin, PinOff, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import type { Agent } from "@/lib/api";
 import { cn } from "@/lib/cn";
 import type { RosterStatus } from "@/lib/roster";
 import { useT } from "@/lib/use-i18n";
+import { agentThemeStyle } from "@/components/ui/AgentTheme";
 import { Avatar, type AvatarStatus } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { StatusPill } from "@/components/ui/StatusPill";
+import { StatusPill, type Status } from "@/components/ui/StatusPill";
 import { Card } from "@/components/ui/Surface";
 import { LinkButton } from "@/components/ui/LinkButton";
+import { useRowTime } from "@/components/shell/AgentRow";
+import { AgentScreenThumb } from "./AgentScreenThumb";
 import type { CountState } from "./useAgentCounts";
 
-const STATUS_LABEL: Record<RosterStatus, string> = { running: "status.working", waiting: "status.waiting", idle: "chat.idle" };
+const STATUS_LABEL: Record<RosterStatus, string> = { running: "status.working", waiting: "status.waiting", idle: "chat.idle", error: "agentStatus.error" };
+const PILL: Record<RosterStatus, Status> = { running: "running", waiting: "waiting", idle: "idle", error: "denied" };
 // The face's ring says what the pill beside it says.
-const RING: Record<RosterStatus, AvatarStatus> = { running: "working", waiting: "waiting", idle: "idle" };
+const RING: Record<RosterStatus, AvatarStatus> = { running: "working", waiting: "waiting", idle: "idle", error: "error" };
 
 export type EngineLine = { engine: string; model: string | null; available: boolean | null; reason: string | null };
 
@@ -32,8 +37,18 @@ export type CardActions = {
   onDelete?: () => void;
 };
 
-// One agent on the roster (design: Agents.html). Everything on it is read from the backend: a
-// line the backend cannot fill is left out, never filled with a guess.
+// What the agent is doing now (its newest running answer) or did last (its newest conversation).
+export type CardActivity =
+  | { kind: "now"; text: string; at: string; href: string }
+  | { kind: "last"; text: string; at: string; href: string };
+
+// One agent on the roster (design: the FINAL agent cards): its face with the status ring and its
+// own colour as a soft band at the top (identity, never status), name, role and status pill; a
+// small picture of its computer while it is on (owner and admin); what it is doing now ("Now:
+// Reading the pricing page · 4m") or did last ("Last: Production digest · Yesterday"), each a link
+// to that conversation; its engine and computer; its skill and tool counts; Chat, Settings and the
+// More menu. Everything on it is read from the backend: a line the backend cannot fill is left
+// out, never filled with a guess.
 export function AgentCard({
   agent,
   archived,
@@ -41,6 +56,8 @@ export function AgentCard({
   status,
   isLead,
   computer,
+  screen,
+  activity,
   chatHref,
   settingsHref,
   counts,
@@ -55,6 +72,9 @@ export function AgentCard({
   status: RosterStatus | null;
   isLead: boolean;
   computer: "on" | "off" | null;
+  // The computer whose picture the card shows while it is on (owner and admin), or null.
+  screen: { source: "remote" | "local"; id: number; on: boolean } | null;
+  activity: CardActivity | null;
   chatHref: string | null;
   settingsHref: string | null;
   // undefined: counts are not shown to this person; null: not asked yet.
@@ -68,6 +88,7 @@ export function AgentCard({
   const nameId = useId();
   const ref = useRef<HTMLDivElement>(null);
   const role = agent.title?.trim() || agent.description?.trim() || "";
+  const time = useRowTime(activity?.at ?? null);
 
   // Counts are read only for cards that reach the screen.
   const agentId = agent.id;
@@ -114,12 +135,26 @@ export function AgentCard({
   }
 
   return (
-    <Card ref={ref} aria-labelledby={nameId} role="group" className={cn("flex h-full flex-col gap-3.5", archived && "bg-inset")}>
-      <div className="flex items-start gap-3">
-        <Avatar agentId={agent.id} name={agent.name} size="lg" status={status && !archived ? RING[status] : null} edge="raised" className={cn("size-10", archived && "opacity-60")} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <h3 id={nameId} className={cn("truncate text-[15px] font-semibold leading-5", archived ? "text-muted" : "text-ink")}>{agent.name}</h3>
+    <Card
+      ref={ref}
+      aria-labelledby={nameId}
+      role="group"
+      style={archived ? undefined : agentThemeStyle(agent.id)}
+      className={cn("relative flex h-full flex-col gap-3.5 overflow-hidden lg:p-5", archived && "bg-inset")}
+    >
+      {/* The agent's own colour (identity, never status): a 2 px edge along the top, following the
+          card's corners, over a soft band that fades down from it (a tint, not a flood). */}
+      {!archived && (
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[linear-gradient(180deg,var(--agent-accent-soft),transparent)]" />
+          <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-agent" />
+        </>
+      )}
+      <div className="relative flex items-start gap-3">
+        <Avatar agentId={agent.id} name={agent.name} size="lg" status={status && !archived ? RING[status] : null} edge="raised" className={cn(archived && "opacity-60")} />
+        <div className="min-w-0 flex-1 pt-0.5">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+            <h3 id={nameId} className={cn("truncate text-title", archived ? "text-muted" : "text-ink")}>{agent.name}</h3>
             {agent.pinned && !archived ? (
               <span role="img" aria-label={t("roster.pinned")} title={t("roster.pinned")} className="inline-flex text-faint">
                 <Pin size={12} aria-hidden="true" />
@@ -130,34 +165,53 @@ export function AgentCard({
           </div>
           {role ? <p className="truncate text-small text-muted">{role}</p> : null}
         </div>
-        {status ? <StatusPill status={status}>{t(STATUS_LABEL[status])}</StatusPill> : null}
+        {status && !archived ? <StatusPill status={PILL[status]}>{t(STATUS_LABEL[status])}</StatusPill> : null}
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {engine === null ? (
-          <Skeleton className="h-6 w-28 rounded-full" />
-        ) : (
-          <Badge className="h-6 px-2.5">{engine.model ? `${engine.engine} · ${engine.model}` : engine.engine}</Badge>
-        )}
-        {engine?.available === false ? (
-          <span title={engine.reason ?? undefined}>
-            <StatusPill status="denied">{t("roster.engineUnavailable")}</StatusPill>
-          </span>
+      {/* What it is doing or did, its engine and computer, its counts; beside them, while its computer
+          is on, a small picture of that computer's screen. */}
+      <div className="relative flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+          {activity && !archived ? (
+            <p className="flex min-w-0 items-baseline gap-1.5 text-small">
+              <span className="shrink-0 font-medium text-ink">{activity.kind === "now" ? t("agentCard.now") : t("agentCard.last")}</span>
+              <Link href={activity.href} className="min-w-0 truncate text-muted underline-offset-2 hover:text-ink hover:underline">{activity.text}</Link>
+              {time && (
+                <time dateTime={activity.at} title={time.full} className="shrink-0 text-faint tabular-nums before:mr-1.5 before:content-['·']">{time.short}</time>
+              )}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-1.5">
+            {engine === null ? (
+              <Skeleton className="h-6 w-28 rounded-full" />
+            ) : (
+              <Badge className="h-6 px-2.5">{engine.model ? `${engine.engine} · ${engine.model}` : engine.engine}</Badge>
+            )}
+            {engine?.available === false ? (
+              <span title={engine.reason ?? undefined}>
+                <StatusPill status="denied">{t("roster.engineUnavailable")}</StatusPill>
+              </span>
+            ) : null}
+            {computer === "on" ? <StatusPill status="done">{t("roster.computerOn")}</StatusPill> : null}
+            {computer === "off" ? <StatusPill status="idle">{t("roster.computerOff")}</StatusPill> : null}
+          </div>
+          {counts !== undefined && !archived ? <CountsLine counts={counts} /> : null}
+        </div>
+        {screen?.on && !archived ? (
+          <div className="w-28 shrink-0 sm:w-32">
+            <AgentScreenThumb source={screen.source} id={screen.id} name={agent.name} />
+          </div>
         ) : null}
-        {computer === "on" ? <StatusPill status="done">{t("roster.computerOn")}</StatusPill> : null}
-        {computer === "off" ? <StatusPill status="idle">{t("roster.computerOff")}</StatusPill> : null}
       </div>
 
-      {counts !== undefined && !archived ? <CountsLine counts={counts} /> : null}
-
-      <div className="mt-auto flex flex-wrap items-center gap-2">
+      <div className="mt-auto flex flex-wrap items-center gap-2 pt-0.5">
         {chatHref ? (
-          <LinkButton href={chatHref} icon={<MessageSquare size={15} />}>{t("roster.chat")}</LinkButton>
+          <LinkButton href={chatHref} variant="secondary" icon={<MessageSquare size={15} />}>{t("roster.chat")}</LinkButton>
         ) : null}
         {archived && actions.onRestore ? (
-          <Button onClick={actions.onRestore} disabled={busy} icon={<ArchiveRestore size={15} aria-hidden="true" />}>{t("roster.restore")}</Button>
+          <Button variant="secondary" onClick={actions.onRestore} disabled={busy} icon={<ArchiveRestore size={15} aria-hidden="true" />}>{t("roster.restore")}</Button>
         ) : null}
-        {settingsHref ? <LinkButton href={settingsHref} variant="ghost" className="text-muted hover:text-ink">{t("sidebar.settings")}</LinkButton> : null}
+        {settingsHref ? <LinkButton href={settingsHref} variant="ghost">{t("sidebar.settings")}</LinkButton> : null}
         {menuItems.length > 0 ? (
           <span className="ml-auto">
             <Menu trigger={<IconButton label={t("roster.moreActions", { name: agent.name })} disabled={busy}><MoreHorizontal size={16} /></IconButton>}>
@@ -165,6 +219,30 @@ export function AgentCard({
             </Menu>
           </span>
         ) : null}
+      </div>
+    </Card>
+  );
+}
+
+// The card's shape while the roster loads: face, name and role, pill, the activity line, the engine
+// badge, the counts and the buttons, where the real card has them.
+export function AgentCardSkeleton() {
+  return (
+    <Card className="flex flex-col gap-3.5 lg:p-5">
+      <div className="flex items-start gap-3">
+        <Skeleton className="size-11 rounded-full" />
+        <div className="flex flex-1 flex-col gap-1.5 pt-1">
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-3 w-20" />
+        </div>
+        <Skeleton className="h-[22px] w-16 rounded-full" />
+      </div>
+      <Skeleton className="h-3.5 w-3/4" />
+      <Skeleton className="h-6 w-32 rounded-full" />
+      <Skeleton className="h-3.5 w-28" />
+      <div className="flex gap-2 pt-0.5">
+        <Skeleton className="h-9 w-20 rounded-field" />
+        <Skeleton className="h-9 w-20 rounded-field" />
       </div>
     </Card>
   );

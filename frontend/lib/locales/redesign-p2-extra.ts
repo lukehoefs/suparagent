@@ -40,6 +40,16 @@ const en = {
   "shellToast.deleted": "Conversation deleted",
   "shellToast.leadSet": "{name} is now the team lead",
   "shellToast.leadRemoved": "{name} is no longer the team lead",
+  // An agent card's activity line (components/agents/roster/AgentCard.tsx): "Now  Reading the pricing page · 4m"
+  // while an answer runs, else "Last  Production digest · Yesterday".
+  "agentCard.now": "Now",
+  "agentCard.last": "Last",
+  // On a card's computer picture that could not be refreshed: when it was taken ("4m", "Yesterday").
+  "agentCard.lastSeen": "Last seen {time}",
+  "agentCard.screenLoading": "Loading the screen of {name}",
+  // Toasts for pinning on the Agents page, which used to change silently.
+  "agentCard.pinned": "{name} pinned",
+  "agentCard.unpinned": "{name} unpinned",
 } as const;
 type Keys = keyof typeof en;
 
@@ -68,6 +78,12 @@ const de: Record<Keys, string> = {
   "shellToast.deleted": "Unterhaltung gelöscht",
   "shellToast.leadSet": "{name} leitet jetzt das Team",
   "shellToast.leadRemoved": "{name} leitet das Team nicht mehr",
+  "agentCard.now": "Jetzt",
+  "agentCard.last": "Zuletzt",
+  "agentCard.lastSeen": "Zuletzt gesehen: {time}",
+  "agentCard.screenLoading": "Bildschirm von {name} wird geladen",
+  "agentCard.pinned": "{name} angeheftet",
+  "agentCard.unpinned": "{name} losgelöst",
 };
 
 const es: Record<Keys, string> = {
@@ -95,6 +111,12 @@ const es: Record<Keys, string> = {
   "shellToast.deleted": "Conversación eliminada",
   "shellToast.leadSet": "{name} es ahora el líder del equipo",
   "shellToast.leadRemoved": "{name} ya no es el líder del equipo",
+  "agentCard.now": "Ahora",
+  "agentCard.last": "Lo último",
+  "agentCard.lastSeen": "Visto por última vez: {time}",
+  "agentCard.screenLoading": "Cargando la pantalla de {name}",
+  "agentCard.pinned": "{name} fijado",
+  "agentCard.unpinned": "{name} ya no está fijado",
 };
 
 const fr: Record<Keys, string> = {
@@ -122,6 +144,12 @@ const fr: Record<Keys, string> = {
   "shellToast.deleted": "Conversation supprimée",
   "shellToast.leadSet": "{name} dirige maintenant l'équipe",
   "shellToast.leadRemoved": "{name} ne dirige plus l'équipe",
+  "agentCard.now": "En cours",
+  "agentCard.last": "Dernier",
+  "agentCard.lastSeen": "Vu pour la dernière fois : {time}",
+  "agentCard.screenLoading": "Chargement de l'écran de {name}",
+  "agentCard.pinned": "{name} épinglé",
+  "agentCard.unpinned": "{name} désépinglé",
 };
 
 const it: Record<Keys, string> = {
@@ -149,6 +177,12 @@ const it: Record<Keys, string> = {
   "shellToast.deleted": "Conversazione eliminata",
   "shellToast.leadSet": "{name} ora guida il team",
   "shellToast.leadRemoved": "{name} non guida più il team",
+  "agentCard.now": "Ora",
+  "agentCard.last": "Ultimo",
+  "agentCard.lastSeen": "Visto l'ultima volta: {time}",
+  "agentCard.screenLoading": "Caricamento dello schermo di {name}",
+  "agentCard.pinned": "{name} fissato",
+  "agentCard.unpinned": "{name} non più fissato",
 };
 
 const ja: Record<Keys, string> = {
@@ -176,6 +210,12 @@ const ja: Record<Keys, string> = {
   "shellToast.deleted": "会話を削除しました",
   "shellToast.leadSet": "{name} がチームリーダーになりました",
   "shellToast.leadRemoved": "{name} はチームリーダーではなくなりました",
+  "agentCard.now": "現在",
+  "agentCard.last": "最近",
+  "agentCard.lastSeen": "最終確認: {time}",
+  "agentCard.screenLoading": "{name} の画面を読み込んでいます",
+  "agentCard.pinned": "{name} をピン留めしました",
+  "agentCard.unpinned": "{name} のピン留めを外しました",
 };
 
 const ko: Record<Keys, string> = {
@@ -203,6 +243,12 @@ const ko: Record<Keys, string> = {
   "shellToast.deleted": "대화를 삭제했습니다",
   "shellToast.leadSet": "{name}이(가) 이제 팀 리더입니다",
   "shellToast.leadRemoved": "{name}은(는) 더 이상 팀 리더가 아닙니다",
+  "agentCard.now": "지금",
+  "agentCard.last": "최근",
+  "agentCard.lastSeen": "마지막 확인: {time}",
+  "agentCard.screenLoading": "{name}의 화면을 불러오는 중",
+  "agentCard.pinned": "{name}을(를) 고정했습니다",
+  "agentCard.unpinned": "{name}의 고정을 해제했습니다",
 };
 
 const nl: Record<Keys, string> = {
@@ -230,6 +276,12 @@ const nl: Record<Keys, string> = {
   "shellToast.deleted": "Gesprek verwijderd",
   "shellToast.leadSet": "{name} is nu de teamleider",
   "shellToast.leadRemoved": "{name} is geen teamleider meer",
+  "agentCard.now": "Nu",
+  "agentCard.last": "Laatst",
+  "agentCard.lastSeen": "Laatst gezien: {time}",
+  "agentCard.screenLoading": "Scherm van {name} laden",
+  "agentCard.pinned": "{name} vastgezet",
+  "agentCard.unpinned": "{name} losgemaakt",
 };
 
 const pl: Record<Keys, string> = {
@@ -257,6 +309,12 @@ const pl: Record<Keys, string> = {
   "shellToast.deleted": "Usunięto rozmowę",
   "shellToast.leadSet": "{name} jest teraz liderem zespołu",
   "shellToast.leadRemoved": "{name} nie jest już liderem zespołu",
+  "agentCard.now": "Teraz",
+  "agentCard.last": "Ostatnio",
+  "agentCard.lastSeen": "Ostatnio widziany: {time}",
+  "agentCard.screenLoading": "Wczytywanie ekranu: {name}",
+  "agentCard.pinned": "Przypięto: {name}",
+  "agentCard.unpinned": "Odpięto: {name}",
 };
 
 const pt: Record<Keys, string> = {
@@ -284,6 +342,12 @@ const pt: Record<Keys, string> = {
   "shellToast.deleted": "Conversa excluída",
   "shellToast.leadSet": "{name} agora lidera a equipe",
   "shellToast.leadRemoved": "{name} não lidera mais a equipe",
+  "agentCard.now": "Agora",
+  "agentCard.last": "Último",
+  "agentCard.lastSeen": "Visto por último: {time}",
+  "agentCard.screenLoading": "Carregando a tela de {name}",
+  "agentCard.pinned": "{name} fixado",
+  "agentCard.unpinned": "{name} desafixado",
 };
 
 const ru: Record<Keys, string> = {
@@ -311,6 +375,12 @@ const ru: Record<Keys, string> = {
   "shellToast.deleted": "Разговор удалён",
   "shellToast.leadSet": "{name} теперь руководит командой",
   "shellToast.leadRemoved": "{name} больше не руководит командой",
+  "agentCard.now": "Сейчас",
+  "agentCard.last": "Последнее",
+  "agentCard.lastSeen": "Последний снимок: {time}",
+  "agentCard.screenLoading": "Загрузка экрана: {name}",
+  "agentCard.pinned": "{name} закреплён",
+  "agentCard.unpinned": "{name} откреплён",
 };
 
 const tr: Record<Keys, string> = {
@@ -338,6 +408,12 @@ const tr: Record<Keys, string> = {
   "shellToast.deleted": "Sohbet silindi",
   "shellToast.leadSet": "{name} artık ekip lideri",
   "shellToast.leadRemoved": "{name} artık ekip lideri değil",
+  "agentCard.now": "Şimdi",
+  "agentCard.last": "Son",
+  "agentCard.lastSeen": "Son görülme: {time}",
+  "agentCard.screenLoading": "{name} ekranı yükleniyor",
+  "agentCard.pinned": "{name} sabitlendi",
+  "agentCard.unpinned": "{name} sabitlemesi kaldırıldı",
 };
 
 const zh: Record<Keys, string> = {
@@ -365,6 +441,12 @@ const zh: Record<Keys, string> = {
   "shellToast.deleted": "已删除对话",
   "shellToast.leadSet": "{name} 现在是团队负责人",
   "shellToast.leadRemoved": "{name} 不再是团队负责人",
+  "agentCard.now": "当前",
+  "agentCard.last": "最近",
+  "agentCard.lastSeen": "最后看到：{time}",
+  "agentCard.screenLoading": "正在加载 {name} 的屏幕",
+  "agentCard.pinned": "已置顶 {name}",
+  "agentCard.unpinned": "已取消置顶 {name}",
 };
 
 export const redesignP2Messages = { en, de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, zh };
