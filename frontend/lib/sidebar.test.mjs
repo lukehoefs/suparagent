@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { agentActivities, agentComputerBadge, agentTarget, hasMoreBelow, recentVisible, rowStatus, showsUnreadDot, sidebarAgents, signedInPerson, threadName, wantsProfileName } from "./sidebar.ts";
+import { agentActivities, agentComputerBadge, agentRows, agentTarget, compactTime, errorAgentIds, formatCompactTime, hasMoreBelow, newestThreads, recentVisible, rowStatus, showsUnreadDot, sidebarAgents, signedInPerson, threadFailed, threadName, wantsProfileName } from "./sidebar.ts";
 
 test("a routine's run is listed by its routine's name, with the whole title kept", () => {
   assert.deepEqual(threadName("Production digest · Tue 17 Nov 07:35 PST"), { name: "Production digest", full: "Production digest · Tue 17 Nov 07:35 PST" });
@@ -129,4 +129,121 @@ test("the footer names the person: their own name, else the owner's profile name
   const admin = session({ scopes: ["admin"] });
   assert.deepEqual(signedInPerson(admin, "Luke"), { name: "Luke", role: null });
   assert.deepEqual(signedInPerson(admin, ""), { name: "Chrome on Windows", role: null });
+});
+
+// ---- Redesign 2.4: one status for every agent, and the agent rows.
+
+const full = (id, agent_id, updated_at, extra = {}) => ({ id, agent_id, title: `T${id}`, updated_at, archived_at: null, session_state: "active", ...extra });
+const none = { agentId: null, working: false, waiting: false };
+
+test("an agent whose newest conversation failed or needs a new session is in error", () => {
+  const threads = [
+    full(1, 7, "2026-11-01T10:00:00Z", { last_turn_status: "failed" }),
+    // Agent 8 failed before, but its newest conversation went fine.
+    full(2, 8, "2026-11-01T10:00:00Z", { last_turn_status: "failed" }),
+    full(3, 8, "2026-11-02T10:00:00Z", { last_turn_status: "succeeded" }),
+    full(4, 9, "2026-11-02T10:00:00Z", { session_state: "broken" }),
+    // An archived failure says nothing about the agent now.
+    full(5, 10, "2026-11-03T10:00:00Z", { last_turn_status: "failed", archived_at: "2026-11-03T11:00:00Z" }),
+  ];
+  const map = agentActivities({ live: none, threads, waitingThreadIds: [] });
+  assert.equal(map.get(7), "error");
+  assert.equal(map.has(8), false);
+  assert.equal(map.get(9), "error");
+  assert.equal(map.has(10), false);
+});
+
+test("waiting beats working, working beats error, error beats idle", () => {
+  const threads = [
+    full(1, 7, "2026-11-01T10:00:00Z", { last_turn_status: "failed" }),
+    full(2, 7, "2026-10-01T10:00:00Z"),
+    full(3, 8, "2026-11-01T10:00:00Z", { last_turn_status: "failed" }),
+    full(4, 9, "2026-11-01T10:00:00Z", { last_turn_status: "failed" }),
+  ];
+  const map = agentActivities({ live: none, threads, waitingThreadIds: [2], workingThreadIds: [3], idleAgentIds: [7, 8, 9, 11] });
+  assert.equal(map.get(7), "waiting");
+  assert.equal(map.get(8), "working");
+  assert.equal(map.get(9), "error");
+  assert.equal(map.get(11), "idle");
+  // The open conversation running again is newer than its failed last answer in the list.
+  assert.equal(agentActivities({ live: { agentId: 9, working: true, waiting: false }, threads, waitingThreadIds: [] }).get(9), "working");
+});
+
+test("an engine row names the agent in error; idle is claimed only when what runs is known", () => {
+  const threads = [full(1, 7, "2026-11-01T10:00:00Z"), full(2, 8, "2026-11-01T10:00:00Z")];
+  const rows = [
+    { kind: "signed_out", thread_id: 1 },
+    { kind: "usage_limit", thread_id: null, agent_id: 8 },
+    { kind: "approval", thread_id: 2 },
+    { kind: "out_of_credit", thread_id: null },
+  ];
+  assert.deepEqual([...errorAgentIds(rows, threads)].sort(), [7, 8]);
+  assert.equal(errorAgentIds(null, threads).size, 0);
+  const map = agentActivities({ live: none, threads, waitingThreadIds: [], errorAgentIds: [7] });
+  assert.equal(map.get(7), "error");
+  // Without idleAgentIds (the running answers are not known) nobody is called idle.
+  assert.equal(map.has(8), false);
+});
+
+test("each agent's newest live conversation, and what counts as failed", () => {
+  const threads = [full(1, 7, "2026-11-01T10:00:00Z"), full(2, 7, "2026-11-02T10:00:00Z"), full(3, null, "2026-11-03T10:00:00Z"), full(4, 7, "2026-11-04T10:00:00Z", { archived_at: "2026-11-05T00:00:00Z" })];
+  assert.deepEqual([...newestThreads(threads)].map(([id, thread]) => [id, thread.id]), [[7, 2]]);
+  assert.equal(newestThreads(null).size, 0);
+  assert.equal(threadFailed({ last_turn_status: "failed" }), true);
+  assert.equal(threadFailed({ session_state: "broken" }), true);
+  assert.equal(threadFailed({ last_turn_status: "cancelled", session_state: "active" }), false);
+  assert.equal(threadFailed({}), false);
+});
+
+test("an agent's row: the conversation it opens, its line, its time and its unread count", () => {
+  const agents = [{ id: 7, name: "Atlas" }, { id: 8, name: "Scout" }, { id: 9, name: "Verde" }, { id: 10, name: "New" }];
+  const threads = [
+    full(1, 7, "2026-11-02T10:00:00Z", { last_preview: "Drafted the brief.", last_turn_at: "2026-11-02T09:59:00Z" }),
+    // Atlas waits on you in an older conversation: the row opens that one and says so.
+    full(2, 7, "2026-11-01T10:00:00Z", { title: "Freight" }),
+    full(3, 8, "2026-11-02T08:00:00Z", { title: "Supplier price check · Wed 18 Nov 07:00 PST", last_preview: "  " }),
+    full(4, 8, "2026-11-01T08:00:00Z"),
+    full(5, 9, "2026-11-01T08:00:00Z", { title: null }),
+  ];
+  const rows = agentRows(agents, threads, {
+    statuses: new Map([[7, "waiting"], [8, "idle"]]),
+    waiting: new Map([[2, { title: "Atlas wants to use fetch", tool: "fetch" }]]),
+    unread: new Set([1, 3, 4]),
+  });
+  assert.deepEqual(rows.map((row) => row.thread?.id ?? null), [2, 3, 5, null]);
+  assert.deepEqual(rows[0].line, { kind: "waiting", title: "Atlas wants to use fetch", tool: "fetch" });
+  assert.equal(rows[0].status, "waiting");
+  assert.equal(rows[0].unread, 1);
+  // A blank preview falls back to the conversation's name (a routine run by its routine's name).
+  assert.deepEqual(rows[1].line, { kind: "title", text: "Supplier price check" });
+  assert.equal(rows[1].unread, 2);
+  assert.equal(rows[1].at, "2026-11-02T08:00:00Z");
+  assert.equal(rows[2].line, null);
+  assert.equal(rows[2].status, null);
+  assert.deepEqual(rows[3], { agent: agents[3], thread: null, line: null, at: null, unread: 0, status: null });
+  // The last answer is the line, and its time the row's time.
+  const plain = agentRows([agents[0]], [threads[0]], { statuses: new Map(), waiting: new Map(), unread: new Set() });
+  assert.deepEqual(plain[0].line, { kind: "preview", text: "Drafted the brief." });
+  assert.equal(plain[0].at, "2026-11-02T09:59:00Z");
+});
+
+test("a row's time is short: now, minutes, hours, yesterday, a weekday, then a date", () => {
+  const now = new Date(2026, 10, 20, 15, 0, 0).getTime();
+  const at = (ms) => new Date(ms).toISOString();
+  assert.deepEqual(compactTime(at(now - 20_000), now), { kind: "now" });
+  assert.deepEqual(compactTime(at(now + 5_000), now), { kind: "now" });
+  assert.deepEqual(compactTime(at(now - 4 * 60_000), now), { kind: "minutes", n: 4 });
+  assert.deepEqual(compactTime(at(now - 2 * 3_600_000), now), { kind: "hours", n: 2 });
+  assert.deepEqual(compactTime(at(new Date(2026, 10, 19, 23, 0).getTime()), now), { kind: "yesterday" });
+  assert.equal(compactTime(at(new Date(2026, 10, 17, 9, 0).getTime()), now).kind, "weekday");
+  assert.equal(compactTime(at(new Date(2026, 9, 1, 9, 0).getTime()), now).kind, "date");
+  assert.equal(compactTime(at(new Date(2025, 9, 1, 9, 0).getTime()), now).kind, "year");
+  assert.equal(compactTime(null, now), null);
+  assert.equal(compactTime("not a date", now), null);
+  const words = { now: "now", yesterday: "Yesterday" };
+  assert.equal(formatCompactTime({ kind: "now" }, "en", words), "now");
+  assert.equal(formatCompactTime({ kind: "minutes", n: 4 }, "en", words), "4m");
+  assert.equal(formatCompactTime({ kind: "hours", n: 2 }, "en", words), "2h");
+  assert.equal(formatCompactTime({ kind: "yesterday" }, "en", words), "Yesterday");
+  assert.equal(formatCompactTime({ kind: "weekday", at: new Date(2026, 10, 17).getTime() }, "en", words), "Tue");
 });

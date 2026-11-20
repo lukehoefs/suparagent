@@ -13,7 +13,8 @@ export type AgentGroup = {
 };
 
 type AgentLike = { id: number; name: string; pinned?: boolean; archived_at: string | null };
-export type Activity = "working" | "waiting" | null;
+// An agent's status (lib/sidebar.ts AgentStatus), or null when nothing reports one.
+export type Activity = "working" | "waiting" | "idle" | "error" | null;
 
 export type GridTile<A> = { kind: "agent"; agent: A } | { kind: "group"; group: AgentGroup; members: A[] };
 
@@ -48,18 +49,23 @@ export function pinnedTiles<A extends AgentLike>(listed: readonly A[], groups: r
   return { tiles: listed.slice(0, limit).map((agent) => ({ kind: "agent" as const, agent })), pinned: false };
 }
 
-// The one dot a stack shows: the most urgent status inside. Waiting on the person beats working.
+// The one status a group shows: the most urgent one inside. Waiting on the person beats an error
+// (both need them, but a call to answer is quicker), an error beats working, and working beats
+// idle; idle only when every member is known to be idle.
 export function groupActivity(activities: readonly Activity[]): Activity {
   if (activities.includes("waiting")) return "waiting";
+  if (activities.includes("error")) return "error";
   if (activities.includes("working")) return "working";
+  if (activities.length > 0 && activities.every((a) => a === "idle")) return "idle";
   return null;
 }
 
-// How many members share each status, for the stack's spoken label.
-export function activityCounts(activities: readonly Activity[]): { waiting: number; working: number } {
+// How many members share each status that asks for attention, for the group's spoken label and line.
+export function activityCounts(activities: readonly Activity[]): { waiting: number; working: number; error: number } {
   return {
     waiting: activities.filter((a) => a === "waiting").length,
     working: activities.filter((a) => a === "working").length,
+    error: activities.filter((a) => a === "error").length,
   };
 }
 

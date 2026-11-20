@@ -80,18 +80,82 @@ export function waitingRows<T extends AttentionRow>(rows: readonly T[] | null | 
 }
 
 /**
- * Each agent's avatar dot (blue working, amber waiting), from what this page knows for certain:
- * the open conversation's live state, the conversations the needs-you card says wait on the
- * person (`waitingThreadIds`), and the conversations with an answer running now
- * (`workingThreadIds`, GET /today/running). Waiting beats working.
+ * One status for every agent (design FINAL.md section 8), the same word and ring wherever the agent
+ * shows: working (an answer is running), waiting (on you: a call to approve or a question), error
+ * (its newest conversation failed or needs a new session, or an engine row names it) and idle
+ * (nothing of that, and the page knows what runs, so idle is a fact rather than a guess).
+ */
+export type AgentStatus = "working" | "waiting" | "idle" | "error";
+
+// The fields of a conversation the status and the rows read. GET /threads fills the last three
+// (lib/api.ts Thread); an older server leaves them out, and nothing is then claimed from them.
+type StatusThreadLike = {
+  id: number;
+  agent_id?: number | null;
+  archived_at?: string | null;
+  updated_at?: string;
+  session_state?: string;
+  last_turn_status?: string | null;
+};
+
+const time = (iso: string | null | undefined): number => {
+  const ms = iso ? Date.parse(iso) : Number.NaN;
+  return Number.isNaN(ms) ? Number.NEGATIVE_INFINITY : ms;
+};
+
+/** Each agent's newest conversation that is not archived (the one agentTarget opens), by agent id. */
+export function newestThreads<T extends StatusThreadLike>(threads: readonly T[] | null | undefined): Map<number, T> {
+  const out = new Map<number, T>();
+  for (const thread of threads ?? []) {
+    if (thread.agent_id == null || thread.archived_at != null) continue;
+    const best = out.get(thread.agent_id);
+    if (best === undefined || time(thread.updated_at) > time(best.updated_at)) out.set(thread.agent_id, thread);
+  }
+  return out;
+}
+
+/** A conversation that stopped on a failure: its last answer failed, or its session must be reset. */
+export function threadFailed(thread: Pick<StatusThreadLike, "session_state" | "last_turn_status">): boolean {
+  return thread.last_turn_status === "failed" || thread.session_state === "broken";
+}
+
+// Needs-you rows that say an agent cannot go on: its engine is signed out, out of credit or at its
+// usage limit, or it failed the same way again and again.
+const ERROR_KINDS = new Set(["signed_out", "out_of_credit", "usage_limit", "repeated_failure"]);
+
+/** The agents an engine or repeated-failure row names: by its agent, else by its conversation. */
+export function errorAgentIds(
+  rows: readonly { kind: string; thread_id: number | null; agent_id?: number | null }[] | null | undefined,
+  threads: readonly { id: number; agent_id?: number | null }[] | null | undefined,
+): Set<number> {
+  const agentOf = new Map((threads ?? []).map((thread) => [thread.id, thread.agent_id ?? null]));
+  const ids = new Set<number>();
+  for (const row of rows ?? []) {
+    if (!ERROR_KINDS.has(row.kind)) continue;
+    const agentId = row.agent_id ?? (row.thread_id === null ? null : agentOf.get(row.thread_id) ?? null);
+    if (agentId != null) ids.add(agentId);
+  }
+  return ids;
+}
+
+/**
+ * Each agent's status, from what this page knows for certain: the open conversation's live state,
+ * the conversations that wait on the person (`waitingThreadIds`), those with an answer running now
+ * (`workingThreadIds`, GET /today/running), the agents an engine row names (`errorAgentIds`), and
+ * each agent's newest conversation (a failed last answer or a broken session is an error).
+ * Waiting beats working (only the person can move it on), working beats error (it is going again),
+ * and error beats idle. `idleAgentIds`: the agents to call idle when nothing else holds; pass them
+ * only while what runs is known (the running answers were read), never as a guess.
  */
 export function agentActivities(input: {
   live: { agentId: number | null; working: boolean; waiting: boolean };
-  threads: readonly { id: number; agent_id?: number | null }[] | null;
+  threads: readonly StatusThreadLike[] | null;
   waitingThreadIds: Iterable<number>;
   workingThreadIds?: Iterable<number>;
-}): Map<number, "working" | "waiting"> {
-  const out = new Map<number, "working" | "waiting">();
+  errorAgentIds?: Iterable<number>;
+  idleAgentIds?: Iterable<number> | null;
+}): Map<number, AgentStatus> {
+  const out = new Map<number, AgentStatus>();
   const agentOf = new Map((input.threads ?? []).map((thread) => [thread.id, thread.agent_id ?? null]));
   for (const threadId of input.waitingThreadIds) {
     const agentId = agentOf.get(threadId);
@@ -104,9 +168,113 @@ export function agentActivities(input: {
   const { agentId, working, waiting } = input.live;
   if (agentId !== null) {
     if (waiting) out.set(agentId, "waiting");
-    else if (working && !out.has(agentId)) out.set(agentId, "working");
+    else if (working && out.get(agentId) !== "waiting") out.set(agentId, "working");
   }
+  for (const id of input.errorAgentIds ?? []) if (!out.has(id)) out.set(id, "error");
+  for (const [id, thread] of newestThreads(input.threads)) {
+    // The open conversation's own live state is newer than the list's last answer.
+    if (!out.has(id) && threadFailed(thread) && !(id === agentId && working)) out.set(id, "error");
+  }
+  for (const id of input.idleAgentIds ?? []) if (!out.has(id)) out.set(id, "idle");
   return out;
+}
+
+// The thread fields an agent's row reads, on top of the status ones.
+type RowThreadLike = StatusThreadLike & { title: string | null; updated_at: string; last_preview?: string | null; last_turn_at?: string | null };
+
+/** What an agent's row says under its name: what waits on you, else the last answer (or prompt), else
+ * the conversation's name; null with no conversation. */
+export type AgentLine =
+  | { kind: "waiting"; title: string; tool: string | null }
+  | { kind: "preview"; text: string }
+  | { kind: "title"; text: string };
+
+export type AgentRow<A, T> = {
+  agent: A;
+  // The conversation the row opens: the newest one that waits on you, else the newest one; null
+  // starts a new chat.
+  thread: T | null;
+  line: AgentLine | null;
+  // When that conversation last moved (its last answer, else its last change), ISO; null without one.
+  at: string | null;
+  // How many of the agent's conversations moved since they were last opened here.
+  unread: number;
+  status: AgentStatus | null;
+};
+
+/**
+ * The sidebar's agent rows, in the order given (lib/agent-groups.ts listTiles orders them): for each
+ * agent the conversation it opens, the line under its name, when that moved, the unread count and
+ * the status (agentActivities). `waiting` is waitingByThread's map, `unread` the unread thread ids.
+ */
+export function agentRows<A extends { id: number }, T extends RowThreadLike>(
+  agents: readonly A[],
+  threads: readonly T[] | null | undefined,
+  known: { statuses: ReadonlyMap<number, AgentStatus>; waiting: ReadonlyMap<number, WaitingLine>; unread: ReadonlySet<number> },
+): AgentRow<A, T>[] {
+  const newest = newestThreads(threads);
+  const waitingOf = new Map<number, T>();
+  const unread = new Map<number, number>();
+  for (const thread of threads ?? []) {
+    if (thread.agent_id == null || thread.archived_at != null) continue;
+    if (known.unread.has(thread.id)) unread.set(thread.agent_id, (unread.get(thread.agent_id) ?? 0) + 1);
+    if (!known.waiting.has(thread.id)) continue;
+    const best = waitingOf.get(thread.agent_id);
+    if (best === undefined || time(thread.updated_at) > time(best.updated_at)) waitingOf.set(thread.agent_id, thread);
+  }
+  return agents.map((agent) => {
+    const thread = waitingOf.get(agent.id) ?? newest.get(agent.id) ?? null;
+    let line: AgentLine | null = null;
+    const waiting = thread ? known.waiting.get(thread.id) : undefined;
+    if (waiting) line = { kind: "waiting", ...waiting };
+    else if (thread?.last_preview?.trim()) line = { kind: "preview", text: thread.last_preview.trim() };
+    else if (thread) {
+      const name = threadName(thread.title).name;
+      if (name) line = { kind: "title", text: name };
+    }
+    return {
+      agent,
+      thread,
+      line,
+      at: thread ? thread.last_turn_at ?? thread.updated_at : null,
+      unread: unread.get(agent.id) ?? 0,
+      status: known.statuses.get(agent.id) ?? null,
+    };
+  });
+}
+
+/** A row's time, short as chat lists put it ("now", "4m", "2h", "Yesterday", "Tue", "3 Nov"). */
+export type CompactTime =
+  | { kind: "now" }
+  | { kind: "minutes" | "hours"; n: number }
+  | { kind: "yesterday" }
+  | { kind: "weekday" | "date" | "year"; at: number };
+
+export function compactTime(iso: string | null | undefined, now: number = Date.now()): CompactTime | null {
+  const then = iso ? Date.parse(iso) : Number.NaN;
+  if (Number.isNaN(then)) return null;
+  const diff = now - then;
+  if (diff < 60_000) return { kind: "now" }; // also a slightly-ahead clock
+  if (diff < 3_600_000) return { kind: "minutes", n: Math.floor(diff / 60_000) };
+  const day = (ms: number) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const days = Math.round((day(now) - day(then)) / 86_400_000);
+  if (days <= 0) return { kind: "hours", n: Math.max(1, Math.floor(diff / 3_600_000)) };
+  if (days === 1) return { kind: "yesterday" };
+  if (days < 7) return { kind: "weekday", at: then };
+  return { kind: new Date(then).getFullYear() === new Date(now).getFullYear() ? "date" : "year", at: then };
+}
+
+/** The compact time in a language: Intl's narrow units and dates, with the two words given. */
+export function formatCompactTime(value: CompactTime, locale: string, words: { now: string; yesterday: string }): string {
+  switch (value.kind) {
+    case "now": return words.now;
+    case "yesterday": return words.yesterday;
+    case "minutes": return new Intl.NumberFormat(locale, { style: "unit", unit: "minute", unitDisplay: "narrow" }).format(value.n);
+    case "hours": return new Intl.NumberFormat(locale, { style: "unit", unit: "hour", unitDisplay: "narrow" }).format(value.n);
+    case "weekday": return new Intl.DateTimeFormat(locale, { weekday: "short" }).format(value.at);
+    case "date": return new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" }).format(value.at);
+    case "year": return new Intl.DateTimeFormat(locale, { year: "numeric", month: "short" }).format(value.at);
+  }
 }
 
 // An answer running now (GET /today/running) and the tool calls it waits on.

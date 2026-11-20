@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Crown, Layers, LoaderCircle, MoreHorizontal, Settings, Trash2, UserMinus, X } from "lucide-react";
+import { CircleAlert, Clock, Crown, Layers, LoaderCircle, MoreHorizontal, Settings, Trash2, UserMinus, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode } from "react";
 import type { Agent, Thread } from "@/lib/api";
@@ -31,7 +31,7 @@ import { cn } from "@/lib/cn";
 import { roomHref } from "@/lib/rooms";
 import { agentTarget } from "@/lib/sidebar";
 import { useT } from "@/lib/use-i18n";
-import { Avatar, type AvatarActivity, type AvatarComputer } from "@/components/ui/Avatar";
+import { Avatar, type AvatarComputer, type AvatarStatus } from "@/components/ui/Avatar";
 import { Menu, MenuItem, MenuSeparator, MenuSub } from "@/components/ui/Menu";
 import { BUTTON_BASE, SELECTED, VARIANTS } from "@/components/ui/control-styles";
 
@@ -117,7 +117,7 @@ export function PinnedAgents({
   rail: boolean;
   selectedAgentId: number | null;
   leadAgentId: number | null;
-  activityOf: (agentId: number) => AvatarActivity;
+  activityOf: (agentId: number) => AvatarStatus;
   computerOf: (agentId: number) => AvatarComputer;
   openGroupId: number | null;
   onOpenGroup: (groupId: number | null) => void;
@@ -246,6 +246,7 @@ export function PinnedAgents({
       t("groups.stackLabel", { name: group.name, n: members.length }),
       counts.waiting > 0 ? t("groups.waitingCount", { n: counts.waiting }) : null,
       counts.working > 0 ? t("groups.workingCount", { n: counts.working }) : null,
+      counts.error > 0 ? t("agentStatus.errorCount", { n: counts.error }) : null,
     ].filter(Boolean).join(", ");
     const zone = arranging
       ? dropZone(`g${group.id}`, (item) => groupOf(groups, item.agentId)?.id !== group.id, (item) => groupWith(item.agentId, { kind: "group", id: group.id }))
@@ -279,11 +280,11 @@ export function PinnedAgents({
             </span>
             {/* What the group is doing, by its shape as well as its colour (a clock while one
                 waits on you, a spinner while one works); the button's name says it in words. */}
-            {dot && (
-              <span aria-hidden="true" className={cn("absolute -bottom-1 -right-1 box-border inline-flex size-4 items-center justify-center rounded-full border-2 text-white", surface ? "border-raised" : "border-app", dot === "working" ? "bg-running" : "bg-warning-line")}>
+            {dot && dot !== "idle" && (
+              <span aria-hidden="true" className={cn("absolute -bottom-1 -right-1 box-border inline-flex size-4 items-center justify-center rounded-full border-2 text-white", surface ? "border-raised" : "border-app", dot === "working" ? "bg-running" : dot === "error" ? "bg-danger-fill" : "bg-warning-line")}>
                 {dot === "working"
                   ? <LoaderCircle size={9} strokeWidth={3} className="motion-safe:animate-spin" />
-                  : <Clock size={9} strokeWidth={3} />}
+                  : dot === "error" ? <CircleAlert size={9} strokeWidth={3} /> : <Clock size={9} strokeWidth={3} />}
               </span>
             )}
           </span>
@@ -564,7 +565,7 @@ function AgentTile({
   selected: boolean;
   // The selected tile is filled (false: aria-current only).
   highlight: boolean;
-  activity: AvatarActivity;
+  activity: AvatarStatus;
   computer: AvatarComputer;
   isLead: boolean;
   href: string | null;
@@ -611,7 +612,7 @@ function AgentTile({
   const offersGroupWith = grouping !== null && (grouping.groups.length > 0 || grouping.agents.length > 0);
   const hasMenu = Boolean(onEdit || onChangeLead || onDelete || offersGroupWith || grouping?.onRemove);
   const state = [
-    activity === "working" ? t("status.working") : activity === "waiting" ? t("status.waiting") : null,
+    activity === "working" ? t("status.working") : activity === "waiting" ? t("status.waiting") : activity === "error" ? t("agentStatus.error") : null,
     computer === "on" ? t("sidebar.computerOn") : computer === "off" ? t("sidebar.computerOff") : null,
     isLead ? t("sidebar.lead") : null,
   ].filter(Boolean);
@@ -631,7 +632,7 @@ function AgentTile({
         agentId={agent.id}
         name={agent.name}
         size={rail ? "md" : "xl"}
-        activity={activity}
+        status={activity}
         computer={computer}
         computerLabel={computer === "on" ? t("chatPage.computerOn") : computer === "off" ? t("chatPage.computerOff") : undefined}
         edge={filled && !inTray ? "selected" : inTray ? "hover" : surface ? "raised" : "app"}

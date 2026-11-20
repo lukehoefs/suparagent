@@ -16,6 +16,7 @@ import { useT } from "@/lib/use-i18n";
 import {
   agentActivities,
   agentComputerBadge,
+  errorAgentIds,
   hasMoreBelow,
   recentVisible,
   sidebarAgents,
@@ -25,7 +26,8 @@ import {
 import type { NeedsYouRow } from "@/lib/needs-you";
 import { useSession } from "@/components/AuthGate";
 import { ConversationSearch } from "@/components/chat/ConversationSearch";
-import { type AvatarActivity } from "@/components/ui/Avatar";
+import { type AvatarStatus } from "@/components/ui/Avatar";
+import { useShellThreads } from "@/lib/shell-data";
 import { IconButton } from "@/components/ui/IconButton";
 import { Mark } from "@/components/ui/Logo";
 import { SELECTED } from "@/components/ui/control-styles";
@@ -215,7 +217,10 @@ export function Sidebar({
   const { groups, settled: groupsSettled, reload: reloadGroups } = useAgentGroups(agents);
   // Until the groups are known, an agent in one waits for its stack instead of showing on its own.
   const grid = pinnedTiles(groupsSettled ? listed : listed.filter((agent) => agent.group_id == null), groups);
-  const unread = useUnread(threads, selectedThreadId);
+  // The agents' state comes from their live conversations, also while Recent shows the archived ones.
+  const liveRead = useShellThreads(session, false, showArchived);
+  const liveThreads = showArchived ? liveRead.data ?? null : threads;
+  const unread = useUnread(liveThreads, selectedThreadId);
   const waitingCount = waiting.items?.length ?? 0;
   const waitingLines = waitingByThread(waiting.rows, running);
   const working = workingThreadIds(running);
@@ -229,7 +234,17 @@ export function Sidebar({
       break;
     }
   }
-  const activities = agentActivities({ live, threads, waitingThreadIds: waitingLines.keys(), workingThreadIds: working });
+  // One status per agent (lib/sidebar.ts): idle is said only while what runs is known (owner and
+  // admin read the running answers); errors come from each agent's newest conversation and from the
+  // engine rows that name it.
+  const activities = agentActivities({
+    live,
+    threads: liveThreads,
+    waitingThreadIds: waitingLines.keys(),
+    workingThreadIds: working,
+    errorAgentIds: errorAgentIds(waiting.rows ?? attention, liveThreads),
+    idleAgentIds: running !== null ? listed.map((agent) => agent.id) : null,
+  });
   const push = navigate ?? ((href: string) => router.push(href));
   // Arranging groups is editing agents: the manage scope with the agents permission, or admin.
   const canArrange = session === null || session.scopes.includes("admin") || (session.scopes.includes("manage") && can(session.permissions, "agents"));
@@ -259,7 +274,7 @@ export function Sidebar({
     onNavigate?.();
   };
   const newChat = (agentId?: number) => go(() => onNewChat(agentId))();
-  const activityOf = (agentId: number): AvatarActivity => activities.get(agentId) ?? null;
+  const activityOf = (agentId: number): AvatarStatus => activities.get(agentId) ?? null;
   // The badge: the agent's cloud computer (green while its gateway answers), else its own computer.
   const computerOf = (agentId: number | null | undefined) =>
     agentId == null ? null : agentComputerBadge(byId.get(agentId)?.remote_computer, computers?.get(agentId));

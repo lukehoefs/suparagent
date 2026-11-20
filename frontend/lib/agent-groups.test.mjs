@@ -56,7 +56,17 @@ test("a stack's dot is the most urgent status inside: waiting beats working", ()
   assert.equal(groupActivity([null, "working"]), "working");
   assert.equal(groupActivity([null, null]), null);
   assert.equal(groupActivity([]), null);
-  assert.deepEqual(activityCounts(["working", "waiting", "waiting", null]), { waiting: 2, working: 1 });
+  assert.deepEqual(activityCounts(["working", "waiting", "waiting", null]), { waiting: 2, working: 1, error: 0 });
+});
+
+test("a group's status: waiting, then error, then working; idle only when every member is idle", () => {
+  assert.equal(groupActivity(["error", "waiting"]), "waiting");
+  assert.equal(groupActivity(["working", "error", "idle"]), "error");
+  assert.equal(groupActivity(["idle", "working"]), "working");
+  assert.equal(groupActivity(["idle", "idle"]), "idle");
+  // One member nobody reports on: the group does not claim idle for it.
+  assert.equal(groupActivity(["idle", null]), null);
+  assert.deepEqual(activityCounts(["error", "idle", "error", "working"]), { waiting: 0, working: 1, error: 2 });
 });
 
 test("dropping an agent on another agent in no group makes a new group of the two", () => {
