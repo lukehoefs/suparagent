@@ -7,6 +7,7 @@ import { useT } from "@/lib/use-i18n";
 import { Avatar } from "@/components/ui/Avatar";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusPill, StatusText } from "@/components/ui/StatusPill";
+import { SECTION_IDS } from "./TodayHero";
 import { SectionEmpty, SectionNote, TodaySection } from "./TodaySection";
 import type { TodayFormat } from "./useTodayFormat";
 
@@ -71,5 +72,5 @@ export function RunningSection({
       </ul>
     );
   }
-  return <TodaySection title={t("today.running.title")} badge={badge}>{body}</TodaySection>;
+  return <TodaySection id={SECTION_IDS.running} title={t("today.running.title")} badge={badge}>{body}</TodaySection>;
 }

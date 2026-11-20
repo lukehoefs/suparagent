@@ -7,6 +7,7 @@ import { activityHref, collapseActivity, type ActivityGroup } from "@/lib/today"
 import { useT } from "@/lib/use-i18n";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Card } from "@/components/ui/Surface";
+import { SECTION_IDS } from "./TodayHero";
 import type { TodayFormat } from "./useTodayFormat";
 
 // The latest entries of the notification feed (the same feed as the workspace menu's
@@ -87,7 +88,7 @@ export function ActivityCard({
   }
   return (
     <Card>
-      <section aria-labelledby={titleId} className="flex flex-col gap-3">
+      <section id={SECTION_IDS.done} aria-labelledby={titleId} className="flex scroll-mt-20 flex-col gap-3">
         <h2 id={titleId} className="text-body font-semibold text-ink">{t("today.activity.title")}</h2>
         {body}
       </section>

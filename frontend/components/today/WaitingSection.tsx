@@ -18,6 +18,7 @@ import { LinkButton } from "@/components/ui/LinkButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
+import { SECTION_IDS } from "./TodayHero";
 import { SectionEmpty, SectionNote, TodaySection } from "./TodaySection";
 
 // On a phone each waiting item is its own card, the call above its answers (MobileToday.html); on
@@ -247,6 +248,7 @@ export function WaitingSection({
   // and the sign-in's picture of one do): on each card on a phone, on the whole section when wide.
   return (
     <TodaySection
+      id={SECTION_IDS.waiting}
       title={t("today.waiting.title")}
       badge={badge}
       headingRef={heading}

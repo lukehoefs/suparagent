@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  activityHref, allowAllGroups, calendarEvents, collapseActivity, calendarNote, calendarRows, conversationHref, dayKey, dueTasks, firstDayOfWeek, firstName, greeting,
-  greetingPart, homeHref, monthCells, requestLine, routineLabel, routineResults, runStatus, runThreadName, runningItems, runsCoverToday, safeZone, waitingActionKey, waitingCount, waitingItems,
+  activityHref, allowAllGroups, calendarEvents, collapseActivity, calendarNote, calendarRows, conversationHref, dayKey, doneToday, dueTasks, firstDayOfWeek, firstName, greeting,
+  greetingPart, homeHref, monthCells, namesLine, requestLine, routineLabel, routineResults, runStatus, runThreadName, runningItems, runsCoverToday, safeZone, startOfDay, todayMood, waitingActionKey, waitingCount, waitingItems,
   weekdayOrder, zonedParts,
 } from "./today.ts";
 
@@ -452,4 +452,48 @@ test("repeated activity folds into one row with a count, newest first", () => {
   assert.deepEqual(groups.map((group) => [group.item.id, group.count, group.ids]), [[9, 3, [9, 7, 6]], [8, 1, [8]], [5, 1, [5]]]);
   assert.equal(collapseActivity(feed, 1).length, 1);
   assert.deepEqual(collapseActivity([], 3), []);
+});
+
+// --- the hero strip ----------------------------------------------------------------------------
+
+test("today starts at local midnight in the person's time zone, daylight saving included", () => {
+  assert.equal(startOfDay("2026-11-20T15:30:00Z", TZ).toISOString(), "2026-11-20T08:00:00.000Z");
+  // Late evening in Tijuana is already tomorrow in UTC: still Tijuana's day.
+  assert.equal(startOfDay("2026-11-21T05:00:00Z", TZ).toISOString(), "2026-11-20T08:00:00.000Z");
+  // The day the clocks went back (1 November 2026): midnight was still daylight time.
+  assert.equal(startOfDay("2026-11-01T20:00:00Z", TZ).toISOString(), "2026-11-01T07:00:00.000Z");
+  assert.equal(startOfDay("2026-03-08T20:00:00Z", TZ).toISOString(), "2026-03-08T08:00:00.000Z");
+  assert.equal(startOfDay("2026-11-20T15:30:00Z", "Asia/Kolkata").toISOString(), "2026-11-19T18:30:00.000Z");
+  assert.equal(startOfDay("2026-11-20T15:30:00Z", "UTC").toISOString(), "2026-11-20T00:00:00.000Z");
+});
+
+test("a count's line names each agent once, then how many more", () => {
+  assert.deepEqual(namesLine(["Atlas", "Mercer", "Atlas", null, " ", "Verde"]), { shown: ["Atlas", "Mercer"], more: 1 });
+  assert.deepEqual(namesLine(["Atlas"], 3), { shown: ["Atlas"], more: 0 });
+  assert.deepEqual(namesLine([]), { shown: [], more: 0 });
+});
+
+test("done today is the server's answers and tasks, else the page's own routine runs and tasks", () => {
+  const today = "2026-11-20";
+  const summary = { done_today: { turns: 9, routine_runs: 2, tasks: 3 }, since: "2026-11-20T08:00:00Z" };
+  // A routine run's answer is already an answer: never answers plus runs.
+  assert.deepEqual(doneToday(summary, [], [], 4, today, TZ), { total: 12, answers: 9, routineRuns: null, tasks: 3, source: "server" });
+  const run = (id, state, finished) => ({ id, routine_id: 1, state, finished_at: finished, started_at: null, scheduled_for: null, created_at: finished });
+  const runs = [run(1, "completed", "2026-11-20T16:00:00Z"), run(2, "failed", "2026-11-20T17:00:00Z"), run(3, "completed", "2026-11-20T07:00:00Z")];
+  const item = (column_id, completed_at, archived = false) => ({ column_id, completed_at, archived });
+  const items = [item(4, "2026-11-20T18:00:00Z"), item(4, "2026-11-19T18:00:00Z"), item(2, "2026-11-20T18:00:00Z"), item(4, "2026-11-20T19:00:00Z", true), item(4, null)];
+  assert.deepEqual(doneToday(null, runs, items, 4, today, TZ), { total: 2, answers: null, routineRuns: 1, tasks: 1, source: "page" });
+  // Without a Done column no task counts; with neither read nothing is known.
+  assert.equal(doneToday(null, null, items, null, today, TZ)?.tasks, 0);
+  assert.equal(doneToday(null, null, null, 4, today, TZ), null);
+});
+
+test("the line under the greeting says what waits first, then what works", () => {
+  assert.equal(todayMood(2, 1), "waiting");
+  assert.equal(todayMood(null, 1), "waiting");
+  assert.equal(todayMood(2, 0), "working");
+  assert.equal(todayMood(2, null), "working");
+  assert.equal(todayMood(0, 0), "quiet");
+  assert.equal(todayMood(0, null), null);
+  assert.equal(todayMood(null, null), null);
 });

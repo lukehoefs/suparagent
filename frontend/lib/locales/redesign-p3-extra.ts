@@ -4,20 +4,239 @@
 // share goes in redesign-shared-extra.ts. Every key needs all 13 locales with real translations (not
 // English copies) and the same {placeholders}: tsc checks each table against `en`, and
 // lib/redesign-locales.test.mjs checks the rest. Registered in lib/i18n.ts (supplementalCatalogs).
-const en = {} as const;
+const en = {
+  "today.hero.label": "At a glance",
+  "today.hero.running": "Running",
+  "today.hero.waiting": "Waiting on you",
+  "today.hero.done": "Done today",
+  "today.hero.runningNone": "No one is working",
+  "today.hero.waitingNone": "All clear",
+  "today.hero.doneNone": "Nothing finished yet",
+  "today.hero.answers": "Answers: {count}",
+  "today.hero.routineRuns": "Routine runs: {count}",
+  "today.hero.tasks": "Tasks: {count}",
+  "today.hero.more": "{count} more",
+  "today.hero.unknown": "Could not be loaded",
+  "today.mood.waiting": "Some work is waiting on you.",
+  "today.mood.working": "Your agents are at work. Nothing needs you.",
+  "today.mood.quiet": "All quiet. Nothing needs you right now.",
+} as const;
 type Keys = keyof typeof en;
 
-const de: Record<Keys, string> = {};
-const es: Record<Keys, string> = {};
-const fr: Record<Keys, string> = {};
-const it: Record<Keys, string> = {};
-const ja: Record<Keys, string> = {};
-const ko: Record<Keys, string> = {};
-const nl: Record<Keys, string> = {};
-const pl: Record<Keys, string> = {};
-const pt: Record<Keys, string> = {};
-const ru: Record<Keys, string> = {};
-const tr: Record<Keys, string> = {};
-const zh: Record<Keys, string> = {};
+const de: Record<Keys, string> = {
+  "today.hero.label": "Auf einen Blick",
+  "today.hero.running": "Läuft",
+  "today.hero.waiting": "Wartet auf dich",
+  "today.hero.done": "Heute erledigt",
+  "today.hero.runningNone": "Niemand arbeitet gerade",
+  "today.hero.waitingNone": "Alles erledigt",
+  "today.hero.doneNone": "Noch nichts fertig",
+  "today.hero.answers": "Antworten: {count}",
+  "today.hero.routineRuns": "Routine-Läufe: {count}",
+  "today.hero.tasks": "Aufgaben: {count}",
+  "today.hero.more": "{count} weitere",
+  "today.hero.unknown": "Konnte nicht geladen werden",
+  "today.mood.waiting": "Etwas wartet auf dich.",
+  "today.mood.working": "Deine Agenten arbeiten. Nichts braucht dich.",
+  "today.mood.quiet": "Alles ruhig. Gerade braucht dich nichts.",
+};
+
+const es: Record<Keys, string> = {
+  "today.hero.label": "De un vistazo",
+  "today.hero.running": "En curso",
+  "today.hero.waiting": "Esperándote",
+  "today.hero.done": "Hecho hoy",
+  "today.hero.runningNone": "Nadie está trabajando",
+  "today.hero.waitingNone": "Todo en orden",
+  "today.hero.doneNone": "Aún no hay nada terminado",
+  "today.hero.answers": "Respuestas: {count}",
+  "today.hero.routineRuns": "Ejecuciones de rutinas: {count}",
+  "today.hero.tasks": "Tareas: {count}",
+  "today.hero.more": "{count} más",
+  "today.hero.unknown": "No se pudo cargar",
+  "today.mood.waiting": "Hay trabajo esperándote.",
+  "today.mood.working": "Tus agentes están trabajando. Nada te necesita.",
+  "today.mood.quiet": "Todo tranquilo. Ahora mismo nada te necesita.",
+};
+
+const fr: Record<Keys, string> = {
+  "today.hero.label": "En un coup d’œil",
+  "today.hero.running": "En cours",
+  "today.hero.waiting": "Vous attend",
+  "today.hero.done": "Fait aujourd’hui",
+  "today.hero.runningNone": "Personne ne travaille",
+  "today.hero.waitingNone": "Rien en attente",
+  "today.hero.doneNone": "Rien de terminé pour l’instant",
+  "today.hero.answers": "Réponses : {count}",
+  "today.hero.routineRuns": "Exécutions de routines : {count}",
+  "today.hero.tasks": "Tâches : {count}",
+  "today.hero.more": "{count} de plus",
+  "today.hero.unknown": "Impossible à charger",
+  "today.mood.waiting": "Du travail vous attend.",
+  "today.mood.working": "Vos agents travaillent. Rien ne vous attend.",
+  "today.mood.quiet": "Tout est calme. Rien ne vous attend pour l’instant.",
+};
+
+const it: Record<Keys, string> = {
+  "today.hero.label": "A colpo d’occhio",
+  "today.hero.running": "In corso",
+  "today.hero.waiting": "Aspetta te",
+  "today.hero.done": "Fatto oggi",
+  "today.hero.runningNone": "Nessuno sta lavorando",
+  "today.hero.waitingNone": "Tutto a posto",
+  "today.hero.doneNone": "Ancora niente di finito",
+  "today.hero.answers": "Risposte: {count}",
+  "today.hero.routineRuns": "Esecuzioni di routine: {count}",
+  "today.hero.tasks": "Attività: {count}",
+  "today.hero.more": "altri {count}",
+  "today.hero.unknown": "Impossibile caricare",
+  "today.mood.waiting": "C’è del lavoro che aspetta te.",
+  "today.mood.working": "I tuoi agenti sono al lavoro. Niente ha bisogno di te.",
+  "today.mood.quiet": "Tutto tranquillo. Per ora niente ha bisogno di te.",
+};
+
+const ja: Record<Keys, string> = {
+  "today.hero.label": "ひと目で",
+  "today.hero.running": "実行中",
+  "today.hero.waiting": "あなた待ち",
+  "today.hero.done": "今日の完了",
+  "today.hero.runningNone": "作業中のエージェントなし",
+  "today.hero.waitingNone": "対応待ちなし",
+  "today.hero.doneNone": "まだ完了したものはありません",
+  "today.hero.answers": "回答: {count}",
+  "today.hero.routineRuns": "ルーティンの実行: {count}",
+  "today.hero.tasks": "タスク: {count}",
+  "today.hero.more": "ほか {count} 件",
+  "today.hero.unknown": "読み込めませんでした",
+  "today.mood.waiting": "あなたの対応を待っている作業があります。",
+  "today.mood.working": "エージェントが作業中です。対応が必要なものはありません。",
+  "today.mood.quiet": "静かです。いま対応が必要なものはありません。",
+};
+
+const ko: Record<Keys, string> = {
+  "today.hero.label": "한눈에 보기",
+  "today.hero.running": "실행 중",
+  "today.hero.waiting": "내 응답 대기",
+  "today.hero.done": "오늘 완료",
+  "today.hero.runningNone": "일하는 에이전트 없음",
+  "today.hero.waitingNone": "대기 중인 일 없음",
+  "today.hero.doneNone": "아직 끝난 일 없음",
+  "today.hero.answers": "답변: {count}",
+  "today.hero.routineRuns": "루틴 실행: {count}",
+  "today.hero.tasks": "작업: {count}",
+  "today.hero.more": "외 {count}명",
+  "today.hero.unknown": "불러오지 못했습니다",
+  "today.mood.waiting": "내 응답을 기다리는 일이 있습니다.",
+  "today.mood.working": "에이전트가 일하는 중입니다. 내가 할 일은 없습니다.",
+  "today.mood.quiet": "조용합니다. 지금은 할 일이 없습니다.",
+};
+
+const nl: Record<Keys, string> = {
+  "today.hero.label": "In één oogopslag",
+  "today.hero.running": "Bezig",
+  "today.hero.waiting": "Wacht op jou",
+  "today.hero.done": "Vandaag klaar",
+  "today.hero.runningNone": "Niemand is bezig",
+  "today.hero.waitingNone": "Alles afgehandeld",
+  "today.hero.doneNone": "Nog niets afgerond",
+  "today.hero.answers": "Antwoorden: {count}",
+  "today.hero.routineRuns": "Routine-runs: {count}",
+  "today.hero.tasks": "Taken: {count}",
+  "today.hero.more": "nog {count}",
+  "today.hero.unknown": "Kon niet worden geladen",
+  "today.mood.waiting": "Er wacht werk op jou.",
+  "today.mood.working": "Je agents zijn aan het werk. Niets heeft je nodig.",
+  "today.mood.quiet": "Alles rustig. Er heeft je nu niets nodig.",
+};
+
+const pl: Record<Keys, string> = {
+  "today.hero.label": "W skrócie",
+  "today.hero.running": "Trwa",
+  "today.hero.waiting": "Czeka na ciebie",
+  "today.hero.done": "Zrobione dziś",
+  "today.hero.runningNone": "Nikt nie pracuje",
+  "today.hero.waitingNone": "Nic nie czeka",
+  "today.hero.doneNone": "Jeszcze nic nie skończono",
+  "today.hero.answers": "Odpowiedzi: {count}",
+  "today.hero.routineRuns": "Uruchomienia rutyn: {count}",
+  "today.hero.tasks": "Zadania: {count}",
+  "today.hero.more": "{count} więcej",
+  "today.hero.unknown": "Nie udało się wczytać",
+  "today.mood.waiting": "Coś czeka na ciebie.",
+  "today.mood.working": "Twoi agenci pracują. Nic cię nie potrzebuje.",
+  "today.mood.quiet": "Spokój. Teraz nic cię nie potrzebuje.",
+};
+
+const pt: Record<Keys, string> = {
+  "today.hero.label": "Num relance",
+  "today.hero.running": "Em andamento",
+  "today.hero.waiting": "Esperando por você",
+  "today.hero.done": "Feito hoje",
+  "today.hero.runningNone": "Ninguém está trabalhando",
+  "today.hero.waitingNone": "Tudo em dia",
+  "today.hero.doneNone": "Nada concluído ainda",
+  "today.hero.answers": "Respostas: {count}",
+  "today.hero.routineRuns": "Execuções de rotinas: {count}",
+  "today.hero.tasks": "Tarefas: {count}",
+  "today.hero.more": "mais {count}",
+  "today.hero.unknown": "Não foi possível carregar",
+  "today.mood.waiting": "Há trabalho esperando por você.",
+  "today.mood.working": "Seus agentes estão trabalhando. Nada precisa de você.",
+  "today.mood.quiet": "Tudo calmo. Nada precisa de você agora.",
+};
+
+const ru: Record<Keys, string> = {
+  "today.hero.label": "Коротко",
+  "today.hero.running": "В работе",
+  "today.hero.waiting": "Ждёт вас",
+  "today.hero.done": "Сделано сегодня",
+  "today.hero.runningNone": "Никто не работает",
+  "today.hero.waitingNone": "Всё спокойно",
+  "today.hero.doneNone": "Пока ничего не завершено",
+  "today.hero.answers": "Ответов: {count}",
+  "today.hero.routineRuns": "Запусков рутин: {count}",
+  "today.hero.tasks": "Задач: {count}",
+  "today.hero.more": "ещё {count}",
+  "today.hero.unknown": "Не удалось загрузить",
+  "today.mood.waiting": "Кое-что ждёт вашего ответа.",
+  "today.mood.working": "Агенты работают. От вас ничего не нужно.",
+  "today.mood.quiet": "Всё спокойно. Сейчас от вас ничего не нужно.",
+};
+
+const tr: Record<Keys, string> = {
+  "today.hero.label": "Bir bakışta",
+  "today.hero.running": "Çalışıyor",
+  "today.hero.waiting": "Sizi bekliyor",
+  "today.hero.done": "Bugün biten",
+  "today.hero.runningNone": "Çalışan yok",
+  "today.hero.waitingNone": "Bekleyen yok",
+  "today.hero.doneNone": "Henüz biten yok",
+  "today.hero.answers": "Yanıt: {count}",
+  "today.hero.routineRuns": "Rutin çalıştırma: {count}",
+  "today.hero.tasks": "Görev: {count}",
+  "today.hero.more": "{count} tane daha",
+  "today.hero.unknown": "Yüklenemedi",
+  "today.mood.waiting": "Sizi bekleyen işler var.",
+  "today.mood.working": "Ajanlarınız çalışıyor. Sizi bekleyen bir şey yok.",
+  "today.mood.quiet": "Her şey sakin. Şu an sizi bekleyen bir şey yok.",
+};
+
+const zh: Record<Keys, string> = {
+  "today.hero.label": "概览",
+  "today.hero.running": "运行中",
+  "today.hero.waiting": "等你处理",
+  "today.hero.done": "今日完成",
+  "today.hero.runningNone": "没有智能体在工作",
+  "today.hero.waitingNone": "没有待处理",
+  "today.hero.doneNone": "还没有完成的事",
+  "today.hero.answers": "回答：{count}",
+  "today.hero.routineRuns": "例行任务运行：{count}",
+  "today.hero.tasks": "任务：{count}",
+  "today.hero.more": "另外 {count} 个",
+  "today.hero.unknown": "无法加载",
+  "today.mood.waiting": "有工作在等你处理。",
+  "today.mood.working": "智能体正在工作，没有需要你处理的事。",
+  "today.mood.quiet": "一切安静，现在没有需要你处理的事。",
+};
 
 export const redesignP3Messages = { en, de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, zh };

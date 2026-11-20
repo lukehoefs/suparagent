@@ -121,6 +121,22 @@ export function firstName(name: string | null | undefined): string | null {
   return word ? word : null;
 }
 
+/** The instant the day of `at` began in `timeZone` (its local midnight), as GET /today/summary
+ * takes it. Found by moving a guess until the zone's wall clock reads 00:00 on that day, so a
+ * daylight-saving change that day is followed. */
+export function startOfDay(at: Date | number | string, timeZone: string): Date {
+  const { year, month, day } = zonedParts(at, timeZone);
+  const wall = Date.UTC(year, month - 1, day);
+  let guess = wall;
+  for (let i = 0; i < 4; i++) {
+    const shown = zonedParts(guess, timeZone);
+    const diff = Date.UTC(shown.year, shown.month - 1, shown.day, shown.hour, shown.minute) - wall;
+    if (diff === 0) break;
+    guess -= diff;
+  }
+  return new Date(guess);
+}
+
 // --- the month -------------------------------------------------------------------------------
 
 // Where the week starts when the browser cannot say (0 Sunday, 1 Monday), by app language.
@@ -393,6 +409,59 @@ export function runningItems(
         startedAt: turn.started_at, href: conversationHref(turn),
       };
     });
+}
+
+// --- the hero strip ----------------------------------------------------------------------------
+
+/** Names for a count's line ("Atlas, Mercer"): each once, in order, blanks left out; at most `max`
+ * of them, and how many more there are. */
+export function namesLine(names: readonly (string | null | undefined)[], max = 2): { shown: string[]; more: number } {
+  const unique = [...new Set(names.map((name) => (name ?? "").trim()).filter(Boolean))];
+  return { shown: unique.slice(0, max), more: Math.max(0, unique.length - max) };
+}
+
+export type DoneToday = {
+  // The number the strip shows: answers and tasks (the server's count), or routine runs and tasks
+  // (what the page read itself, when the server could not say).
+  total: number;
+  // Answers that finished well today (a routine run's answer is one of them); null without the server.
+  answers: number | null;
+  // Routine runs that completed today; null when the server counted (they are among the answers).
+  routineRuns: number | null;
+  tasks: number;
+  source: "server" | "page";
+};
+
+/**
+ * What was finished today. The server's count when it gave one (GET /today/summary: answers and
+ * tasks, never answers plus routine runs, which would count a run twice). Else what this page read
+ * itself: routine runs that completed today and tasks moved to Done today (still there, not
+ * archived). Null while neither is known.
+ */
+export function doneToday(
+  summary: TodaySummary | null,
+  runs: readonly RoutineRun[] | null,
+  items: readonly Pick<WorkItem, "column_id" | "completed_at" | "archived">[] | null,
+  doneColumnId: number | null,
+  today: string,
+  timeZone: string,
+): DoneToday | null {
+  if (summary) {
+    const { turns, tasks } = summary.done_today;
+    return { total: turns + tasks, answers: turns, routineRuns: null, tasks, source: "server" };
+  }
+  if (runs === null && items === null) return null;
+  const routineRuns = (runs ?? []).filter((run) => run.state === "completed" && dayKey(runTime(run), timeZone) === today).length;
+  const tasks = (items ?? []).filter((item) => !item.archived && doneColumnId !== null && item.column_id === doneColumnId && item.completed_at !== null && dayKey(item.completed_at, timeZone) === today).length;
+  return { total: routineRuns + tasks, answers: null, routineRuns, tasks, source: "page" };
+}
+
+/** Which line goes under the greeting: something waits on the person; else agents are at work;
+ * else all is quiet. Null while what runs and what waits are not known yet. */
+export function todayMood(running: number | null, waiting: number | null): "waiting" | "working" | "quiet" | null {
+  if (waiting !== null && waiting > 0) return "waiting";
+  if (running !== null && running > 0) return "working";
+  return waiting === null || running === null ? null : "quiet";
 }
 
 // --- routine results ---------------------------------------------------------------------------
