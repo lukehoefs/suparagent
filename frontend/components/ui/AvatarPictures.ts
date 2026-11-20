@@ -17,6 +17,8 @@ const pictures = createPictureStore({
     return "retry";
   },
   revoke: (url) => URL.revokeObjectURL(url),
+  // Nothing is read before the first agent list says which agents have a picture (no 404s).
+  waitForList: true,
 });
 
 // The picture's object URL, or null while there is none (show initials).
@@ -59,4 +61,9 @@ export function setPicturesEnabled(on: boolean): void {
 // and of an id that now belongs to a newly created agent.
 export function prunePictures(agents: Iterable<PrunedAgent>): void {
   pictures.prune(agents);
+}
+
+// The server has no agent list (an older one): read pictures as they are asked for.
+export function picturesListUnavailable(): void {
+  pictures.listUnavailable();
 }

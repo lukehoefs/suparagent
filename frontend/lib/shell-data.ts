@@ -19,7 +19,7 @@
 // stores (components/shell).
 
 import { useCallback, useEffect, useMemo } from "react";
-import { prunePictures } from "@/components/ui/AvatarPictures";
+import { picturesListUnavailable, prunePictures } from "@/components/ui/AvatarPictures";
 import { api, ApiError, type Agent, type Computer, type Thread } from "@/lib/api";
 import { collaboration, type TeamState } from "@/lib/collaboration";
 import type { NeedsYouRow, NeedsYouSnapshot } from "@/lib/needs-you";
@@ -56,7 +56,10 @@ async function readAgents(): Promise<Agent[] | null> {
     pruneWith(list);
     return list;
   } catch (err) {
-    if (err instanceof ApiError && err.status === 404) return null;
+    if (err instanceof ApiError && err.status === 404) {
+      picturesListUnavailable();
+      return null;
+    }
     throw err;
   }
 }

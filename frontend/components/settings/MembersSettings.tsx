@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { people, type Invite, type Person } from "@/lib/people";
 import type { Permission } from "@/lib/permissions";
-import { cn } from "@/lib/cn";
 import { useT } from "@/lib/use-i18n";
 import {
   accessForChoice,
@@ -21,6 +20,7 @@ import {
 } from "@/lib/workspace-settings";
 import { useSession } from "@/components/AuthGate";
 import { Badge } from "@/components/ui/Badge";
+import { DotList } from "@/components/ui/DotList";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -158,14 +158,11 @@ function LocalMembers() {
                       {/* Who cannot be changed here shows their role beside the name, in the text column. */}
                       {!manage && <Badge tone={person.role === "owner" ? "accent" : "neutral"}>{t(person.role === "owner" ? "members.role.owner" : `members.role.${choice}`)}</Badge>}
                     </p>
-                    {/* Each part keeps to itself and the dot belongs to the part after it, so a wrapped
-                        line never starts with a "·". */}
-                    <p className="flex flex-wrap text-small text-muted">
-                      {detail.map((part, index) => (
-                        <span key={index} className={cn("inline-block max-w-full truncate", index > 0 && "before:mx-1 before:content-['·']")}>{part}</span>
-                      ))}
+                    {/* Each part keeps to itself, and a wrapped line never starts or ends on a "·". */}
+                    <div className="text-small text-muted">
+                      <DotList items={detail} itemClassName="max-w-full truncate" />
                       {choice === "custom" && <span className="block w-full break-words">{t("members.customDetail", { list: person.permissions.length ? person.permissions.map((p) => t(`members.permission.${p}`)).join(", ") : t("members.readOnly") })}</span>}
-                    </p>
+                    </div>
                   </div>
                   {manage ? (
                     <div className="flex flex-wrap items-center gap-2">

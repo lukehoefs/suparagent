@@ -151,8 +151,9 @@ export function ThreadRow({
           {shown === "waiting" ? (
             // The status word in its colour with its clock, then what waits, in muted text.
             <span title={waitingLine} className="flex min-w-0 items-center text-small">
-              <StatusText status="waiting" className="font-medium">{t("status.waiting")}</StatusText>
-              {waitingLine && <span className="min-w-0 shrink-[4] truncate text-muted">{` · ${waitingLine}`}</span>}
+              {/* The word is never cut; what waits gives way (down to nothing on a narrow row). */}
+              <StatusText status="waiting" className="max-w-full shrink-0 font-medium">{t("status.waiting")}</StatusText>
+              {waitingLine && <span className="min-w-0 truncate text-muted before:mx-1 before:content-['·']">{waitingLine}</span>}
             </span>
           ) : shown === "working" ? (
             <StatusText status="running">{t("status.working")}</StatusText>

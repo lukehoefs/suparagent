@@ -196,7 +196,8 @@ export function TaskCard({
               type="button"
               onClick={actions.onEdit}
               aria-describedby={movable ? describedBy : undefined}
-              className="min-w-0 cursor-pointer truncate rounded-inner text-left text-body font-medium text-ink hover:underline touch:py-3"
+              // One line, cut, with a mouse; up to two lines on a phone, where the row is narrow.
+              className="min-w-0 cursor-pointer truncate rounded-inner text-left text-body font-medium text-ink hover:underline touch:py-3 max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:break-words"
             >
               {item.title}
             </button>

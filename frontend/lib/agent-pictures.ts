@@ -26,12 +26,16 @@ export type PictureStoreOptions = {
   revoke: (url: string) => void;
   now?: () => number;
   retryMs?: number;
+  // Read nothing until the first agent list (prune) or listUnavailable(): only the list says which
+  // agents have no picture, and an avatar drawn before it (Today's rows, a cached sidebar) must not
+  // ask for one that 404s. The page's store sets it; without it, ensure reads as soon as enabled.
+  waitForList?: boolean;
 };
 
 // An agent in a fresh list: its id, or its id, when it was created and whether it has a picture.
 export type PrunedAgent = number | { id: number; created_at?: string | null; has_avatar?: boolean | null };
 
-export function createPictureStore({ load, classify, revoke, now = Date.now, retryMs = 60_000 }: PictureStoreOptions) {
+export function createPictureStore({ load, classify, revoke, now = Date.now, retryMs = 60_000, waitForList = false }: PictureStoreOptions) {
   const entries = new Map<number, Entry>();
   // Bumped by every request, so an answer that arrives after a newer request is dropped.
   const requests = new Map<number, number>();
@@ -45,6 +49,8 @@ export function createPictureStore({ load, classify, revoke, now = Date.now, ret
   const born = new Map<number, string>();
   // Whether each listed agent has a picture, as the last fresh list said.
   const has = new Map<number, boolean>();
+  // Whether a list has been seen (or is known not to come): see waitForList.
+  let listed = !waitForList;
 
   const emit = () => {
     for (const listener of listeners) listener();
@@ -91,10 +97,10 @@ export function createPictureStore({ load, classify, revoke, now = Date.now, ret
     );
   };
 
-  // Read the picture unless it is known, being read, or this session may not read pictures.
+  // Read the picture unless it is known, being read, or this session may not read pictures (yet).
   const ensure = (agentId: number) => {
     if (blocked) return;
-    if (enabled !== true) {
+    if (enabled !== true || !listed) {
       waiting.add(agentId);
       return;
     }
@@ -106,6 +112,13 @@ export function createPictureStore({ load, classify, revoke, now = Date.now, ret
       return;
     }
     fetchPicture(agentId);
+  };
+
+  // Read every agent asked for while reading had to wait.
+  const flush = () => {
+    const asked = [...waiting];
+    waiting.clear();
+    for (const agentId of asked) ensure(agentId);
   };
 
   return {
@@ -130,7 +143,7 @@ export function createPictureStore({ load, classify, revoke, now = Date.now, ret
     // After the picture was set here: read it again.
     refresh(agentId: number): void {
       if (blocked) return;
-      if (enabled !== true) {
+      if (enabled !== true || !listed) {
         waiting.add(agentId);
         return;
       }
@@ -148,9 +161,7 @@ export function createPictureStore({ load, classify, revoke, now = Date.now, ret
       enabled = on;
       blocked = false;
       if (on) {
-        const asked = [...waiting];
-        waiting.clear();
-        for (const agentId of asked) ensure(agentId);
+        if (listed) flush();
       } else {
         for (const agentId of [...entries.keys()]) drop(agentId);
       }
@@ -162,6 +173,8 @@ export function createPictureStore({ load, classify, revoke, now = Date.now, ret
     // whether an agent has a picture, that is kept: an agent without one is never asked for, and
     // one known to have none that now has one (set elsewhere) is read again.
     prune(agents: Iterable<PrunedAgent>): void {
+      const first = !listed;
+      listed = true;
       const keep = new Set<number>();
       const reborn: number[] = [];
       const gained: number[] = [];
@@ -189,6 +202,14 @@ export function createPictureStore({ load, classify, revoke, now = Date.now, ret
       if (gone.length > 0) emit();
       // A picture shown as none that the list now says exists: read it, so it appears without a reload.
       if (enabled === true && !blocked) for (const agentId of gained) if (!gone.includes(agentId)) fetchPicture(agentId);
+      // The first list: read the pictures asked for while it was awaited (those it says exist).
+      if (first && enabled === true) flush();
+    },
+    // There is no agent list to wait for (an older server without the agents API): read as asked.
+    listUnavailable(): void {
+      if (listed) return;
+      listed = true;
+      if (enabled === true) flush();
     },
     isBlocked(): boolean {
       return blocked;

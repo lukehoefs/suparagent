@@ -33,8 +33,8 @@ const SAMPLE_TOOL = "searxng_web_search";
 // figure with a caption whose two "buttons" are dimmed chips that take no pointer (only the chips are
 // dimmed, so the faces keep their real colours).
 // The theme switch (icon only) sits beside the language picker, so the choice can be made before
-// signing in; both are remembered in this browser. They sit at the page's top right: beside the
-// lockup on a phone, at the top of the form panel on a wide screen.
+// signing in; both are remembered in this browser. On a wide screen they head the form panel; on a
+// phone they share the lockup's row (the picker shows the language's code there).
 // On a phone the hero shrinks to the lockup and a one-line headline (its pitch is left out; with
 // `pitch={false}`, as on an invite, the headline too), and the form follows straight after it, so
 // Sign in is in view on a 375 x 667 screen without scrolling.
@@ -42,13 +42,21 @@ export function SignInLayout({ children, pitch = true }: { children: ReactNode; 
   const t = useT();
   const [requestBefore, requestAfter] = t("approval.wantsToUse", { name: SAMPLE_AGENT }).split("{tool}");
   return (
-    <div className="relative flex min-h-dvh flex-wrap text-ink">
+    // A column on a phone, so the hero keeps its own height and the form panel takes the rest (wrapped
+    // flex lines would share the window's height and open a gap under the headline).
+    <div className="flex min-h-dvh flex-wrap text-ink max-sm:flex-col max-sm:flex-nowrap">
       <header className="flex min-w-0 flex-[1_1_420px] flex-col justify-start gap-4 px-4 py-5 max-sm:flex-none sm:min-h-70 sm:justify-between sm:gap-10 sm:px-12 sm:py-10">
         {/* The lockup at 28 px (the final design's 28-32 px for sign-in), on the 33 px row the 22 px
             wordmark line had in SignIn.html: the panel's space-between then puts the headline and
             the sample team where the design has them. The wordmark takes the ink colour. */}
-        <div className="flex h-[33px] shrink-0 items-center text-ink">
-          <Lockup height={28} />
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3">
+          <div className="flex h-[33px] shrink-0 items-center text-ink">
+            <Lockup height={28} className="max-sm:h-[22px] max-sm:w-auto" />
+          </div>
+          <div className="flex items-center gap-2 sm:hidden">
+            <ThemeToggle iconOnly />
+            <SignInLanguage compact />
+          </div>
         </div>
         <div className={cn("flex flex-col gap-3.5", !pitch && "max-sm:hidden")}>
           {/* The display steps (Geist 600, tracking that tightens with size): 24 px on a phone, 40 px from sm. */}
@@ -92,15 +100,15 @@ export function SignInLayout({ children, pitch = true }: { children: ReactNode; 
         </figure>
       </header>
       {/* On a phone the form panel fades in from the hero's canvas instead of starting at a hard edge. */}
-      <main className="flex min-w-0 flex-[1_1_420px] flex-col bg-surface px-4 pb-8 max-sm:bg-transparent max-sm:bg-[linear-gradient(to_bottom,transparent,var(--bg-surface)_40px)] sm:min-h-130 sm:px-6 sm:pt-[68px]">
+      <main className="flex min-w-0 flex-[1_1_420px] flex-col bg-surface px-4 pb-8 max-sm:flex-auto max-sm:bg-transparent max-sm:bg-[linear-gradient(to_bottom,transparent,var(--bg-surface)_40px)] sm:min-h-130 sm:px-6 sm:pt-5">
+        <div className="hidden flex-wrap items-center justify-end gap-2 sm:flex">
+          <ThemeToggle iconOnly />
+          <SignInLanguage />
+        </div>
         <div className="flex justify-center pt-4 sm:flex-1 sm:items-center sm:py-8">
           <div className="flex w-full max-w-[360px] flex-col gap-5">{children}</div>
         </div>
       </main>
-      <div className="absolute right-4 top-3 flex flex-wrap items-center justify-end gap-2 sm:right-6 sm:top-5">
-        <ThemeToggle iconOnly />
-        <SignInLanguage />
-      </div>
     </div>
   );
 }

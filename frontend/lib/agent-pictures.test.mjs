@@ -4,7 +4,7 @@ import { createPictureStore, PICTURE_SIDE, squareCrop } from "./agent-pictures.t
 
 // A store whose requests are answered by hand. `enabled` is what the page has said about the
 // session (an admin's by default); null: nothing said yet.
-function harness({ enabled = true } = {}) {
+function harness({ enabled = true, waitForList = false } = {}) {
   const pending = [];
   const revoked = [];
   let clock = 1_000;
@@ -15,6 +15,7 @@ function harness({ enabled = true } = {}) {
     revoke: (url) => revoked.push(url),
     now: () => clock,
     retryMs: 100,
+    waitForList,
   });
   if (enabled !== null) store.setEnabled(enabled);
   let changes = 0;
@@ -262,4 +263,37 @@ test("a picture set elsewhere is read when the next list says it exists", async 
   // A later list that still says so asks nothing more.
   h.store.prune([{ id: 8, created_at: "a", has_avatar: true }]);
   assert.equal(h.pending.length, 1);
+});
+
+// The page's store waits for the first agent list: an avatar drawn before it (a cached sidebar,
+// Today's rows) must not ask for a picture the list would say does not exist (a 404 each).
+test("waiting for the list: nothing is read before it, then only the pictures it says exist", () => {
+  const h = harness({ enabled: null, waitForList: true });
+  h.store.ensure(1);
+  h.store.ensure(2);
+  h.store.setEnabled(true);
+  assert.equal(h.pending.length, 0, "read before the list");
+  h.store.prune([{ id: 1, has_avatar: false }, { id: 2, has_avatar: true }]);
+  assert.deepEqual(h.pending.map((p) => p.agentId), [2]);
+  assert.equal(h.store.state(1), "none");
+  h.store.ensure(1);
+  assert.equal(h.pending.length, 1);
+});
+
+test("waiting for the list: the list may come before the page turns pictures on", () => {
+  const h = harness({ enabled: null, waitForList: true });
+  h.store.ensure(3);
+  h.store.prune([{ id: 3, has_avatar: false }, { id: 4, has_avatar: true }]);
+  assert.equal(h.pending.length, 0);
+  h.store.ensure(4);
+  h.store.setEnabled(true);
+  assert.deepEqual(h.pending.map((p) => p.agentId), [4]);
+});
+
+test("waiting for the list: a server without one reads as asked", () => {
+  const h = harness({ waitForList: true });
+  h.store.ensure(5);
+  assert.equal(h.pending.length, 0);
+  h.store.listUnavailable();
+  assert.deepEqual(h.pending.map((p) => p.agentId), [5]);
 });

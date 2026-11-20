@@ -5,7 +5,7 @@
 // opens the routine; the whole card is its hit area.
 import Link from "next/link";
 import { Play } from "lucide-react";
-import { Fragment, useId } from "react";
+import { useId } from "react";
 import type { Agent, Routine } from "@/lib/api";
 import { scheduleWords } from "@/lib/agent-automation";
 import { isActiveRun, routineStatus } from "@/lib/routines";
@@ -14,6 +14,7 @@ import { useT } from "@/lib/use-i18n";
 import { cn } from "@/lib/cn";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
+import { DotList } from "@/components/ui/DotList";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Switch } from "@/components/ui/Switch";
 import { useLocale } from "./shared";
@@ -86,24 +87,15 @@ export function RoutineCard({
           </h3>
           <StatusPill status={status.tone}>{t(status.key)}</StatusPill>
         </div>
-        {/* Each fact keeps to itself, so "Tijuana time" never splits and no line starts with a dot. */}
-        <p className="flex flex-wrap text-label text-muted">
-          {facts.map((fact, index) => (
-            <span key={index} className={cn("[overflow-wrap:anywhere] [text-wrap:pretty]", index > 0 && "before:mx-1 before:content-['·']")}>{fact}</span>
-          ))}
-        </p>
+        {/* Each fact keeps to itself ("Tijuana time" never splits), and no line starts or ends on a dot. */}
+        <DotList items={facts} className="text-label text-muted" itemClassName="[overflow-wrap:anywhere] [text-wrap:pretty]" />
         {next && (
           <p className="text-small text-muted">
             {nextAround && next.dates ? (
               <>
                 {nextAround[0]}
-                {/* The dot belongs to the date after it, so a wrapped line never ends on a dangling " ·". */}
-                {next.dates.map((date, index) => (
-                  <Fragment key={index}>
-                    {index > 0 && " "}
-                    <span className={cn("whitespace-nowrap", index > 0 && "before:mr-1 before:content-['·']")}>{date}</span>
-                  </Fragment>
-                ))}
+                {/* The dates wrap under one another without a dangling " ·". */}
+                <DotList items={next.dates} className="inline-block max-w-full align-top" itemClassName="whitespace-nowrap" />
                 {nextAround[1]}
               </>
             ) : t(next.key, next.params)}
