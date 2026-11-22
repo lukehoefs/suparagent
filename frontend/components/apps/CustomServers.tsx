@@ -6,20 +6,23 @@
 // Edit details beside it (design: States). Everything else (Test again, Turn off, Edit, sign out,
 // the secret and removal) sits in the card's menu. Add a server opens after the cards, as its own
 // block above Marketplace.
-import { Ellipsis, Plus, Server } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleAlert, Copy, Ellipsis, Plus, Server } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import {
-  endpointLabel, formFor, problemOf, serverActions, serverHintKey, serverLabel, serverStatus, SERVERS_ANCHOR, testedLineKey,
+  duplicateServers, endpointHost, endpointLabel, errorText, formFor, problemOf, serverActions, serverHintKey, serverLabel, serverStatus, SERVERS_ANCHOR, testedLineKey,
   type Problem, type ServerAction, type ServerForm as Form,
 } from "@/lib/apps-page";
+import { cn } from "@/lib/cn";
 import { buildUpdate, DIRECT_TOOL_LIMIT, type CustomMcpConnection, type CustomMcpTool } from "@/lib/custom-mcp";
 import { relativeTime } from "@/lib/relative-time";
 import { useT } from "@/lib/use-i18n";
+import { BrandIcon } from "@/components/ui/BrandIcon";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Field, Input } from "@/components/ui/Input";
 import { IconButton } from "@/components/ui/IconButton";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -29,7 +32,7 @@ import { Switch } from "@/components/ui/Switch";
 import { useToast } from "@/components/ui/Toast";
 import { ServerForm } from "./ServerForm";
 import { ToolGrants, useDiscardGuard } from "./ToolGrants";
-import { ProblemBanner, SectionHeading, SERVER_GRID, useCount, WithValue, type AgentOption } from "./shared";
+import { DetailRows, DetailsToggle, ProblemBanner, SectionHeading, SERVER_GRID, useCount, WithValue, type AgentOption } from "./shared";
 import type { CustomServers as Servers } from "./useServers";
 
 // Where the server's address goes in a hint that names it.
@@ -48,6 +51,8 @@ type CardActions = {
   onTest: () => void;
   onSignIn: () => void;
   onEdit: () => void;
+  // The secret-only dialog: add a missing secret, or replace one the server turned down.
+  onSecret: () => void;
   onToggle: (on: boolean) => void;
   onGrants: () => void;
   onShare: (on: boolean) => void;
@@ -58,10 +63,12 @@ type CardActions = {
 
 // `qualifier` tells this server from others with the same name (its host); `alsoApp` is the
 // connected app it seems to duplicate.
-function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, actions }: {
+function ServerCard({ server, qualifier, alsoApp, duplicate, busy, testing, signingIn, actions }: {
   server: CustomMcpConnection;
   qualifier: string | null;
   alsoApp: string | null;
+  // Same name and address as another server, and not the one that is on (lib/apps-page duplicateServers).
+  duplicate: boolean;
   busy: boolean;
   testing: boolean;
   signingIn: boolean;
@@ -70,6 +77,8 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
   const t = useT();
   const count = useCount();
   const when = useWhen();
+  const detailsId = useId();
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const pill = serverStatus(server);
   const hint = serverHintKey(server);
   const tested = server.last_tested_at ? when(server.last_tested_at) : null;
@@ -79,52 +88,83 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
     tools: server.tool_count === null ? "" : count("apps.servers.tools", server.tool_count),
   });
 
+  const host = endpointHost(server.endpoint);
+  const name = serverLabel(server.name, qualifier);
   const header = (
-    // On a phone the pill takes a line of its own above the name, so the address gets the card's width.
-    <div className="flex items-start justify-between gap-2 max-sm:flex-col-reverse max-sm:items-start">
-      <div className="min-w-0 max-w-full">
-        <h3 className="break-words text-[15px] font-semibold text-ink">
-          {server.name}
-          {qualifier ? <span className="ml-1.5 font-normal text-muted [overflow-wrap:anywhere]">({qualifier})</span> : null}
-        </h3>
-        {/* One line, cut with an ellipsis (whole on hover), never broken mid-hostname. */}
-        <p title={endpointLabel(server.endpoint)} className="truncate font-mono text-small text-muted">{endpointLabel(server.endpoint)}</p>
-      </div>
-      <StatusPill status={pill.status}>{t(pill.key)}</StatusPill>
+    // The logo beside the name, the pill on the name's line, and the host under both, so on a phone
+    // the host gets the card's width (cut with an ellipsis, never broken mid-hostname). The whole
+    // address is under Details.
+    <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3">
+      <BrandIcon name={server.name} url={server.endpoint} size={36} className="row-span-2" />
+      <h3 className="min-w-0 break-words text-title text-ink">
+        {server.name}
+        {qualifier ? <span className="ml-1.5 text-body font-normal text-muted [overflow-wrap:anywhere]">({qualifier})</span> : null}
+      </h3>
+      <StatusPill status={pill.status} className="mt-px">{t(pill.key)}</StatusPill>
+      <p title={host} className="col-span-2 col-start-2 truncate text-small text-muted">{host}</p>
     </div>
   );
   const also = alsoApp ? (
-    <p className="self-start rounded-full bg-warning-bg px-2 py-0.5 text-small font-medium text-warning-on">{t("polishStates.apps.alsoApp", { name: alsoApp })}</p>
+    <p className="self-start rounded-pill bg-warning-bg px-2 py-0.5 text-small font-medium text-warning-on">{t("polishStates.apps.alsoApp", { name: alsoApp })}</p>
   ) : null;
+  // A leftover copy says so, with its removal (which still asks first) one step away.
+  const copy = duplicate ? (
+    <div className="flex gap-2 rounded-field bg-warning-bg/60 px-3 pb-1 pt-2.5 text-small text-warning-on">
+      <Copy size={15} aria-hidden="true" className="mt-px shrink-0" />
+      {/* The button's label lines up with the hint's text above it. */}
+      <div className="flex min-w-0 flex-col items-start gap-0.5">
+        <span>{t("apps.fix.duplicateHint")}</span>
+        <Button variant="deny" size="sm" className="-ml-3" disabled={busy} aria-label={t("apps.fix.removeDuplicateAria", { name })} onClick={actions.onRemove}>{t("apps.fix.removeDuplicate")}</Button>
+      </div>
+    </div>
+  ) : null;
+  const signIn = server.auth_mode === "oauth"
+    ? [t("apps.servers.auth.oauth"), t(server.oauth_signed_in ? "apps.servers.signedIn" : "apps.servers.signedOut")]
+    : server.auth_mode === "none"
+      ? [t("apps.servers.auth.none")]
+      : [t(`apps.servers.auth.${server.auth_mode}`), t(server.credential_configured ? "apps.servers.secret.saved" : "apps.servers.secret.missing")];
+  const detailRows: [string, ReactNode][] = [
+    [t("apps.listing.address"), <span key="a" className="font-mono">{server.endpoint}</span>],
+    [t("apps.listing.auth"), signIn.join(" · ")],
+  ];
+  if (server.server_name) detailRows.push([t("apps.details.reports"), [server.server_name, server.server_version].filter(Boolean).join(" ")]);
+  if (!server.mine && server.added_by) detailRows.push([t("apps.details.addedBy"), server.added_by]);
+  const toggle = <DetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen(!detailsOpen)} controls={detailsId} label={t("apps.details.for", { name })} />;
+  const menuLabel = t("apps.servers.more", { name });
 
   if (!server.can_manage) {
     // Someone else's private server, shown to the workspace owner so it can be switched off or removed.
     return (
-      <Card className="flex h-full flex-col gap-3">
+      <Card className="flex flex-col gap-3">
         {header}
         {also}
+        {copy}
         <p className="text-small text-muted">{t("apps.servers.privateNote", { who: server.added_by ?? t("apps.servers.someone") })}</p>
-        {/* Turning it off is the one action here; removing it sits in the menu. */}
+        {/* Turning it off is the one action here (not a fix, so not the gradient); removing it sits in the menu. */}
         <div className="mt-auto flex flex-wrap items-center gap-1.5">
-          {server.enabled && <Button variant="primary" disabled={busy} onClick={() => actions.onToggle(false)}>{t("apps.servers.turnOff")}</Button>}
-          <span className="ml-auto">
-            <Menu trigger={<IconButton label={t("apps.servers.more", { name: serverLabel(server.name, qualifier) })} disabled={busy}><Ellipsis size={18} aria-hidden="true" /></IconButton>}>
+          {server.enabled && <Button disabled={busy} onClick={() => actions.onToggle(false)}>{t("apps.servers.turnOff")}</Button>}
+          <span className="ml-auto flex items-center gap-1">
+            {toggle}
+            <Menu trigger={<IconButton label={menuLabel} disabled={busy}><Ellipsis size={18} aria-hidden="true" /></IconButton>}>
               <MenuItem danger onSelect={actions.onRemove}>{t("apps.servers.remove")}</MenuItem>
             </Menu>
           </span>
         </div>
+        {detailsOpen && <DetailRows id={detailsId} rows={detailRows} />}
       </Card>
     );
   }
 
-  // One primary button (the next step), at most one beside it, the rest in the menu
-  // (lib/apps-page serverActions).
+  // At most one primary button (the fix, or the next step; none on a healthy server), at most one
+  // beside it, the rest in the menu (lib/apps-page serverActions).
   const { primary, secondary, more } = serverActions(server);
   const labels: Record<ServerAction, string> = {
     signIn: "apps.servers.signIn",
+    signInAgain: "apps.fix.signInAgain",
     addSecret: "apps.servers.addSecret",
+    replaceSecret: "apps.form.secretReplace",
     test: "apps.servers.test",
-    retry: "apps.retry",
+    retry: "apps.add.testAgain",
     editDetails: "apps.servers.editDetails",
     turnOn: "apps.servers.turnOn",
     turnOff: "apps.servers.turnOff",
@@ -133,7 +173,9 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
   };
   const run: Record<ServerAction, () => void> = {
     signIn: actions.onSignIn,
-    addSecret: actions.onEdit,
+    signInAgain: actions.onSignIn,
+    addSecret: actions.onSecret,
+    replaceSecret: actions.onSecret,
     test: actions.onTest,
     retry: actions.onTest,
     editDetails: actions.onEdit,
@@ -143,8 +185,8 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
     testAgain: actions.onTest,
   };
   const button = (action: ServerAction, variant: "primary" | "secondary") => {
-    if (action === "signIn") {
-      return <Button variant={variant} disabled={busy || signingIn} onClick={run.signIn}>{signingIn ? t("apps.servers.waitingSignIn") : t(labels.signIn)}</Button>;
+    if (action === "signIn" || action === "signInAgain") {
+      return <Button variant={variant} disabled={busy || signingIn} onClick={run[action]}>{signingIn ? t("apps.servers.waitingSignIn") : t(labels[action])}</Button>;
     }
     const tests = action === "test" || action === "retry";
     return (
@@ -154,17 +196,21 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
     );
   };
   return (
-    <Card className="flex h-full flex-col gap-3">
+    <Card className="flex flex-col gap-3">
       {header}
       {also}
+      {copy}
       {/* How it signs in lives in Edit; Add secret or Sign in shows when one is missing. */}
       <p className="text-small text-muted">{testedLine}</p>
       {hint && (
-        <p className="text-small text-ink">
-          {/* A test that never reached the server names the address it tried (design: States). */}
-          <WithValue text={t(hint, { endpoint: ADDRESS_MARK })} marker={ADDRESS_MARK}>
-            <span className="break-all font-mono">{endpointLabel(server.endpoint)}</span>
-          </WithValue>
+        <p className="flex gap-2 text-small text-ink">
+          <CircleAlert size={15} aria-hidden="true" className={cn("mt-px shrink-0", pill.status === "waiting" ? "text-warning" : "text-danger")} />
+          <span className="min-w-0">
+            {/* A test that never reached the server names the address it tried (design: States). */}
+            <WithValue text={t(hint, { endpoint: ADDRESS_MARK })} marker={ADDRESS_MARK}>
+              <span className="break-all font-mono">{endpointLabel(server.endpoint)}</span>
+            </WithValue>
+          </span>
         </p>
       )}
       {server.mine ? (
@@ -180,18 +226,27 @@ function ServerCard({ server, qualifier, alsoApp, busy, testing, signingIn, acti
         {secondary && button(secondary, "secondary")}
         {/* A test started from the menu has no button to show it running. */}
         {testing && primary !== "test" && primary !== "retry" && <span role="status" className="text-small text-muted">{t("apps.servers.testing")}</span>}
-        <span className="ml-auto">
-          <Menu trigger={<IconButton label={t("apps.servers.more", { name: serverLabel(server.name, qualifier) })} disabled={busy}><Ellipsis size={18} aria-hidden="true" /></IconButton>}>
+        <span className="ml-auto flex items-center gap-1">
+          {toggle}
+          <Menu trigger={<IconButton label={menuLabel} disabled={busy}><Ellipsis size={18} aria-hidden="true" /></IconButton>}>
             {more.map((action) => <MenuItem key={action} onSelect={run[action]}>{t(labels[action])}</MenuItem>)}
             {more.length > 0 && <MenuSeparator />}
             <MenuItem onSelect={actions.onEdit}>{t("apps.servers.edit")}</MenuItem>
-            {server.auth_mode === "oauth" && server.oauth_signed_in && <MenuItem onSelect={actions.onSignOut}>{t("apps.servers.signOut")}</MenuItem>}
-            {server.credential_configured && server.auth_mode !== "oauth" && <MenuItem onSelect={actions.onRemoveSecret}>{t("apps.servers.removeSecret")}</MenuItem>}
+            {/* Each of these turns the server off and clears its grants, so each asks first. */}
+            {server.auth_mode === "oauth" && server.oauth_signed_in && <MenuItem danger onSelect={actions.onSignOut}>{t("apps.servers.signOut")}</MenuItem>}
+            {server.credential_configured && server.auth_mode !== "oauth" && <MenuItem danger onSelect={actions.onRemoveSecret}>{t("apps.servers.removeSecret")}</MenuItem>}
             <MenuSeparator />
             <MenuItem danger onSelect={actions.onRemove}>{t("apps.servers.remove")}</MenuItem>
           </Menu>
         </span>
       </div>
+      {detailsOpen && (
+        <DetailRows id={detailsId} rows={detailRows}>
+          <div>
+            <Button size="sm" disabled={busy} onClick={actions.onEdit}>{t("apps.servers.editDetails")}</Button>
+          </div>
+        </DetailRows>
+      )}
     </Card>
   );
 }
@@ -230,6 +285,77 @@ function EditDialog({ server, onClose, onSaved }: { server: CustomMcpConnection;
         <ServerForm form={form} onChange={setForm} hasSecret={server.credential_configured} disabled={busy} />
         <p className="text-small text-muted">{t("apps.edit.note")}</p>
       </div>
+    </Dialog>
+  );
+}
+
+// The fix for a missing or rejected secret, without the whole edit form: the new secret only. Saving
+// sends it (PATCH, which turns the server off and clears the old error) and tests the server at once,
+// so the card shows the answer. A failed test keeps the dialog open with the reason, for another try.
+function SecretDialog({ server, label, servers, onClose }: { server: CustomMcpConnection; label: string; servers: Servers; onClose: () => void }) {
+  const t = useT();
+  const toast = useToast();
+  const count = useCount();
+  const formId = useId();
+  const { list, put, reload } = servers;
+  const [secret, setSecret] = useState("");
+  const [busy, setBusy] = useState<"save" | "test" | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const replacing = server.credential_configured;
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const value = secret.trim();
+    if (!value || busy) return;
+    // The revision as the list knows it now: a failed try before this one changed it.
+    const current = list?.find((item) => item.id === server.id) ?? server;
+    setBusy("save"); setProblem(null);
+    let saved: CustomMcpConnection;
+    try {
+      saved = await api.updateCustomMcp(current.id, { revision: current.revision, credential: value });
+    } catch (err) {
+      setProblem(problemOf(err, "apps.error.generic"));
+      setBusy(null);
+      return;
+    }
+    setSecret("");
+    put(saved);
+    setBusy("test");
+    try {
+      const tested = await api.testCustomMcp(saved.id, saved.revision);
+      put(tested);
+      toast(t("apps.fix.secretSavedToast", { name: label, tools: count("apps.servers.tools", tested.tool_count ?? 0) }));
+      onClose();
+    } catch (err) {
+      const reason = errorText(err, "apps.error.generic");
+      setProblem({ key: "apps.fix.savedTestFailed", detail: "key" in reason ? t(reason.key) : reason.message });
+      await reload().catch(() => undefined);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => { if (!open && busy === null) onClose(); }}
+      title={t(replacing ? "apps.fix.replaceTitle" : "apps.fix.addTitle", { name: label })}
+      description={t("apps.fix.secretBody")}
+      size="sm"
+      footer={<>
+        <Button disabled={busy !== null} onClick={onClose}>{t("common.cancel")}</Button>
+        <Button type="submit" form={formId} variant="primary" loading={busy !== null} disabled={!secret.trim()}>
+          {busy === "test" ? t("apps.servers.testing") : t("apps.fix.saveAndTest")}
+        </Button>
+      </>}
+    >
+      <form id={formId} onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
+        {problem && <ProblemBanner problem={problem} onDismiss={() => setProblem(null)} />}
+        <Field label={t(replacing ? "apps.fix.newSecret" : "apps.form.secret")} hint={server.auth_mode === "header" && server.auth_header_name ? t("apps.fix.headerHint", { header: server.auth_header_name }) : t("apps.fix.secretHintField")}>
+          {(props) => (
+            <Input {...props} type="password" autoComplete="new-password" spellCheck={false} autoFocus value={secret} disabled={busy !== null}
+              onChange={(event) => setSecret(event.target.value)} />
+          )}
+        </Field>
+      </form>
     </Dialog>
   );
 }
@@ -292,8 +418,12 @@ export function CustomServers({ servers, agents, onAdd, qualifiers, alsoApp, add
   const [sharing, setSharing] = useState<CustomMcpConnection | null>(null);
   const [removing, setRemoving] = useState<CustomMcpConnection | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [secretFor, setSecretFor] = useState<CustomMcpConnection | null>(null);
+  // Sign out and Remove secret turn the server off and clear its grants, so each asks first.
+  const [confirming, setConfirming] = useState<{ kind: "signOut" | "secret"; server: CustomMcpConnection } | null>(null);
   // A server's name as titles and messages show it: with its qualifier when another has the same name.
   const label = (server: CustomMcpConnection) => serverLabel(server.name, qualifiers?.get(server.id));
+  const duplicates = useMemo(() => duplicateServers(list ?? []), [list]);
 
   // The old address /marketplace/#custom-mcp-heading lands here once the list is on screen.
   const scrolled = useRef(false);
@@ -330,14 +460,15 @@ export function CustomServers({ servers, agents, onAdd, qualifiers, alsoApp, add
       setBusy(null);
     })(),
     onEdit: () => setEditing(server),
+    onSecret: () => setSecretFor(server),
     onToggle: (on) => void act(server, () => api.setCustomMcpEnabled(server.id, server.revision, on), t(on ? "apps.servers.turnedOn" : "apps.servers.turnedOff")),
     onGrants: () => setGranting(server),
     onShare: (on) => {
       if (on) setSharing(server);
       else void act(server, () => api.setCustomMcpSharing(server.id, server.revision, false), t("apps.servers.unshared"));
     },
-    onSignOut: () => void act(server, () => api.signOutCustomMcp(server.id, server.revision), t("apps.servers.signedOutToast")),
-    onRemoveSecret: () => void act(server, () => api.removeCustomMcpCredential(server.id, server.revision), t("apps.servers.secretRemoved")),
+    onSignOut: () => setConfirming({ kind: "signOut", server }),
+    onRemoveSecret: () => setConfirming({ kind: "secret", server }),
     onRemove: () => setRemoving(server),
   });
 
@@ -362,7 +493,16 @@ export function CustomServers({ servers, agents, onAdd, qualifiers, alsoApp, add
     content = (
       <div role="status" className={SERVER_GRID}>
         <span className="sr-only">{t("common.loading")}</span>
-        {[0, 1].map((key) => <Card key={key} className="flex flex-col gap-3"><Skeleton className="h-5 w-40" /><Skeleton className="h-4 w-56" /><Skeleton className="h-9 w-48" /></Card>)}
+        {[0, 1].map((key) => (
+          <Card key={key} className="flex flex-col gap-3">
+            <div className="flex items-start gap-3">
+              <Skeleton className="size-9 shrink-0 rounded-field" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5"><Skeleton className="h-5 w-40 max-w-full" /><Skeleton className="h-4 w-28" /></div>
+            </div>
+            <Skeleton className="h-4 w-48 max-w-full" />
+            <Skeleton className="h-9 w-36" />
+          </Card>
+        ))}
       </div>
     );
   } else if (list !== null && list.length === 0) {
@@ -379,7 +519,7 @@ export function CustomServers({ servers, agents, onAdd, qualifiers, alsoApp, add
       <ul aria-label={t("apps.servers.title")} className={SERVER_GRID}>
         {list.map((server) => (
           <li key={server.id} className="min-w-0">
-            <ServerCard server={server} qualifier={qualifiers?.get(server.id) ?? null} alsoApp={alsoApp?.get(server.id)?.name ?? null} busy={busy?.id === server.id} testing={busy?.id === server.id && busy.test} signingIn={signingIn === server.id} actions={actionsFor(server)} />
+            <ServerCard server={server} qualifier={qualifiers?.get(server.id) ?? null} alsoApp={alsoApp?.get(server.id)?.name ?? null} duplicate={duplicates.has(server.id)} busy={busy?.id === server.id} testing={busy?.id === server.id && busy.test} signingIn={signingIn === server.id} actions={actionsFor(server)} />
           </li>
         ))}
       </ul>
@@ -388,7 +528,7 @@ export function CustomServers({ servers, agents, onAdd, qualifiers, alsoApp, add
 
   return (
     <section aria-labelledby={SERVERS_ANCHOR} className="flex flex-col gap-3">
-      <SectionHeading id={SERVERS_ANCHOR} title={t("apps.servers.title")} />
+      <SectionHeading id={SERVERS_ANCHOR} level={3} title={t("apps.servers.title")} />
       {servers.problem && <ProblemBanner problem={servers.problem} action={<Button onClick={() => void reload().catch(() => undefined)}>{t("apps.retry")}</Button>} />}
       {problem && <ProblemBanner problem={problem} onDismiss={() => setProblem(null)} />}
       {content}
@@ -405,6 +545,24 @@ export function CustomServers({ servers, agents, onAdd, qualifiers, alsoApp, add
         />
       )}
       {granting && <GrantsDialog server={granting} agents={agents} servers={servers} onClose={() => setGranting(null)} />}
+      {secretFor && <SecretDialog key={secretFor.id} server={secretFor} label={label(secretFor)} servers={servers} onClose={() => setSecretFor(null)} />}
+      <ConfirmDialog
+        open={confirming !== null}
+        onOpenChange={(open) => { if (!open) setConfirming(null); }}
+        title={confirming ? t(confirming.kind === "signOut" ? "apps.fix.signOutTitle" : "apps.fix.removeSecretTitle", { name: label(confirming.server) }) : ""}
+        description={confirming ? t(confirming.kind === "signOut" ? "apps.fix.signOutBody" : "apps.fix.removeSecretBody") : undefined}
+        confirmLabel={t(confirming?.kind === "signOut" ? "apps.servers.signOut" : "apps.servers.removeSecret")}
+        cancelLabel={t("common.cancel")}
+        danger
+        onConfirm={() => {
+          const step = confirming;
+          setConfirming(null);
+          if (!step) return;
+          const { server } = step;
+          if (step.kind === "signOut") void act(server, () => api.signOutCustomMcp(server.id, server.revision), t("apps.servers.signedOutToast"));
+          else void act(server, () => api.removeCustomMcpCredential(server.id, server.revision), t("apps.servers.secretRemoved"));
+        }}
+      />
       <ConfirmDialog
         open={sharing !== null}
         onOpenChange={(open) => { if (!open) setSharing(null); }}

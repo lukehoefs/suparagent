@@ -4,34 +4,42 @@
 // pinned version, an update when the catalog has a newer manifest, its bearer token, finding its
 // tools and the exact tools each agent may call, and removing it.
 import { ExternalLink } from "lucide-react";
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useId, useState, type ReactNode } from "react";
 import { api } from "@/lib/api";
 import { problemOf, sectionKey, type MarketListing, type Problem } from "@/lib/apps-page";
 import type { MarketplaceConnection, MarketplaceListing, MarketplaceTool } from "@/lib/marketplace";
 import { useT } from "@/lib/use-i18n";
 import { Banner } from "@/components/ui/Banner";
+import { BrandIcon } from "@/components/ui/BrandIcon";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog } from "@/components/ui/Dialog";
 import { Field, Input } from "@/components/ui/Input";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { useToast } from "@/components/ui/Toast";
 import { ToolGrants, useDiscardGuard } from "./ToolGrants";
-import { ProblemBanner, useCount, type AgentOption } from "./shared";
+import { DetailRows, DetailsToggle, ProblemBanner, useCount, type AgentOption } from "./shared";
 import type { Marketplace } from "./useServers";
 
-function Details({ listing }: { listing: MarketplaceListing }) {
+function Details({ listing, sectionName }: { listing: MarketplaceListing; sectionName: string }) {
   const t = useT();
+  const technicalId = useId();
+  const [technical, setTechnical] = useState(false);
   const auth = t(listing.auth_mode === "bearer_token" ? "apps.listing.authBearer" : "apps.listing.authNone");
   const rows: [string, ReactNode][] = [
-    [t("apps.listing.address"), <code key="a" className="break-all font-mono text-ink">{listing.endpoint}</code>],
     [t("apps.listing.auth"), auth],
     [t("apps.listing.setup"), <span key="s" className="whitespace-pre-wrap">{listing.setup_instructions}</span>],
     [t("apps.listing.testing"), <span key="t" className="whitespace-pre-wrap">{listing.test_instructions}</span>],
-    [t("apps.listing.manifest"), <code key="m" className="break-all font-mono text-ink">{listing.manifest_digest}</code>],
   ];
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-small text-muted">{t("apps.listing.meta", { version: listing.version, publisher: listing.publisher, license: listing.license })}</p>
+      <div className="flex items-center gap-3">
+        <BrandIcon app={listing.slug} name={listing.name} url={listing.endpoint} size={40} />
+        <div className="min-w-0 text-small text-muted">
+          <p className="font-medium text-ink">{sectionName}</p>
+          <p>{t("apps.listing.meta", { version: listing.version, publisher: listing.publisher, license: listing.license })}</p>
+        </div>
+      </div>
       <dl className="grid gap-x-4 gap-y-2 rounded-field bg-inset p-3 text-small sm:grid-cols-[8rem_1fr]">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
@@ -40,6 +48,16 @@ function Details({ listing }: { listing: MarketplaceListing }) {
           </div>
         ))}
       </dl>
+      {/* Where it connects and the exact manifest it is pinned to: there for whoever checks, not in the way. */}
+      <div className="flex flex-col items-start gap-2">
+        <DetailsToggle open={technical} onToggle={() => setTechnical(!technical)} controls={technicalId} className="-ml-2.5" />
+        {technical && (
+          <DetailRows id={technicalId} className="self-stretch" rows={[
+            [t("apps.listing.address"), <span key="a" className="font-mono">{listing.endpoint}</span>],
+            [t("apps.listing.manifest"), <span key="m" className="font-mono">{listing.manifest_digest}</span>],
+          ]} />
+        )}
+      </div>
       {listing.evidence && (
         <p className="text-small text-muted">
           {t("apps.listing.tested", { date: listing.evidence.tested_on })} ·{" "}
@@ -71,6 +89,8 @@ function Installed({ item, connection, agents, market, onDirtyChange }: {
   const [tools, setTools] = useState<MarketplaceTool[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  // Removing the token clears every agent's grants for this server, so it asks first.
+  const [confirmUntoken, setConfirmUntoken] = useState(false);
   const needsToken = connection.manifest.auth_mode === "bearer_token";
 
   const run = async (key: string, work: () => Promise<void>) => {
@@ -99,7 +119,7 @@ function Installed({ item, connection, agents, market, onDirtyChange }: {
             toast(t("apps.listing.updatedToast", { name: item.listing.name }));
           })}>{t("apps.listing.update", { version: item.listing.version })}</Button>
         }>
-          {t("apps.listing.newerDetail", { address: item.listing.endpoint })} {t("apps.listing.updateNote")}
+          {t("apps.details.newerKeeps")} {t("apps.listing.updateNote")}
         </Banner>
       )}
       {needsToken && (
@@ -117,12 +137,7 @@ function Installed({ item, connection, agents, market, onDirtyChange }: {
               toast(t("apps.listing.tokenSaved"));
             })}>{t("apps.listing.saveToken")}</Button>
             {connection.credential_configured && (
-              <Button variant="ghost" className="text-muted hover:text-ink" disabled={busy !== null} onClick={() => void run("untoken", async () => {
-                await api.removeMarketplaceCredential(connection.id);
-                setTools(null);
-                await market.refresh();
-                toast(t("apps.listing.tokenRemoved"));
-              })}>{t("apps.listing.removeToken")}</Button>
+              <Button variant="deny" loading={busy === "untoken"} disabled={busy !== null} onClick={() => setConfirmUntoken(true)}>{t("apps.listing.removeToken")}</Button>
             )}
           </div>
         </div>
@@ -143,6 +158,24 @@ function Installed({ item, connection, agents, market, onDirtyChange }: {
           </>
         )}
       </div>
+      <ConfirmDialog
+        open={confirmUntoken}
+        onOpenChange={setConfirmUntoken}
+        title={t("apps.fix.removeTokenTitle", { name: item.listing.name })}
+        description={t("apps.fix.removeTokenBody")}
+        confirmLabel={t("apps.listing.removeToken")}
+        cancelLabel={t("common.cancel")}
+        danger
+        onConfirm={() => {
+          setConfirmUntoken(false);
+          void run("untoken", async () => {
+            await api.removeMarketplaceCredential(connection.id);
+            setTools(null);
+            await market.refresh();
+            toast(t("apps.listing.tokenRemoved"));
+          });
+        }}
+      />
     </div>
   );
 }
@@ -201,7 +234,7 @@ export function ListingDialog({ item, agents, market, onClose }: { item: MarketL
       </>
     ) : (
       <>
-        <Button variant="ghost" className="mr-auto text-muted hover:text-ink" disabled={busy !== null} onClick={() => setRemoving(true)}>{t("apps.listing.remove")}</Button>
+        <Button variant="deny" className="mr-auto" disabled={busy !== null} onClick={() => setRemoving(true)}>{t("apps.listing.remove")}</Button>
         <Button onClick={guard.request}>{t("common.close")}</Button>
       </>
     )
@@ -215,10 +248,9 @@ export function ListingDialog({ item, agents, market, onClose }: { item: MarketL
   return (
     <Dialog open onOpenChange={(open) => { if (!open && busy === null) guard.request(); }} title={listing.name} description={listing.summary} size="md" footer={footer}>
       <div className="flex flex-col gap-4">
-        <p className="text-small font-medium text-muted">{t("apps.market.mcpCategory", { section: sectionName })}</p>
         {item.withdrawn && <Banner tone="warning">{t("apps.listing.withdrawnNote")}</Banner>}
         {problem && <ProblemBanner problem={problem} onDismiss={() => setProblem(null)} />}
-        <Details listing={connection ? connection.manifest : listing} />
+        <Details listing={connection ? connection.manifest : listing} sectionName={t("apps.market.mcpCategory", { section: sectionName })} />
         {!connection && elsewhere && (
           <p className="text-small text-muted">{t("apps.listing.elsewhere", { section: t(sectionKey(elsewhere.section)), version: elsewhere.manifest.version })}</p>
         )}

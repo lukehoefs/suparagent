@@ -127,7 +127,7 @@ export function OpenInvites({ invites, viewer, busy, onRevoke }: { invites: Invi
                   {[t("members.expires", { date: when(invite.expires_at) }), invite.invited_by ? t("members.invitedBy", { name: invite.invited_by }) : null].filter(Boolean).join(" · ")}
                 </p>
               </div>
-              <Button disabled={busy || (invite.role === "admin" && !viewer.owner)} onClick={() => onRevoke(invite)} aria-label={t("members.revokeFor", { email: invite.email })}>
+              <Button variant="deny" disabled={busy || (invite.role === "admin" && !viewer.owner)} onClick={() => onRevoke(invite)} aria-label={t("members.revokeFor", { email: invite.email })}>
                 {t("members.revoke")}
               </Button>
             </li>

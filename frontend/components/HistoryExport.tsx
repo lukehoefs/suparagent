@@ -1,6 +1,9 @@
 "use client";
 
+import { Download } from "lucide-react";
 import { useState } from "react";
+import { useT } from "@/lib/use-i18n";
+import { SettingsCard } from "@/components/settings/SettingsCard";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -9,6 +12,7 @@ import { useToast } from "@/components/ui/Toast";
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 
 export function HistoryExport() {
+  const t = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const toast = useToast();
@@ -18,13 +22,13 @@ export function HistoryExport() {
     try {
       const res = await fetch(`${API_BASE}/history/export`, { credentials: "include" });
       if (!res.ok) {
-        let message = "Could not export your history. Try again.";
+        let message: string | null = null;
         try {
           const detail = (await res.json())?.detail;
           if (typeof detail?.message === "string") message = detail.message;
           else if (typeof detail === "string") message = detail;
         } catch { /* not JSON */ }
-        throw new Error(message);
+        throw new Error(message ?? "");
       }
       const url = URL.createObjectURL(await res.blob());
       const link = document.createElement("a");
@@ -32,18 +36,25 @@ export function HistoryExport() {
       link.download = `suparagent-history-${new Date().toISOString().slice(0, 10)}.zip`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 0);
-      toast("Export saved to your downloads.");
+      toast(t("privacy.history.saved"));
     } catch (err) {
-      setError(err instanceof Error ? `Could not export your history. Try again. ${err.message}` : "Could not export your history. Try again.");
+      setError(err instanceof Error && err.message ? t("privacy.history.failed", { reason: err.message }) : t("privacy.history.failedPlain"));
     } finally {
       setBusy(false);
     }
   }
 
-  return <section className="space-y-3 rounded-lg border border-line p-5">
-    <h3 className="font-semibold">Your history</h3>
-    <p className="text-xs text-muted">Save a copy of your agents, conversations and attachment names to a ZIP file. It never includes engine sign-ins, your account sign-in or attached files, and it stays on this computer.</p>
-    {error && <Banner tone="danger">{error}</Banner>}
-        <Button loading={busy} onClick={() => void exportHistory()}>{busy ? "Preparing…" : "Export my history"}</Button>
-  </section>;
+  return (
+    <SettingsCard
+      title={t("privacy.history.title")}
+      description={t("privacy.history.body")}
+      action={(
+        <Button loading={busy} icon={<Download size={15} aria-hidden="true" />} data-setting-focus="setting-account-history" onClick={() => void exportHistory()}>
+          {busy ? t("privacy.history.preparing") : t("privacy.history.export")}
+        </Button>
+      )}
+    >
+      {error ? <Banner tone="danger">{error}</Banner> : null}
+    </SettingsCard>
+  );
 }

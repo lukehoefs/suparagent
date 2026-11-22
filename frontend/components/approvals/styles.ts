@@ -10,3 +10,5 @@ export const FIELD = cn(CONTROL, "touch:min-h-11");
 export const FIELD_BOX = FIELD.split(/\s+/).filter((c) => c !== "w-full").join(" ");
 export const BUTTON = cn(BUTTON_BASE, VARIANTS.secondary, SIZES.sm);
 export const PRIMARY = cn(BUTTON_BASE, VARIANTS.primary, SIZES.md);
+// A first-step remove (a saved rule): danger text on no fill, the solid danger fill waits in its confirmation.
+export const DENY = cn(BUTTON_BASE, VARIANTS.deny, SIZES.sm);

@@ -1,11 +1,13 @@
 "use client";
 
-// Connected apps (design: Apps.html): the apps with their own agent tools (Gmail, GitHub, Calendar)
-// and every other app with an account here, each with its status or Connect. A card opens the
-// app's details: what agents can do, its accounts, and another account.
+// The Apps group under Connected (design: Apps.html): every Composio app with an account here, each
+// with its status, and the MCP listings added from the marketplace, each with its pill. A card opens
+// the app's or listing's details: what agents can do, its accounts or token, and its tools. Apps with
+// no account yet are in the marketplace below.
 import { KeyRound } from "lucide-react";
+import type { CSSProperties } from "react";
 import { canConnect, type CatalogApp } from "@/lib/apps-catalog";
-import { appStatus, cardNameKey, type Problem } from "@/lib/apps-page";
+import { appStatus, cardNameKey, listingKey, type MarketListing, type Problem } from "@/lib/apps-page";
 import { accountsOf } from "@/lib/connected-apps";
 import { useT } from "@/lib/use-i18n";
 import { Banner } from "@/components/ui/Banner";
@@ -13,6 +15,7 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusPill } from "@/components/ui/StatusPill";
 import { Card } from "@/components/ui/Surface";
+import { ListingCard } from "./ListingCard";
 import { APP_GRID, AppIcon, ProblemBanner, SectionHeading } from "./shared";
 import type { Composio } from "./useComposio";
 
@@ -39,9 +42,9 @@ export function AppCard({ app, name = app.name, composio, subtitle, alsoServer, 
         <AppIcon app={{ icon: app.icon, name, app: app.app }} />
         <span className="flex min-w-0 flex-col">
           <span title={app.name} className="break-words text-body font-medium text-ink">{name}</span>
-          <span className="break-words text-small text-muted">{subtitle}</span>
+          <span title={subtitle} className="truncate text-small text-muted">{subtitle}</span>
           {alsoServer ? (
-            <span className="mt-1 self-start rounded-full bg-warning-bg px-2 py-0.5 text-small font-medium text-warning-on [overflow-wrap:anywhere]">
+            <span className="mt-1 self-start rounded-pill bg-warning-bg px-2 py-0.5 text-small font-medium text-warning-on [overflow-wrap:anywhere]">
               {t("polishStates.apps.alsoServer", { name: alsoServer })}
             </span>
           ) : null}
@@ -64,14 +67,18 @@ export function AppCard({ app, name = app.name, composio, subtitle, alsoServer, 
   );
 }
 
-export function ConnectedApps({ composio, cards, loading, catalogProblem, onRetryCatalog, onOpen, onOpenKey, alsoServer }: {
+export function ConnectedApps({ composio, cards, listings, loading, catalogProblem, onRetryCatalog, onOpen, onOpenListing, onOpenKey, alsoServer }: {
   composio: Composio;
+  // The apps with an account here (lib/apps-page connectedAppCards).
   cards: CatalogApp[];
+  // The MCP listings added from the marketplace (lib/apps-page addedListings).
+  listings: MarketListing[];
   loading: boolean;
   // The unfiltered catalog, which holds the curated apps, could not be loaded.
   catalogProblem: Problem | null;
   onRetryCatalog: () => void;
   onOpen: (app: CatalogApp) => void;
+  onOpenListing: (item: MarketListing) => void;
   onOpenKey: () => void;
   // App id to the custom server that seems to be the same app.
   alsoServer?: ReadonlyMap<string, string>;
@@ -82,7 +89,7 @@ export function ConnectedApps({ composio, cards, loading, catalogProblem, onRetr
     : undefined;
   return (
     <section aria-labelledby="apps-connected" className="flex flex-col gap-3">
-      <SectionHeading id="apps-connected" title={t("apps.connected.title")} action={keyButton} />
+      <SectionHeading id="apps-connected" level={3} title={t("apps.title")} action={keyButton} />
       {composio.waiting && (
         <Banner action={<Button onClick={composio.stopWaiting}>{t("apps.connected.stopWaiting")}</Button>}>
           {t("apps.connected.waiting", { name: composio.waiting.name })}
@@ -100,7 +107,8 @@ export function ConnectedApps({ composio, cards, loading, catalogProblem, onRetr
       {composio.notice && <Banner onDismiss={composio.dismiss}>{t(composio.notice)}</Banner>}
       {composio.status && !composio.configured && (
         <Card className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 flex-1 basis-64">
+          <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-field bg-accent-bg text-accent-text"><KeyRound size={17} /></span>
+          <div className="min-w-[min(100%,14rem)] flex-1">
             <p className="font-medium text-ink">{t("apps.connected.noKeyTitle")}</p>
             <p className="mt-0.5 text-body text-muted">{t("apps.connected.noKeyBody")}</p>
           </div>
@@ -110,19 +118,33 @@ export function ConnectedApps({ composio, cards, loading, catalogProblem, onRetr
       {loading ? (
         <div role="status" className={APP_GRID}>
           <span className="sr-only">{t("common.loading")}</span>
-          {[0, 1, 2].map((key) => <Skeleton key={key} className="h-[62px] w-full rounded-card" />)}
+          {[0, 1, 2].map((key) => (
+            <Card key={key} className="flex items-center gap-3 p-3.5">
+              <Skeleton className="size-8 shrink-0 rounded-field" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5"><Skeleton className="h-4 w-24" /><Skeleton className="h-3.5 w-16" /></div>
+              <Skeleton className="h-[22px] w-20 rounded-pill" />
+            </Card>
+          ))}
         </div>
-      ) : cards.length > 0 ? (
-        <ul aria-label={t("apps.connected.title")} className={APP_GRID}>
-          {cards.map((app) => {
+      ) : cards.length + listings.length > 0 ? (
+        <ul aria-label={t("apps.title")} className={APP_GRID}>
+          {cards.map((app, index) => {
             const short = cardNameKey(app);
             return (
-              <li key={app.app} className="min-w-0">
+              <li key={app.app} className="min-w-0 animate-list-in" style={{ "--list-index": index } as CSSProperties}>
                 <AppCard app={app} name={short ? t(short) : app.name} composio={composio} subtitle={t("apps.connected.provider")} alsoServer={alsoServer?.get(app.app)} onOpen={() => onOpen(app)} onOpenKey={onOpenKey} />
               </li>
             );
           })}
+          {listings.map((item, index) => (
+            <li key={listingKey(item)} className="min-w-0 animate-list-in" style={{ "--list-index": cards.length + index } as CSSProperties}>
+              <ListingCard item={item} onOpen={() => onOpenListing(item)} />
+            </li>
+          ))}
         </ul>
+      ) : composio.configured ? (
+        // A key and nothing connected with it yet: the marketplace below is where an app is connected.
+        <p className="rounded-card border border-dashed border-line-strong px-4 py-3 text-body text-muted">{t("apps.connectedSection.noApps")}</p>
       ) : null}
     </section>
   );

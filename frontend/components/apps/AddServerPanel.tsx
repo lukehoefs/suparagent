@@ -9,7 +9,7 @@ import { Check, X } from "lucide-react";
 import { useCallback, useState, type RefObject } from "react";
 import { api } from "@/lib/api";
 import {
-  canGrant, createBody, EMPTY_SERVER_FORM, formFor, formReady, problemOf, serverStart, shownTools, testFailedHintKey, testPassed,
+  canGrant, createBody, EMPTY_SERVER_FORM, endpointHost, formFor, formReady, problemOf, serverStart, shownTools, testFailedHintKey, testPassed,
   type Problem, type ServerForm as Form,
 } from "@/lib/apps-page";
 import { buildUpdate, DIRECT_TOOL_LIMIT, type CustomMcpConnection, type CustomMcpTool } from "@/lib/custom-mcp";
@@ -263,9 +263,9 @@ export function AddServerPanel({ servers, agents, onClose, headingRef }: {
                 </p>
               </>
             )}
-            {/* The address being tested, unless the failure line already names it. */}
+            {/* The host being tested (the whole address is the one just typed), unless the failure line already names the address. */}
             {!(showFailed && failedHint === "apps.add.unreachableHint") && (
-              <p className="break-all font-mono text-small text-muted">{draft.endpoint}</p>
+              <p title={draft.endpoint} className="truncate text-small text-muted">{endpointHost(draft.endpoint)}</p>
             )}
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">

@@ -67,22 +67,52 @@ export function testFailed(server: Pick<CustomMcpConnection, "last_error_code">)
   return server.last_error_code !== null;
 }
 
-// The buttons of a server card: one primary action (the next step for this server), at most one
-// secondary beside it, and the rest in the card's "..." menu (which also always holds Edit and
-// Remove). Signing in or adding the secret comes first; after a failed test, Try again with Edit
-// details beside it; a draft is tested; a tested server that is off is turned on; one that is on
-// has its grants managed, with Test again and Turn off in the menu.
-export type ServerAction = "signIn" | "addSecret" | "test" | "retry" | "editDetails" | "turnOn" | "turnOff" | "grants" | "testAgain";
+// The buttons of a server card: one primary action (the next step for this server, or its fix when
+// something is wrong), at most one secondary beside it, and the rest in the card's "..." menu (which
+// also always holds Edit and Remove; the card's Details sits beside it). The fixes come first: a
+// rejected secret is replaced (and tested again at once), a turned-down OAuth sign-in is signed in
+// again, a missing secret is added, and a failed test is tested again (its address and Edit details
+// are under Details). Then a draft is tested and a tested server that is off is turned on. A server
+// that is on and well has nothing to fix, so its card has no primary (gradient) button at all: Manage
+// grants is secondary, with Test again and Turn off in the menu (Polish 6, to the letter: the
+// gradient marks the one next step, and a page of healthy servers is not a wall of them).
+export type ServerAction = "signIn" | "signInAgain" | "addSecret" | "replaceSecret" | "test" | "retry" | "editDetails" | "turnOn" | "turnOff" | "grants" | "testAgain";
 export function serverActions(
   server: Pick<CustomMcpConnection, "state" | "enabled" | "auth_mode" | "oauth_signed_in" | "credential_configured" | "last_error_code">,
 ): { primary: ServerAction | null; secondary: ServerAction | null; more: ServerAction[] } {
   const off: ServerAction[] = server.enabled ? ["turnOff"] : [];
+  if (secretRejected(server)) return { primary: "replaceSecret", secondary: null, more: ["testAgain", ...off] };
   const start = serverStart(server);
+  if (start === "signIn") return { primary: server.oauth_signed_in ? "signInAgain" : "signIn", secondary: null, more: off };
   if (start !== "test") return { primary: start, secondary: null, more: off };
-  if (testFailed(server)) return { primary: "retry", secondary: "editDetails", more: off };
-  if (canGrant(server)) return { primary: "grants", secondary: null, more: ["testAgain", "turnOff"] };
+  if (testFailed(server)) return { primary: "retry", secondary: null, more: off };
+  if (canGrant(server)) return { primary: null, secondary: "grants", more: ["testAgain", "turnOff"] };
   if (canTurnOn(server)) return { primary: "turnOn", secondary: null, more: ["testAgain"] };
   return { primary: "test", secondary: null, more: off };
+}
+
+// The server turned down the secret saved for it (a bearer token or a header value): the fix is a
+// new secret, not another test of the same one.
+export function secretRejected(server: Pick<CustomMcpConnection, "auth_mode" | "credential_configured" | "last_error_code">): boolean {
+  return server.auth_mode !== "oauth" && server.auth_mode !== "none" && server.credential_configured && server.last_error_code === "authentication_failed";
+}
+
+// Servers that look like leftover copies: the same name and the same address as another server (the
+// "#2" a card's name then carries). In each such group the one that is on stays unflagged (else the
+// first in the list); the others are offered "Remove duplicate".
+export function duplicateServers(servers: readonly Pick<CustomMcpConnection, "id" | "name" | "endpoint" | "enabled" | "state">[]): Set<string> {
+  const groups = new Map<string, typeof servers[number][]>();
+  for (const server of servers) {
+    const key = `${sameName(server.name)}\u0000${endpointLabel(server.endpoint).replace(/\/+$/, "").toLocaleLowerCase()}`;
+    groups.set(key, [...(groups.get(key) ?? []), server]);
+  }
+  const out = new Set<string>();
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const keep = group.find((server) => server.enabled && server.state === "connected") ?? group[0];
+    for (const server of group) if (server !== keep) out.add(server.id);
+  }
+  return out;
 }
 
 // The backend's codes for a test that never reached the server.
@@ -107,13 +137,17 @@ export function endpointLabel(endpoint: string): string {
   return endpoint.replace(/^https:\/\//i, "");
 }
 
-function hostOf(endpoint: string): string {
+// A server's host alone ("search.lthops.tech"), which is all a card shows of its address: the
+// whole address waits behind the card's Details (and is named in a not-reached hint).
+export function endpointHost(endpoint: string): string {
   try {
     return new URL(endpoint).host || endpointLabel(endpoint);
   } catch {
-    return endpointLabel(endpoint);
+    return endpointLabel(endpoint).replace(/[/?#].*$/, "");
   }
 }
+
+const hostOf = endpointHost;
 
 const sameName = (name: string) => name.trim().toLocaleLowerCase();
 
@@ -173,7 +207,10 @@ export function overlappingApp<A extends { app: string; name: string }>(
 export function serverHintKey(server: ServerLike & Pick<CustomMcpConnection, "last_error_code">): string | null {
   if (server.state === "unreachable") return notReached(server) ? "apps.add.unreachableHint" : "apps.servers.unreachableHint";
   if (server.state !== "needs_sign_in") return null;
-  return server.auth_mode === "oauth" ? "apps.servers.signInHint" : "apps.servers.secretRejected";
+  // A sign-in the server turned down asks for a new one; a rejected secret for a new secret (Replace
+  // secret, which tests it again at once).
+  if (server.auth_mode === "oauth") return server.oauth_signed_in ? "apps.fix.signInAgainHint" : "apps.servers.signInHint";
+  return "apps.fix.secretHint";
 }
 
 // The line under a server's name. A failed test keeps no list of tools (the backend drops it), so
@@ -373,29 +410,25 @@ function curatedRank(slug: string): number {
   return at < 0 ? CURATED_ORDER.length : at;
 }
 
-// The Connected apps cards: the apps with curated agent tools first (Gmail, GitHub, Calendar, as the
-// design orders them), then every other app that has an account here, by name. An account whose
-// app is in no page loaded so far still gets a card, so it can be managed.
+// The apps under Connected: every app with an account here (connected, waiting or failed, so a
+// failed one shows its fix), each once. The apps with curated agent tools come first, in the design's
+// order (Gmail, GitHub, Calendar), then the rest by name. An account whose app is in no page loaded
+// so far still gets a card, so it can be managed. Apps without an account are the marketplace's.
 export function connectedAppCards(home: readonly CatalogApp[], loaded: readonly CatalogApp[], accounts: readonly ComposioAccount[] | null, label: (slug: string) => string): CatalogApp[] {
   const bySlug = new Map<string, CatalogApp>();
   for (const app of [...loaded, ...home]) bySlug.set(app.app, app);
-  const out: CatalogApp[] = [];
-  const seen = new Set<string>();
-  for (const app of home) {
-    if (app.agent_actions !== "curated" || seen.has(app.app)) continue;
-    seen.add(app.app);
-    out.push(app);
-  }
-  // A stable sort: curated apps outside the design's list keep the catalog's order.
-  out.sort((a, b) => curatedRank(a.app) - curatedRank(b.app));
+  const curated: CatalogApp[] = [];
   const others: CatalogApp[] = [];
+  const seen = new Set<string>();
   for (const account of accounts ?? []) {
     if (seen.has(account.toolkit)) continue;
     seen.add(account.toolkit);
-    others.push(bySlug.get(account.toolkit) ?? accountOnlyCard(account.toolkit, label));
+    const app = bySlug.get(account.toolkit) ?? accountOnlyCard(account.toolkit, label);
+    (app.agent_actions === "curated" ? curated : others).push(app);
   }
+  curated.sort((a, b) => curatedRank(a.app) - curatedRank(b.app));
   others.sort((a, b) => a.name.localeCompare(b.name));
-  return [...out, ...others];
+  return [...curated, ...others];
 }
 
 // The design's short names on the Connected apps cards ("Calendar", not "Google Calendar"), so the
@@ -406,10 +439,13 @@ export function cardNameKey(app: Pick<CatalogApp, "app">): string | null {
   return CARD_NAME_KEYS.get(app.app) ?? null;
 }
 
-// The marketplace shows the catalog apps that are not already cards under Connected apps.
+// The marketplace shows the catalog apps that are not already under Connected. The apps with
+// curated agent tools lead, in the design's order; the rest keep the catalog's order.
 export function marketApps(apps: readonly CatalogApp[], shown: readonly CatalogApp[]): CatalogApp[] {
   const taken = new Set(shown.map((app) => app.app));
-  return apps.filter((app) => !taken.has(app.app));
+  const left = apps.filter((app) => !taken.has(app.app));
+  const lead = left.filter((app) => app.agent_actions === "curated").sort((a, b) => curatedRank(a.app) - curatedRank(b.app));
+  return [...lead, ...left.filter((app) => app.agent_actions !== "curated")];
 }
 
 // What an agent may do with the app, in one line.
@@ -515,6 +551,21 @@ export function marketListings(catalog: MarketplaceCatalog | null, connections: 
     }
   }
   return out.filter((item) => listingMatches(item.listing, filter.search));
+}
+
+// The listings added here (each copy once, a withdrawn one included, so it can still be managed):
+// they sit under Connected. The marketplace offers only what was never added under either section.
+export function addedListings(catalog: MarketplaceCatalog | null, connections: readonly MarketplaceConnection[]): MarketListing[] {
+  return marketListings(catalog, connections, ALL_MARKET).filter((item) => item.connection !== null);
+}
+
+export function listingsToAdd(catalog: MarketplaceCatalog | null, connections: readonly MarketplaceConnection[], filter: MarketFilter): MarketListing[] {
+  return marketListings(catalog, connections, filter).filter((item) => item.connection === null && item.elsewhere === null);
+}
+
+// One listing card's identity across both sections and a withdrawn copy.
+export function listingKey(item: Pick<MarketListing, "section" | "listing" | "withdrawn">): string {
+  return `${item.section}:${item.listing.slug}:${item.withdrawn ? "w" : "l"}`;
 }
 
 export function sectionKey(section: MarketplaceSection): string {

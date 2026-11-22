@@ -195,7 +195,7 @@ function ItemRow({ source, item, agent, view, hintId }: { source: MatrixSource; 
         onChange={() => view.onToggle([key])}
       />
       <span className="min-w-0 flex-1">
-        <span className="block break-all font-mono text-[12px] text-ink">{text}</span>
+        <span className="block break-all font-mono text-2xs text-ink">{text}</span>
         {item.hint ? <span id={hintId} className="line-clamp-2 text-small text-muted">{item.hint}</span> : null}
       </span>
       {lock === "load_failed" ? <StatusText status="denied" className="shrink-0">{lockText(lock, t)}</StatusText> : null}

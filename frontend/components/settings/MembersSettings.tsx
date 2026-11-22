@@ -72,6 +72,8 @@ function LocalMembers() {
   // The member whose own mix of permissions is open, and the mix being chosen.
   const [editing, setEditing] = useState<{ id: number; permissions: Permission[] } | null>(null);
   const [removing, setRemoving] = useState<Person | null>(null);
+  // Revoking an invitation stops its link at once, so it asks first.
+  const [revoking, setRevoking] = useState<Invite | null>(null);
 
   useEffect(() => {
     if (desktop) return;
@@ -214,7 +216,7 @@ function LocalMembers() {
             invites={invites}
             viewer={viewer}
             busy={busy}
-            onRevoke={(invite) => void act(() => people.revokeInvite(invite.id), t("members.revokeFailed"), t("members.revoked", { email: invite.email }))}
+            onRevoke={setRevoking}
           />
         </div>
       )}
@@ -231,6 +233,23 @@ function LocalMembers() {
         </div>
       )}
 
+      <ConfirmDialog
+        open={revoking !== null}
+        onOpenChange={(open) => { if (!open) setRevoking(null); }}
+        title={revoking ? t("settingsDanger.revokeTitle", { email: revoking.email }) : ""}
+        description={t("settingsDanger.revokeBody")}
+        confirmLabel={t("settingsDanger.revokeConfirm")}
+        cancelLabel={t("members.cancel")}
+        danger
+        loading={busy}
+        onConfirm={async () => {
+          if (!revoking) return;
+          const invite = revoking;
+          // A failure shows on the card, so the dialog closes either way.
+          await act(() => people.revokeInvite(invite.id), t("members.revokeFailed"), t("members.revoked", { email: invite.email }));
+          setRevoking(null);
+        }}
+      />
       <ConfirmDialog
         open={removing !== null}
         onOpenChange={(open) => { if (!open) setRemoving(null); }}

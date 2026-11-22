@@ -5,7 +5,7 @@ export type SettingsPageId = "general" | "members" | "notifications" | "profile"
 // shows that page alone, never a part of a longer one. (General, Members and Engines were once one
 // page that each entry scrolled to; that made three entries behave unlike the other seven.)
 // `wide`: a page of its own (design Permissions.html): no Settings title or list, the whole width for
-// the permissions matrix and its filters column; the others keep a readable 820 px column beside the list.
+// the permissions matrix and its filters column; the others keep a column of up to 1040 px beside the list (fields inside stay at 480 px).
 export type SettingsPage = { id: SettingsPageId; href: string; label: string; summary: string; wide?: boolean };
 // `labelKey` is the translated label (lib/locales/workspace-settings-extra.ts); `label` stays the
 // English one that search and the command palette show.

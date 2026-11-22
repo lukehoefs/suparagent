@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  ALL_MARKET, AppsError, accountStatus, appStatus, canGrant, canTurnOn, cardNameKey, catalogQuery, checkAll, connectedAppCards,
-  createBody, EMPTY_SERVER_FORM, endpointLabel, errorText, overlappingApp, serverActions, serverLabel, serverQualifiers, exactGrants, formFor, formReady, listingBadge, listingState, marketApps, marketFilterActive,
+  ALL_MARKET, AppsError, accountStatus, addedListings, listingKey, listingsToAdd, appStatus, canGrant, canTurnOn, cardNameKey, catalogQuery, checkAll, connectedAppCards,
+  createBody, duplicateServers, secretRejected, EMPTY_SERVER_FORM, endpointHost, endpointLabel, errorText, overlappingApp, serverActions, serverLabel, serverQualifiers, exactGrants, formFor, formReady, listingBadge, listingState, marketApps, marketFilterActive,
   marketListings, marketplaceRedirectHref, problemOf, rawStatus, reserveSignInTab, reserveTab, sameSet, serverHintKey, serverStart, serverStatus,
   shownTools, signInFinished, sourceNoticeKey, testedLineKey, testFailed, testFailedHintKey, testPassed, toggleTool,
 } from './apps-page.ts';
@@ -50,8 +50,10 @@ test('hints say what to do next', () => {
   assert.equal(serverHintKey(server({ state: 'unreachable', last_error_code: 'endpoint_mismatch' })), 'apps.add.unreachableHint');
   assert.equal(serverHintKey(server({ state: 'unreachable', last_error_code: 'invalid_response' })), 'apps.servers.unreachableHint');
   assert.equal(serverHintKey(server({ state: 'needs_sign_in', auth_mode: 'oauth' })), 'apps.servers.signInHint');
-  assert.equal(serverHintKey(server({ state: 'needs_sign_in', auth_mode: 'oauth', oauth_signed_in: true })), 'apps.servers.signInHint');
-  assert.equal(serverHintKey(server({ state: 'needs_sign_in', auth_mode: 'header' })), 'apps.servers.secretRejected');
+  // Signed in, but the server turned that sign-in down: sign in again.
+  assert.equal(serverHintKey(server({ state: 'needs_sign_in', auth_mode: 'oauth', oauth_signed_in: true })), 'apps.fix.signInAgainHint');
+  // A rejected secret is replaced (and tested again at once).
+  assert.equal(serverHintKey(server({ state: 'needs_sign_in', auth_mode: 'header' })), 'apps.fix.secretHint');
   assert.equal(serverHintKey(server({ state: 'disabled' })), null);
 });
 
@@ -114,6 +116,14 @@ test('a card shows the address without its https:// scheme', () => {
   // Only the leading scheme goes.
   assert.equal(endpointLabel('https://a.example.com/https://b'), 'a.example.com/https://b');
   assert.equal(endpointLabel('search.example.com/mcp'), 'search.example.com/mcp');
+});
+
+test('a card shows only the host of an address; the rest waits behind Details', () => {
+  assert.equal(endpointHost('https://search.lthops.tech/mcp'), 'search.lthops.tech');
+  assert.equal(endpointHost('https://Executor-2.Example.com/mcp/sse?x=1'), 'executor-2.example.com');
+  // Not a URL the browser can read: whatever comes before the path.
+  assert.equal(endpointHost('search.example.com/mcp'), 'search.example.com');
+  assert.equal(endpointHost('https://'), '');
 });
 
 test('a new server sends a secret only when one was typed, and only with its auth method', () => {
@@ -187,16 +197,25 @@ test('app cards show a status only once there is an account', () => {
   assert.equal(rawStatus('INACTIVE_BY_ADMIN'), 'Inactive by admin');
 });
 
-test('Connected apps: curated apps first, then other apps with an account, each once', () => {
+test('Connected holds only apps with an account: curated first, then the rest by name, each once', () => {
   const home = [app('github', 'curated', 'GitHub'), app('gmail', 'curated', 'Gmail'), app('notion', 'generic', 'Notion')];
   const cards = connectedAppCards(home, [app('slack', 'generic', 'Slack')], [account('slack'), account('github'), account('zeta_app'), account('slack', 'FAILED')], (slug) => `Label ${slug}`);
-  // Curated in the design's order, then the rest by name ("Label zeta_app" sorts before "Slack").
-  assert.deepEqual(cards.map((card) => card.app), ['gmail', 'github', 'zeta_app', 'slack']);
-  // Gmail, GitHub, Calendar whatever order the catalog gives; another curated app follows in catalog order.
-  const curated = [app('newapp', 'curated'), app('googlecalendar', 'curated'), app('other', 'curated'), app('github', 'curated'), app('gmail', 'curated')];
-  assert.deepEqual(connectedAppCards(curated, [], [], (slug) => slug).map((card) => card.app), ['gmail', 'github', 'googlecalendar', 'newapp', 'other']);
+  // Gmail has no account, so it is not here; the rest by name ("Label zeta_app" sorts before "Slack").
+  assert.deepEqual(cards.map((card) => card.app), ['github', 'zeta_app', 'slack']);
   assert.equal(cards.find((card) => card.app === 'zeta_app').name, 'Label zeta_app');
-  assert.deepEqual(marketApps(home, cards).map((item) => item.app), ['notion']);
+  // Curated apps with accounts keep the design's order (Gmail, GitHub, Calendar), whatever order the accounts come in.
+  const curated = [app('newapp', 'curated'), app('googlecalendar', 'curated'), app('github', 'curated'), app('gmail', 'curated')];
+  assert.deepEqual(connectedAppCards(curated, [], [account('newapp'), account('googlecalendar'), account('gmail', 'INITIATED')], (slug) => slug).map((card) => card.app), ['gmail', 'googlecalendar', 'newapp']);
+  // No accounts (or no key yet): nothing is connected.
+  assert.deepEqual(connectedAppCards(curated, [], [], (slug) => slug), []);
+  assert.deepEqual(connectedAppCards(curated, [], null, (slug) => slug), []);
+});
+
+test('the marketplace offers every app not under Connected, the curated ones first in the design order', () => {
+  const catalog = [app('notion', 'generic', 'Notion'), app('github', 'curated', 'GitHub'), app('googlecalendar', 'curated'), app('gmail', 'curated', 'Gmail'), app('asana')];
+  const connected = [app('github', 'curated', 'GitHub')];
+  assert.deepEqual(marketApps(catalog, connected).map((item) => item.app), ['gmail', 'googlecalendar', 'notion', 'asana']);
+  assert.deepEqual(marketApps(catalog, []).map((item) => item.app), ['gmail', 'github', 'googlecalendar', 'notion', 'asana']);
 });
 
 test("a Connected apps card uses the design's short name where it has one", () => {
@@ -251,11 +270,70 @@ test('the marketplace filter keeps MCP listings, withdrawn copies, and the searc
   assert.equal(marketFilterActive({ search: '', category: { kind: 'mcp' } }), true);
 });
 
+test('added listings sit under Connected; the marketplace offers only what was never added', () => {
+  const catalog = { tested: [listing('search', 'd2', 'Web search')], community: [listing('notes', 'd1', 'Notes'), listing('search', 'd1', 'Web search')] };
+  // Web search is added under Community at d1; the Tested listing of it is newer. A withdrawn copy is added too.
+  const connections = [connection('search', 'community', 'd1'), connection('gone', 'community')];
+  const added = addedListings(catalog, connections);
+  assert.deepEqual(added.map(listingKey), ['community:search:l', 'community:gone:w']);
+  // Neither the copy elsewhere nor its update is offered as new; Notes is.
+  assert.deepEqual(listingsToAdd(catalog, connections, ALL_MARKET).map(listingKey), ['community:notes:l']);
+  assert.deepEqual(listingsToAdd(catalog, connections, { search: 'web', category: { kind: 'all' } }), []);
+  assert.deepEqual(listingsToAdd(null, connections, ALL_MARKET), []);
+  assert.deepEqual(addedListings(null, connections), []);
+});
+
 test('the old marketplace address lands on the same place in Apps', () => {
   assert.equal(marketplaceRedirectHref('', ''), '/apps/');
   assert.equal(marketplaceRedirectHref('', '#custom-mcp-heading'), '/apps/#custom-mcp-heading');
   assert.equal(marketplaceRedirectHref('?add=server&x=1', ''), '/apps/?add=server');
   assert.equal(marketplaceRedirectHref('', '#"><script>'), '/apps/');
+});
+
+test('at most one primary button per card, and only for a next step or a fix', () => {
+  const s = (patch) => server({ last_error_code: null, ...patch });
+  const states = [
+    s({}), s({ auth_mode: 'oauth' }), s({ auth_mode: 'bearer' }), s({ state: 'disabled' }), s({ state: 'connected', enabled: true }),
+    s({ state: 'unreachable', last_error_code: 'connect_failed', enabled: true }),
+    s({ state: 'needs_sign_in', auth_mode: 'header', credential_configured: true, last_error_code: 'authentication_failed' }),
+    s({ state: 'needs_sign_in', auth_mode: 'oauth', oauth_signed_in: true, last_error_code: 'authentication_failed' }),
+  ];
+  for (const state of states) {
+    const { primary, secondary, more } = serverActions(state);
+    // Never the same action twice, and Manage grants is never the gradient.
+    assert.equal(new Set([primary, secondary, ...more].filter(Boolean)).size, [primary, secondary, ...more].filter(Boolean).length);
+    assert.notEqual(primary, 'grants');
+  }
+});
+
+test('a broken server leads with its fix', () => {
+  const s = (patch) => server({ last_error_code: null, ...patch });
+  // Executor #2: its bearer token was turned down. Replace secret, not another test of the same one.
+  const rejected = s({ state: 'needs_sign_in', auth_mode: 'bearer', credential_configured: true, enabled: true, last_error_code: 'authentication_failed' });
+  assert.deepEqual(serverActions(rejected), { primary: 'replaceSecret', secondary: null, more: ['testAgain', 'turnOff'] });
+  assert.equal(secretRejected(rejected), true);
+  assert.deepEqual(serverActions({ ...rejected, auth_mode: 'header', enabled: false }), { primary: 'replaceSecret', secondary: null, more: ['testAgain'] });
+  // No secret saved (it was removed): Add secret. Another error with a secret saved: test again.
+  assert.equal(secretRejected({ ...rejected, credential_configured: false }), false);
+  assert.equal(secretRejected({ ...rejected, last_error_code: 'connect_failed' }), false);
+  // An OAuth server whose sign-in was turned down signs in again; one never signed in signs in.
+  assert.deepEqual(serverActions(s({ state: 'needs_sign_in', auth_mode: 'oauth', oauth_signed_in: true, last_error_code: 'authentication_failed' })), { primary: 'signInAgain', secondary: null, more: [] });
+  assert.equal(secretRejected(s({ auth_mode: 'oauth', credential_configured: true, last_error_code: 'authentication_failed' })), false);
+  // Unreachable: test again.
+  assert.equal(serverActions(s({ state: 'unreachable', last_error_code: 'dns_failed', enabled: true })).primary, 'retry');
+});
+
+test('a copy with the same name and address is offered for removal, never the one that is on', () => {
+  const s = (id, name, endpoint, patch = {}) => ({ id, name, endpoint, enabled: false, state: 'not_tested', ...patch });
+  const list = [
+    s('a', 'Executor', 'https://exec.example.com/mcp'),
+    s('b', 'executor ', 'https://EXEC.example.com/mcp/', { enabled: true, state: 'connected' }),
+    s('c', 'Executor', 'https://exec.example.com/other'),
+    s('d', 'Notes', 'https://notes.example.com/mcp'),
+    s('e', 'Notes', 'https://notes.example.com/mcp'),
+  ];
+  assert.deepEqual([...duplicateServers(list)].sort(), ['a', 'e']);
+  assert.deepEqual([...duplicateServers([s('x', 'One', 'https://one.example.com')])], []);
 });
 
 test('servers that share a name are told apart by host, then by address, then by number', () => {
@@ -288,8 +366,10 @@ test('a server card has one primary action, and the rest go beside it or into it
   const s = (patch) => server({ last_error_code: null, ...patch });
   assert.deepEqual(serverActions(s({ auth_mode: 'oauth' })), { primary: 'signIn', secondary: null, more: [] });
   assert.deepEqual(serverActions(s({ auth_mode: 'bearer', enabled: true })), { primary: 'addSecret', secondary: null, more: ['turnOff'] });
-  assert.deepEqual(serverActions(s({ state: 'unreachable', last_error_code: 'connect_failed' })), { primary: 'retry', secondary: 'editDetails', more: [] });
+  // A failed test is tested again; its address and Edit details are under the card's Details.
+  assert.deepEqual(serverActions(s({ state: 'unreachable', last_error_code: 'connect_failed' })), { primary: 'retry', secondary: null, more: [] });
   assert.deepEqual(serverActions(s({})), { primary: 'test', secondary: null, more: [] });
   assert.deepEqual(serverActions(s({ state: 'disabled' })), { primary: 'turnOn', secondary: null, more: ['testAgain'] });
-  assert.deepEqual(serverActions(s({ state: 'connected', enabled: true })), { primary: 'grants', secondary: null, more: ['testAgain', 'turnOff'] });
+  // On and well: nothing to fix, so no primary at all; Manage grants is secondary.
+  assert.deepEqual(serverActions(s({ state: 'connected', enabled: true })), { primary: null, secondary: 'grants', more: ['testAgain', 'turnOff'] });
 });

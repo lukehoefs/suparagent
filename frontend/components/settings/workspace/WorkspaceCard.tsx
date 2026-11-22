@@ -113,7 +113,7 @@ export function WorkspaceCard() {
             <p className="text-body font-medium text-ink">{t("workspaceGeneral.passphrase")}</p>
             <p className="text-small text-muted">
               {t("workspaceGeneral.passphraseHow")}{" "}
-              <code className="break-all rounded-inner bg-code px-1 py-0.5 font-mono text-[12px] text-ink">python -m app.auth.cli set-passphrase</code>
+              <code className="break-all rounded-inner bg-code px-1 py-0.5 font-mono text-2xs text-ink">python -m app.auth.cli set-passphrase</code>
             </p>
             <p className="text-small text-muted">{t("workspaceGeneral.passphraseEffect")}</p>
           </div>

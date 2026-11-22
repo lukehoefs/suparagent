@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
+import { StatusText } from "@/components/ui/StatusPill";
+import { SettingsCard } from "@/components/settings/SettingsCard";
 import { useT } from "@/lib/use-i18n";
 
 type Permissions = { supported: boolean; accessibility: boolean; screen_recording: boolean };
@@ -28,9 +30,32 @@ export function DesktopPermissions() {
     finally { setBusy(false); }
   }
   if (!permissions?.supported && !error) return null;
-  return <section className="space-y-3 rounded-lg border border-line p-4 text-sm">
-    <h3 className="font-semibold">{t("appSettings.permissions.title")}</h3><p className="text-xs text-muted">{t("appSettings.permissions.description")}</p>
-    {permissions && <ul className="space-y-2"><li>{t("appSettings.permissions.accessibility")}: {permissions.accessibility ? t("appSettings.permissions.granted") : t("appSettings.permissions.notGranted")} <Button variant="ghost" size="sm" className="ml-2" disabled={busy} onClick={() => void check("accessibility")}>{t("appSettings.permissions.openSettings")}</Button></li><li>{t("appSettings.permissions.screenRecording")}: {permissions.screen_recording ? t("appSettings.permissions.granted") : t("appSettings.permissions.notGranted")} <Button variant="ghost" size="sm" className="ml-2" disabled={busy} onClick={() => void check("screen_recording")}>{t("appSettings.permissions.openSettings")}</Button></li></ul>}
-    {error && <Banner tone="danger">{error}</Banner>}<Button size="sm" disabled={busy} onClick={() => void check("status")}>{t("appSettings.permissions.checkAgain")}</Button>
-  </section>;
+  // Each permission with its state as a word and an icon (never colour alone), and the button that opens
+  // the system's own settings for it.
+  const rows = permissions ? ([
+    ["accessibility", t("appSettings.permissions.accessibility"), permissions.accessibility],
+    ["screen_recording", t("appSettings.permissions.screenRecording"), permissions.screen_recording],
+  ] as const) : [];
+  return (
+    <SettingsCard
+      title={t("appSettings.permissions.title")}
+      description={t("appSettings.permissions.description")}
+      action={<Button size="sm" disabled={busy} onClick={() => void check("status")}>{t("appSettings.permissions.checkAgain")}</Button>}
+    >
+      {rows.length > 0 && (
+        <ul className="flex flex-col divide-y divide-line">
+          {rows.map(([action, label, granted]) => (
+            <li key={action} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span className="flex min-w-0 flex-col">
+                <span className="text-body text-ink">{label}</span>
+                <StatusText status={granted ? "done" : "waiting"}>{t(granted ? "appSettings.permissions.granted" : "appSettings.permissions.notGranted")}</StatusText>
+              </span>
+              <Button variant="ghost" size="sm" disabled={busy} onClick={() => void check(action)}>{t("appSettings.permissions.openSettings")}</Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <Banner tone="danger">{error}</Banner>}
+    </SettingsCard>
+  );
 }
