@@ -1,27 +1,44 @@
 "use client";
 
-import { ArrowUp, BookmarkPlus, Check, ChevronDown, FileText, Image as ImageIcon, Link2, Loader2, Mic, Music, Paperclip, Sparkles, Square, Video as VideoIcon, X } from "lucide-react";
+import { ArrowUp, BarChart3, BookmarkPlus, Check, ChevronDown, Cpu, FileText, Image as ImageIcon, Library, Link2, Mic, MicOff, MonitorPlay, Music, Paperclip, Sparkles, Square, SquarePen, Video as VideoIcon, X, type LucideIcon } from "lucide-react";
 import { useEffect, useId, useRef, useState, useDeferredValue, type ReactNode } from "react";
 import type { ChatState } from "@/lib/chat-state";
 import { cn } from "@/lib/cn";
 import { api } from "@/lib/api";
 import { isLongPaste, isSendKey, livePastes, removePaste } from "@/lib/composer";
 import { loadDraft, saveDraft } from "@/lib/drafts";
-import { useMediaQuery } from "@/lib/use-media-query";
+import { PHONE, useMediaQuery } from "@/lib/use-media-query";
 import { useT } from "@/lib/use-i18n";
-import { MAX_SKILLS_PER_MESSAGE, skillCompletions, suggestSkills, type SkillSummary } from "@/lib/skills";
+import { MAX_SKILLS_PER_MESSAGE, suggestSkills, type SkillSummary } from "@/lib/skills";
+import { optionName, slashOptions, slashQuery, type SlashCommandId, type SlashOption } from "@/lib/slash-commands";
+import { canRecord, dictationProblem, micProblem, type DictationProblem } from "@/lib/dictation";
 import { BUTTON_BASE, Button, VARIANTS } from "@/components/ui/Button";
+import { SELECTED_OPTION } from "@/components/ui/control-styles";
+import { Spinner } from "@/components/ui/Spinner";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { PendingAttachments } from "./Attachments";
+import { COLUMN_CONTENT } from "./column";
 
 const MAX_HEIGHT_PX = 200;
 
-// Below Tailwind's sm the box is one row (design: MobileChat.html).
-const PHONE = "(max-width: 639px)";
 // The phone's round send and stop: the primary button's gradient, sheen and press, and its grey
 // disabled look (never a fade), as a 44 px disc.
 const PHONE_ROUND = cn(BUTTON_BASE, VARIANTS.primary, "size-11 rounded-full p-0");
+
+// Each command's icon in the slash list (lib/slash-commands.ts); a skill shows the skills sparkle.
+const COMMAND_ICONS: Record<SlashCommandId, LucideIcon> = {
+  new: SquarePen,
+  model: Cpu,
+  computer: MonitorPlay,
+  usage: BarChart3,
+  skills: Library,
+  stop: Square,
+};
+
+// The server said it has no local dictation (503): that holds for the rest of this page's life, so
+// every message box after it says so instead of recording again.
+let dictationMissing = false;
 
 const UPLOAD_CATEGORIES = [
   {
@@ -52,8 +69,10 @@ const UPLOAD_CATEGORIES = [
 
 // The message box (design: Chat.html): chips on top (files, an audio link, pasted blocks, the skills
 // picked for this message), the text, and a bar with the paperclip menu (files by kind, an audio or
-// podcast link, pick skills, save as skill), the "Type / for skills" hint, the model and effort,
-// dictation and Send or Stop.
+// podcast link, pick skills, save as skill), the "Type / for commands" hint, the model and effort,
+// dictation and Send or Stop. "/" opens a list above the box (lib/slash-commands.ts): the commands
+// the chat can run now (`commands`), then the agent's skills; a skill's name wins over a command's.
+// Files are dropped on the whole column (FileDrop.tsx), not only here.
 // Enter sends, Shift+Enter adds a line, and Enter during IME composition does neither. On a phone
 // it is one row with a hairline border (design: MobileChat.html): the paperclip, the text at 16 px
 // (so the page does not zoom), dictation and a round Send; the model moves to the header's More menu.
@@ -86,6 +105,7 @@ export function Composer({
   placeholder,
   onAudioLink,
   audioLink = null,
+  commands = {},
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -138,11 +158,13 @@ export function Composer({
   onAudioLink?: () => void;
   // The audio link the next message carries, as a chip that opens the dialog again or removes it.
   audioLink?: { label: string; onEdit: () => void; onRemove: () => void } | null;
+  // The slash commands the chat can run now, each with what it does; one that is missing is not
+  // offered (lib/slash-commands.ts).
+  commands?: Partial<Record<SlashCommandId, () => void>>;
 }) {
   const t = useT();
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
-  const [dragging, setDragging] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [attachMenuOpen, setAttachMenuOpen] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -151,7 +173,8 @@ export function Composer({
   const [pasted, setPasted] = useState<{ key: string | null; list: string[] }>({ key: draftKey, list: [] });
   const latestValue = useRef(value);
   useEffect(() => { latestValue.current = value; }, [value]);
-  const [dictationError, setDictationError] = useState<string | null>(null);
+  const [dictationError, setDictationError] = useState<DictationProblem | null>(null);
+  const [dictationOff, setDictationOff] = useState(dictationMissing);
   const chips = pasted.key === draftKey ? livePastes(value, pasted.list) : [];
   const setPastes = (update: (all: string[]) => string[]) => setPasted({ key: draftKey, list: update(pasted.key === draftKey ? pasted.list : []) });
   // Drafts: put the saved text back when the conversation changes, then keep saving edits.
@@ -169,18 +192,24 @@ export function Composer({
   }, [draftKey, value]);
   const [menu, setMenu] = useState({ context: "", index: 0, dismissed: false });
   const enabledSkills = (skills ?? []).filter((s) => s.enabled);
-  const completions = onToggleSkill ? skillCompletions(value, enabledSkills, chosenSkills) : [];
+  const commandIds = (Object.keys(commands) as SlashCommandId[]).filter((id) => typeof commands[id] === "function");
+  // Skills can be picked while nothing runs and the message has room for one more.
+  const pickable = onToggleSkill && !running && chosenSkills.length < MAX_SKILLS_PER_MESSAGE
+    ? enabledSkills.filter((s) => !chosenSkills.includes(s.name))
+    : [];
+  const options: SlashOption<SkillSummary>[] = slashOptions(value, { commands: commandIds, skills: pickable, skillNames: enabledSkills.map((s) => s.name) });
+  const query = slashQuery(value);
   // Skills whose trigger phrase appears in the draft: offered as chips, never picked or run for the person.
   const deferredValue = useDeferredValue(value);
   const suggested = onToggleSkill && !sending && !running && deferredValue.trim().length >= 3 && !deferredValue.startsWith("/")
     && enabledSkills.some((s) => (s.triggers?.length ?? 0) > 0)
     ? suggestSkills(deferredValue, enabledSkills, chosenSkills) : [];
   // A changed query or available list starts at the first result, even after Escape.
-  const menuContext = JSON.stringify([value, completions.map((s) => s.name)]);
-  const activeIndex = menu.context === menuContext ? Math.min(menu.index, Math.max(0, completions.length - 1)) : 0;
-  const slashOpen = focused && !sending && !running && !pickerOpen && !!onToggleSkill && /^\/[a-z0-9-]*$/.test(value)
+  const menuContext = JSON.stringify([value, options.map(optionName)]);
+  const activeIndex = menu.context === menuContext ? Math.min(menu.index, Math.max(0, options.length - 1)) : 0;
+  const slashOpen = focused && !sending && !pickerOpen && (commandIds.length > 0 || !!onToggleSkill) && query !== null
     && !(menu.context === menuContext && menu.dismissed);
-  const activeOption = slashOpen && completions.length > 0 ? `${menuId}-${activeIndex}` : undefined;
+  const activeOption = slashOpen && options.length > 0 ? `${menuId}-${activeIndex}` : undefined;
   const dismissMenu = () => setMenu({ context: menuContext, index: activeIndex, dismissed: true });
   const pick = (name: string) => {
     if (sending || running || (!chosenSkills.includes(name) && chosenSkills.length >= MAX_SKILLS_PER_MESSAGE)) return;
@@ -188,6 +217,20 @@ export function Composer({
     onChange("");
     box.current?.focus();
   };
+  // A command runs and leaves the box empty; what it opens (a dialog, a panel) takes it from there.
+  const choose = (option: SlashOption<SkillSummary>) => {
+    if (option.kind === "skill") return pick(option.skill.name);
+    onChange("");
+    commands[option.command.id]?.();
+  };
+  // Nothing matches: say why (the skill limit, no skills at all, or no such name).
+  const noMatch = onToggleSkill && chosenSkills.length >= MAX_SKILLS_PER_MESSAGE && enabledSkills.some((s) => !chosenSkills.includes(s.name) && s.name.startsWith(query ?? ""))
+    ? t("composer.skillsLimitReached", { max: MAX_SKILLS_PER_MESSAGE })
+    : commandIds.length === 0 && enabledSkills.length === 0
+      ? t("composer.noEnabledSkills")
+      : t("composer.slash.noMatch", { query: query ?? "" });
+  const commandOptions = options.flatMap((option, index) => (option.kind === "command" ? [{ option, index }] : []));
+  const skillOptions = options.flatMap((option, index) => (option.kind === "skill" ? [{ option, index }] : []));
 
   useEffect(() => {
     if (!focusRequested) return;
@@ -226,11 +269,17 @@ export function Composer({
   }, []);
 
   const startRecording = async () => {
+    setDictationError(null);
+    if (dictationOff) { setDictationError("composer.mic.unavailable"); return; }
+    if (!canRecord()) { setDictationError("composer.mic.insecure"); return; }
+    let stream: MediaStream;
     try {
-      if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-        return;
-      }
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      setDictationError(micProblem(err));
+      return;
+    }
+    try {
       audioChunksRef.current = [];
       const mimeType = typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
         ? "audio/webm;codecs=opus"
@@ -269,8 +318,12 @@ export function Composer({
             onChange(current.trim() ? `${current.trim()} ${text}` : text);
           }
         } catch (err) {
-          console.error("Dictation failed:", err);
-          setDictationError(t("chatPage.dictationFailed"));
+          const problem = dictationProblem(err);
+          if (problem === "composer.mic.unavailable") {
+            dictationMissing = true;
+            setDictationOff(true);
+          }
+          setDictationError(problem);
         } finally {
           setTranscribing(false);
           setRecording(false);
@@ -284,8 +337,9 @@ export function Composer({
       recordTimerRef.current = window.setInterval(() => {
         setRecordSeconds((sec) => sec + 1);
       }, 1000);
-    } catch (err) {
-      console.error("Failed to access microphone:", err);
+    } catch {
+      stream.getTracks().forEach((track) => track.stop());
+      setDictationError("chatPage.dictationFailed");
       setRecording(false);
     }
   };
@@ -330,7 +384,6 @@ export function Composer({
       : shown === "working" && workingMode === "queue" ? t("composer.queuePlaceholder")
       : placeholder ?? t("composer.placeholder"));
   const sendTitle = sending ? t("composer.sending") : canSend ? (shown === "waiting" && workingMode === "queue" ? t("composer.queueHint") : shown === "waiting" && workingMode === "steer" ? t("composer.steerHint") : t("composer.sendHint")) : (blockedReason ?? t("composer.enterMessageHint"));
-  const carriesFiles = (types: readonly string[]) => types.includes("Files");
 
   // The pieces of the box, laid out below as one row (a phone) or as the text over a bar.
   const textarea = (
@@ -346,8 +399,8 @@ export function Composer({
         setMenu({ context: "", index: 0, dismissed: false });
       }}
       onBlur={() => { setFocused(false); dismissMenu(); }}
-      aria-autocomplete={onToggleSkill ? "list" : undefined}
-      aria-haspopup={onToggleSkill ? "listbox" : undefined}
+      aria-autocomplete={commandIds.length > 0 || onToggleSkill ? "list" : undefined}
+      aria-haspopup={commandIds.length > 0 || onToggleSkill ? "listbox" : undefined}
       aria-controls={activeOption ? menuId : undefined}
       aria-activedescendant={activeOption}
       onPaste={(e) => {
@@ -369,17 +422,17 @@ export function Composer({
       }}
       onKeyDown={(e) => {
         if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
-        if (slashOpen && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && completions.length > 0) {
+        if (slashOpen && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && options.length > 0) {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") {
             e.preventDefault();
-            const index = (activeIndex + (e.key === "ArrowDown" ? 1 : -1) + completions.length) % completions.length;
+            const index = (activeIndex + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
             setMenu({ context: menuContext, index, dismissed: false });
             document.getElementById(`${menuId}-${index}`)?.scrollIntoView({ block: "nearest" });
             return;
           }
           if (e.key === "Enter" || e.key === "Tab") {
             e.preventDefault();
-            pick(completions[activeIndex].name);
+            choose(options[activeIndex]);
             return;
           }
         }
@@ -400,7 +453,7 @@ export function Composer({
       aria-label={t("composer.label")}
       className={cn(
         // 16 px below sm, or a phone zooms the page when the box takes focus.
-        "block w-full max-h-52 min-h-11 resize-none bg-transparent text-[16px] text-ink outline-none [scrollbar-width:none] placeholder:text-faint focus-visible:outline-none sm:text-body [&::-webkit-scrollbar]:hidden",
+        "block w-full max-h-52 min-h-11 resize-none bg-transparent text-lead text-ink outline-none [scrollbar-width:none] placeholder:text-faint focus-visible:outline-none sm:text-body [&::-webkit-scrollbar]:hidden",
         phone ? "px-1 py-2.5 leading-6" : "p-0",
       )}
     />
@@ -467,51 +520,54 @@ export function Composer({
       )}
     </>
   );
+  const recordTime = `${Math.floor(recordSeconds / 60)}:${String(recordSeconds % 60).padStart(2, "0")}`;
   const micControl = (
     recording ? (
-      <div className="flex items-center gap-2 rounded-full border border-danger/40 bg-danger/10 px-3 py-1 text-xs font-medium text-danger animate-pulse">
-        <span className="size-2 rounded-full bg-danger animate-ping" />
-        <span>
-          {Math.floor(recordSeconds / 60)}:{String(recordSeconds % 60).padStart(2, "0")}
-        </span>
+      // Recording: a red dot (it breathes only with motion on), the time, then Done and Cancel.
+      <div title={t("composer.mic.recording", { time: recordTime })} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-danger-bg pl-3 pr-1 text-xs font-medium text-danger-on touch:h-11">
+        <span aria-hidden="true" className="size-2 rounded-full bg-danger motion-safe:animate-pulse" />
+        <span className="tabular-nums">{recordTime}</span>
         <button
           type="button"
           onClick={stopRecording}
-          className="ml-1 inline-flex size-5 items-center justify-center rounded-full bg-danger-fill text-white hover:opacity-90 cursor-pointer"
+          className="ml-0.5 inline-flex size-7 cursor-pointer items-center justify-center rounded-full bg-danger-fill text-white press hover:brightness-110"
           title={t("chatPage.finishDictation")}
           aria-label={t("chatPage.finishDictation")}
         >
-          <Check size={12} />
+          <Check size={14} strokeWidth={2} aria-hidden="true" />
         </button>
         <button
           type="button"
           onClick={cancelRecording}
-          className="inline-flex size-5 items-center justify-center rounded-full bg-danger/20 text-danger hover:bg-danger/30 cursor-pointer"
+          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-danger-on press hover:bg-danger/15"
           title={t("chatPage.cancelDictation")}
           aria-label={t("chatPage.cancelDictation")}
         >
-          <X size={12} />
+          <X size={14} strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
     ) : transcribing ? (
-      <div className="flex items-center gap-2 rounded-full border border-line bg-raised px-3 py-1.5 text-xs text-muted shadow-xs">
-        <Loader2 size={13} className="animate-spin text-accent-text" />
+      <div className="flex h-9 shrink-0 items-center gap-2 rounded-full bg-inset px-3 text-xs text-muted touch:h-11">
+        <Spinner size={13} label="" className="text-accent-text" />
         <span>{t("chatPage.transcribing")}</span>
       </div>
     ) : (
       !running && (
-        <Tooltip content={t("chatPage.dictateHint")}>
+        // The server has no dictation: the microphone stays (so the reason can be found again) but is
+        // struck through, and pressing it says why instead of recording.
+        <Tooltip content={dictationOff ? t("composer.mic.unavailable") : t("chatPage.dictateHint")}>
           <button
             type="button"
             onClick={startRecording}
             disabled={sending}
-            aria-label={t("chatPage.dictate")}
+            aria-label={dictationOff ? t("composer.mic.unavailable") : t("chatPage.dictate")}
             className={cn(
-              "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition-colors duration-(--dur-fast) not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint touch:size-11",
+              "inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-field transition-colors duration-(--dur-fast) not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint touch:size-11",
+              dictationOff ? "text-faint" : "text-muted",
               phone && "size-11",
             )}
           >
-            <Mic size={16} aria-hidden="true" />
+            {dictationOff ? <MicOff size={phone ? 20 : 16} strokeWidth={1.7} aria-hidden="true" /> : <Mic size={phone ? 20 : 16} strokeWidth={1.7} aria-hidden="true" />}
           </button>
         </Tooltip>
       )
@@ -601,25 +657,63 @@ export function Composer({
   );
 
   return (
-    <div
-      className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]"
-      onDragOver={(e) => {
-        if (!onAddFiles || !carriesFiles(Array.from(e.dataTransfer.types))) return;
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        if (!onAddFiles || !carriesFiles(Array.from(e.dataTransfer.types))) return;
-        e.preventDefault();
-        setDragging(false);
-        onAddFiles(Array.from(e.dataTransfer.files));
-      }}
-    >
-      <div className="mx-auto max-w-[712px]">
+    <div className="shrink-0 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-2 sm:px-6 sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+      {/* The transcript's column (./column.ts), so the box, the docked card and the text line up. */}
+      <div className={COLUMN_CONTENT}>
         {above}
         {error && <p role="alert" className="mb-2 text-sm text-danger">{error}</p>}
         {attachNotice && <p role="status" className="mb-2 text-sm text-warning">{attachNotice}</p>}
+        <div className="relative">
+        {/* The slash list floats above the box (glass, like the app's menus): the commands this chat
+            can run now, then the skills, each group named; Up and Down move, Enter or Tab chooses,
+            Escape closes. The text box keeps focus throughout (aria-activedescendant). */}
+        {slashOpen && options.length > 0 && (
+          <div
+            id={menuId}
+            role="listbox"
+            aria-label={t("composer.slash.label")}
+            className="absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-[min(20rem,45dvh)] animate-pop-in flex-col gap-0.5 overflow-y-auto rounded-card glass-strong p-1.5 text-ink"
+          >
+            {[
+              { key: "commands", label: t("composer.slash.commands"), rows: commandOptions },
+              { key: "skills", label: t("composer.skills"), rows: skillOptions },
+            ].filter((group) => group.rows.length > 0).map((group, groupIndex, groups) => (
+              <div key={group.key} role="group" aria-label={group.label} className={cn("flex flex-col gap-0.5", groupIndex > 0 && "mt-1 border-t border-line pt-1.5")}>
+                {groups.length > 1 && <p role="presentation" className="px-2 pb-0.5 pt-1 text-2xs font-medium uppercase tracking-[0.06em] text-faint">{group.label}</p>}
+                {group.rows.map(({ option, index }) => {
+                  const Icon = option.kind === "command" ? COMMAND_ICONS[option.command.id] : Sparkles;
+                  const active = index === activeIndex;
+                  return (
+                    <button
+                      key={`${option.kind}:${optionName(option)}`}
+                      id={`${menuId}-${index}`}
+                      type="button"
+                      role="option"
+                      aria-selected={active}
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setMenu({ context: menuContext, index, dismissed: false })}
+                      onClick={() => choose(option)}
+                      className={cn("flex w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left touch:py-2.5", active ? SELECTED_OPTION : "hover:bg-hover")}
+                    >
+                      <span aria-hidden="true" className={cn("grid size-7 shrink-0 place-items-center rounded-field", active ? "bg-raised text-accent-text shadow-1" : "bg-inset text-muted")}>
+                        <Icon size={15} strokeWidth={1.7} />
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className={cn("truncate font-mono text-label font-medium", !active && "text-ink")}>/{optionName(option)}</span>
+                        <span className="truncate text-xs text-muted">{option.kind === "command" ? t(option.command.label) : option.skill.description}</span>
+                      </span>
+                      {active && <kbd aria-hidden="true" className="hidden shrink-0 rounded-xs border border-line bg-raised px-1.5 font-sans text-2xs text-muted sm:inline">↵</kbd>}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
+        {slashOpen && options.length === 0 && (
+          <p role="status" className="absolute inset-x-0 bottom-full z-20 mb-2 rounded-card glass-strong px-3 py-2.5 text-xs text-muted">{noMatch}</p>
+        )}
         <div
           className={cn(
             // A floating panel in the glass material (glass-strong: the hint and the chips are small
@@ -629,8 +723,7 @@ export function Composer({
             // would be redone at every caret blink). The focus ring is the accent and adds to the
             // glass edge. The skill lists, chips and the transcribing chip inside stay solid.
             "flex flex-col glass-strong glass-solid transition-shadow duration-(--dur-fast) focus-within:ring-2 focus-within:ring-accent/40",
-            phone ? "gap-1 rounded-[28px] p-1" : "gap-2 rounded-chat px-3.5 py-3",
-            dragging && "ring-2 ring-accent bg-accent-bg",
+            phone ? "gap-1 rounded-chat p-1" : "gap-2 rounded-chat px-3.5 py-3",
           )}
         >
           {/* What the next message carries and the skill menus; on a phone, inset from the pill edge. */}
@@ -689,32 +782,6 @@ export function Composer({
                 ))}
               </ul>
             )}
-            {slashOpen && completions.length > 0 && (
-              <ul id={menuId} role="listbox" aria-label={t("composer.skills")} className="max-h-48 overflow-y-auto rounded-field border border-line bg-raised text-sm shadow-md">
-                {completions.map((s, i) => (
-                  <li key={s.name} role="presentation">
-                    <button id={`${menuId}-${i}`} type="button" role="option" aria-selected={i === activeIndex}
-                      tabIndex={-1}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onMouseEnter={() => setMenu({ context: menuContext, index: i, dismissed: false })}
-                      onClick={() => pick(s.name)}
-                      className={cn("flex w-full min-w-0 cursor-pointer flex-col px-3 py-1.5 text-left hover:bg-hover", i === activeIndex && "bg-hover")}>
-                      <span className="font-mono text-xs">/{s.name}</span>
-                      <span className="truncate text-xs text-muted">{s.description}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            {slashOpen && completions.length === 0 && (
-              <p role="status" className="py-1 text-xs text-muted">
-                {chosenSkills.length >= MAX_SKILLS_PER_MESSAGE
-                  ? t("composer.skillsLimitReached", { max: MAX_SKILLS_PER_MESSAGE })
-                  : enabledSkills.length === 0
-                    ? t("composer.noEnabledSkills")
-                    : t("composer.noMatchingSkills")}
-              </p>
-            )}
             {pickerOpen && onToggleSkill && (
               <div role="group" aria-label={t("composer.pickSkillsButton")} className="max-h-48 overflow-y-auto rounded-field border border-line bg-raised text-sm shadow-md">
                 {enabledSkills.length === 0 ? (
@@ -744,7 +811,6 @@ export function Composer({
                 <X size={12} aria-hidden="true" />
               </button>
             )}
-            {dragging && <p className="text-xs text-accent-text">{t("composer.dropAttach")}</p>}
           </div>
 
           {phone ? (
@@ -769,7 +835,9 @@ export function Composer({
                       <X size={12} aria-hidden="true" />
                     </button>
                   )}
-                  {onToggleSkill && !pickerOpen && <span className="hidden truncate text-small text-faint sm:inline">{t("composer.skillsHint")}</span>}
+                  {(commandIds.length > 0 || onToggleSkill) && !pickerOpen && (
+                    <span className="hidden truncate text-small text-faint sm:inline">{t(commandIds.length > 0 ? "composer.slash.hint" : "composer.skillsHint")}</span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -793,13 +861,23 @@ export function Composer({
             </>
           )}
         </div>
+        </div>
         {blockedAction && blockedReason && (
           <div className="mt-2 px-3">
             {/* Secondary: the one primary action in view stays the box's own Send (or the card's). */}
             <Button size="sm" onClick={blockedAction.onClick}>{blockedAction.label}</Button>
           </div>
         )}
-        {dictationError && <p role="alert" className="mt-1.5 px-3 text-xs text-muted">{dictationError}</p>}
+        {dictationError && (
+          // Why voice typing did not start or finish, in words; closes with its own button.
+          <p role="alert" className="mt-2 flex items-start gap-2 px-3 text-xs text-muted">
+            <MicOff size={14} strokeWidth={1.7} aria-hidden="true" className="mt-0.5 shrink-0 text-faint" />
+            <span className="min-w-0 flex-1">{t(dictationError)}</span>
+            <button type="button" onClick={() => setDictationError(null)} aria-label={t("common.close")} title={t("common.close")} className="-my-0.5 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-full text-faint hover:bg-hover hover:text-ink touch:size-8">
+              <X size={12} aria-hidden="true" />
+            </button>
+          </p>
+        )}
         {blockedReason && value.trim() !== "" && <p className="mt-1.5 px-3 text-xs text-muted">{blockedReason}</p>}
       </div>
     </div>

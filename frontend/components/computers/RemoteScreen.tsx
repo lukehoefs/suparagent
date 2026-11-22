@@ -2,9 +2,10 @@
 
 // Pieces every cloud computer view shares: the status pill, the neutral placeholder, and the
 // screen itself (the live view when there is one, else the last picture or the placeholder).
-import { Monitor } from "lucide-react";
-import type { CSSProperties, ReactNode } from "react";
+import { Monitor, WifiOff } from "lucide-react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { secondsUntil } from "@/lib/live-retry";
 import { pictureKey, remoteComputerStatus, remoteStateKey, type RemoteComputer, type RemoteComputerState } from "@/lib/remote-computers";
 import { useT } from "@/lib/use-i18n";
 import { Button } from "@/components/ui/Button";
@@ -34,10 +35,24 @@ export function ScreenPlaceholder({ state, children }: { state: RemoteComputerSt
 
 type Viewer = ReturnType<typeof useRemoteViewer>;
 
-// The live view inside `className`'s box: the canvas fills it (letterboxed), and while it is not
-// showing a picture a small floating note says so (and why, when the backend said). In control the
-// canvas keeps its focus and every key while the stream reconnects, so typing meant for the desktop
-// never lands on the page. Without a live view: `picture` or the placeholder.
+// Seconds until `at`, ticking once a second while there is a time to count to.
+function useCountdown(at: number | null): number | null {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (at === null) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [at]);
+  return at === null ? null : secondsUntil(at, now);
+}
+
+// The live view inside `className`'s box: the canvas fills it (letterboxed). Until it shows a
+// picture (connecting, reconnecting, dropped), `picture` (the last one kept: lib/screen-cache.ts)
+// stands in under it, with a quiet chip in a corner saying what is happening: "Connecting…",
+// "Reconnecting…", or that it dropped with the countdown to the next automatic try and Try now. With
+// no picture to show, the same words sit in a small card on black, with the hint and Reconnect. In
+// control the canvas keeps its focus and every key while the stream reconnects, so typing meant for
+// the desktop never lands on the page. Without a live view: `picture` or the placeholder.
 export function RemoteScreen({
   computer,
   viewer,
@@ -61,6 +76,8 @@ export function RemoteScreen({
   style?: CSSProperties;
 }) {
   const t = useT();
+  // Counting down to the next automatic try of a dropped view (a hook, so before any early return).
+  const seconds = useCountdown(viewer.status === "failed" || viewer.status === "lost" ? viewer.retryAt : null);
   const still = picture ? (
     // A local object URL (the bytes sit behind the session), so next/image has nothing to optimise.
     // eslint-disable-next-line @next/next/no-img-element
@@ -75,38 +92,65 @@ export function RemoteScreen({
     );
   }
   const broken = viewer.status === "failed" || viewer.status === "lost";
+  const live = viewer.status === "live";
+  // The last picture shows until the live view has one of its own (a paused, hidden view keeps it too).
+  const standIn = !live && still !== null;
   // A specific reason says what to do; otherwise (or for a stream that did not open, whose own words
   // name the gateway) one plain line says what to check.
   const reason = viewer.reason && viewer.reason !== "computers.error.streamFailed" ? viewer.reason : null;
+  const headline = broken
+    ? t(viewer.status === "lost" ? "liveComputer.dropped" : "liveComputer.unavailable")
+    : viewer.reconnecting ? t("liveComputer.reconnecting") : t("computers.live.connecting");
+  // Dropped: the next automatic try ("Trying again in 8 s"), or, once those are used up, why.
+  const detail = broken ? (seconds !== null ? t("liveComputer.retryIn", { seconds }) : t(reason ?? "polishStates.live.hint")) : null;
+  const again = broken ? (
+    <Button size="sm" onClick={viewer.reconnect}>{seconds !== null ? t("liveComputer.tryNow") : t("computers.live.reconnect")}</Button>
+  ) : null;
   return (
     <div className={cn("relative overflow-hidden rounded-field border border-line bg-black", className)} style={style}>
-      {broken && still}
+      {standIn && still}
       <RfbCanvas
         canvasRef={viewer.canvasRef}
         client={viewer.client}
         interactive={interactive}
-        sending={viewer.status === "live"}
+        sending={live}
         label={label}
-        className={cn("absolute inset-0 h-full w-full", broken && still && "invisible")}
+        className={cn("absolute inset-0 h-full w-full", standIn && "invisible")}
       />
-      {viewer.status !== "live" && (
+      {!live && viewer.status !== "idle" && (standIn ? (
+        // Over the last picture: a chip in the bottom corner, so the picture itself stays readable.
+        <div className="pointer-events-none absolute inset-x-2 bottom-2 flex justify-start">
+          <div role="status" className={cn("pointer-events-auto flex min-w-0 max-w-full animate-fade-in items-center gap-2 rounded-card py-1.5 pl-2.5 pr-1.5 text-xs text-ink", glass ? "glass-strong" : "bg-raised shadow-float")}>
+            {broken ? <WifiOff size={14} strokeWidth={1.7} aria-hidden="true" className="shrink-0 text-muted" /> : <Spinner size={13} label="" className="shrink-0 text-muted" />}
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate font-medium">{headline}</span>
+              {detail && <span className="truncate text-muted" title={t(reason ?? "polishStates.live.hint")}>{detail}</span>}
+            </span>
+            {again ?? <span className="w-1" aria-hidden="true" />}
+          </div>
+        </div>
+      ) : (
         <div className="absolute inset-0 flex items-center justify-center p-3">
           <div role="status" className={cn("flex max-w-full flex-col items-center gap-2 rounded-card px-4 py-3 text-center text-small text-ink", glass ? "glass-strong" : "bg-raised shadow-float")}>
             {broken ? (
               <>
-                <span className="font-medium">{t(viewer.status === "lost" ? "polishStates.live.lost" : "polishStates.live.failed")}</span>
+                <span className="inline-flex items-center gap-2 font-medium">
+                  <WifiOff size={15} strokeWidth={1.7} aria-hidden="true" className="shrink-0 text-muted" />
+                  {headline}
+                </span>
+                {seconds !== null && <span className="text-muted">{t("liveComputer.retryIn", { seconds })}</span>}
                 <span className="text-muted">{t(reason ?? "polishStates.live.hint")}</span>
-                <Button size="sm" onClick={viewer.reconnect}>{t("computers.live.reconnect")}</Button>
+                {again}
               </>
             ) : (
               <span className="inline-flex items-center gap-2">
                 <Spinner size={14} label="" />
-                {t("computers.live.connecting")}
+                {headline}
               </span>
             )}
           </div>
         </div>
-      )}
+      ))}
     </div>
   );
 }

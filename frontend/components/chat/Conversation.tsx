@@ -12,10 +12,11 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { useT } from "@/lib/use-i18n";
-import { useMediaQuery } from "@/lib/use-media-query";
+import { PHONE, useMediaQuery } from "@/lib/use-media-query";
 import { workingPhase } from "@/lib/working-status";
 import { agentRunStarts, awaitingCalls, dateDividerKeys, usageHomes } from "@/lib/chat-page";
 import { WorkingStatus } from "./WorkingStatus";
+import { COLUMN } from "./column";
 import {
   AgentByline,
   ApprovalCard,
@@ -37,7 +38,6 @@ import { RoutineChangeCard } from "./RoutineChangeCard";
 import { DelegationCard, AgentCreatedCard, TeamNoticeCard, TeamSetupCard } from "./TeamCards";
 
 const STICK_DISTANCE_PX = 80;
-const PHONE = "(max-width: 639px)";
 // A touch screen: no hover, so a slip of the thumb lands on a button with nothing to warn it.
 const TOUCH = "(hover: none), (pointer: coarse)";
 // How long a thumb's reply waits on a touch screen before it goes, with Undo in its toast.
@@ -316,7 +316,9 @@ export function Conversation({
           aria-live="off"
           aria-label={t("chat.conversation")}
           className={cn(
-            "mx-auto flex w-full max-w-[760px] flex-col gap-4 px-4 sm:px-6",
+            // The chat's one column (./column.ts): up to 65rem, prose at its 68ch measure inside it.
+            COLUMN,
+            "flex flex-col gap-4",
             underChrome ? "pb-6 pt-[calc(var(--chat-under)_+_1.5rem)]" : "py-6",
             empty && "min-h-full justify-center",
           )}
