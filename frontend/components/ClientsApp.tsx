@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink, Monitor, Plus, RotateCw, Smartphone, Tablet, Trash2, Users } from "lucide-react";
-import { api, type Agent, type ClientsResponse, type PortalClient } from "@/lib/api";
+import { Activity, Database, ExternalLink, Globe, Layers, Monitor, Plus, RotateCw, Smartphone, Tablet, Trash2, Users } from "lucide-react";
+import { api, type Agent, type ClientsResponse, type ClientSystem, type ClientSystemHost, type ClientSystemStatus, type PortalClient } from "@/lib/api";
 import { CLIENT_SWATCHES, swatchFor } from "@/lib/client-swatches";
 import { cn } from "@/lib/cn";
 import { LIST_IN, listIndex } from "@/lib/list-in";
@@ -21,14 +21,44 @@ const DEVICES: { id: Device; label: string; width: string; icon: typeof Monitor 
   { id: "tablet", label: "Tablet", width: "820px", icon: Tablet },
   { id: "phone", label: "Phone", width: "390px", icon: Smartphone },
 ];
-// A new client starts on one of the identity swatches (lib/client-swatches.ts), picked from its id.
+
+const HOSTS: { id: ClientSystemHost; label: string }[] = [
+  { id: "vercel", label: "Vercel" },
+  { id: "railway", label: "Railway" },
+  { id: "coolify", label: "Coolify" },
+  { id: "easypanel", label: "Easypanel" },
+  { id: "other", label: "Other" },
+];
+
+const STATUS_META: Record<ClientSystemStatus, { label: string; dot: string; tone: "success" | "warning" | "danger" | "neutral" }> = {
+  live: { label: "Live", dot: "bg-done", tone: "success" },
+  needs_signin: { label: "Needs sign-in", dot: "bg-waiting", tone: "warning" },
+  not_found: { label: "Not found", dot: "bg-denied", tone: "danger" },
+  on_hold: { label: "On hold", dot: "bg-faint", tone: "neutral" },
+  duplicate: { label: "Duplicate", dot: "bg-faint", tone: "neutral" },
+  unknown: { label: "Unchecked", dot: "bg-faint", tone: "neutral" },
+};
+
 const blank = (): PortalClient => {
   const id = Math.random().toString(16).slice(2, 14);
-  return { id, name: "New client", portal_path: "/", contact: "", notes: "", agent_ids: [], color: swatchFor(id) };
+  return { id, name: "New client", portal_path: "/", contact: "", notes: "", agent_ids: [], color: swatchFor(id), systems: [], sites: [] };
 };
+
+const blankSystem = (): ClientSystem => ({
+  id: Math.random().toString(16).slice(2, 14),
+  name: "New system",
+  url: "https://",
+  host: "vercel",
+  project_id: "",
+  repo: "",
+  notes: "",
+  status: "unknown",
+  http_status: null,
+});
+
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "?";
 
-// Clients: who has a branded portal, which agents work for them, and a live "client view" of that portal.
+// Clients: who has a branded portal, which agents work for them, their systems & sites, and a live "client view" of that portal.
 export function ClientsApp() {
   const [data, setData] = useState<ClientsResponse | null>(null);
   const [agents, setAgents] = useState<Agent[]>([]);
@@ -36,6 +66,8 @@ export function ClientsApp() {
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [seeding, setSeeding] = useState(false);
+  const [checking, setChecking] = useState(false);
   const toast = useToast();
 
   useEffect(() => {
@@ -64,6 +96,40 @@ export function ClientsApp() {
     }
   };
 
+  const seed = async () => {
+    setSeeding(true);
+    setError(null);
+    try {
+      const res = await api.seedClients();
+      setData(res);
+      setDraft(res.clients);
+      if (!selected && res.clients[0]) setSelected(res.clients[0].id);
+      toast("Client inventory imported.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not import inventory.");
+    } finally {
+      setSeeding(false);
+    }
+  };
+
+  const checkStatus = async () => {
+    setChecking(true);
+    setError(null);
+    try {
+      if (dirty) {
+        await api.saveClients(draft);
+      }
+      const res = await api.checkClientsStatus();
+      setData(res);
+      setDraft(res.clients);
+      toast("System status checked.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not check system status.");
+    } finally {
+      setChecking(false);
+    }
+  };
+
   const add = () => { const c = blank(); setDraft((list) => [...list, c]); setSelected(c.id); };
   const remove = (id: string) => {
     setDraft((list) => list.filter((c) => c.id !== id));
@@ -71,10 +137,16 @@ export function ClientsApp() {
   };
 
   return <div className="flex min-h-dvh flex-col">
-    <header className="flex h-12 shrink-0 items-center gap-4 border-b border-line px-4">
+    <header className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
       <Link href="/chat/" className="text-sm text-muted hover:underline">← Chat</Link>
       <h1 className="text-sm font-semibold">Clients</h1>
       <div className="ml-auto flex items-center gap-2">
+        <Button variant="ghost" size="sm" icon={<Database size={14} />} onClick={seed} loading={seeding}>
+          Import inventory
+        </Button>
+        <Button variant="ghost" size="sm" icon={<Activity size={14} />} onClick={checkStatus} loading={checking}>
+          Check status
+        </Button>
         {dirty && <span className="text-xs text-muted">Unsaved changes</span>}
         <Button variant="primary" size="sm" onClick={save} loading={saving} disabled={!dirty}>Save</Button>
       </div>
@@ -88,23 +160,33 @@ export function ClientsApp() {
             <Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={add}>Add</Button>
           </div>
           <ul className="space-y-0.5">
-            {draft.map((c, index) => (
-              <li key={c.id} className={LIST_IN} style={listIndex(index)}>
-                <button type="button" onClick={() => setSelected(c.id)}
-                  className={cn("press flex w-full items-center gap-2.5 rounded-field px-2 py-1.5 text-left text-sm", c.id === selected ? "bg-hover font-medium" : "hover:bg-hover/60")}>
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md text-2xs font-semibold text-white" style={{ background: c.color }}>{initials(c.name)}</span>
-                  <span className="min-w-0 flex-1 truncate">{c.name}</span>
-                  {c.agent_ids.length > 0 && <span className="text-xs text-muted">{c.agent_ids.length}</span>}
-                </button>
-              </li>
-            ))}
+            {draft.map((c, index) => {
+              const sysCount = (c.systems?.length ?? 0) + (c.sites?.length ?? 0);
+              return (
+                <li key={c.id} className={LIST_IN} style={listIndex(index)}>
+                  <button type="button" onClick={() => setSelected(c.id)}
+                    className={cn("press flex w-full items-center gap-2.5 rounded-field px-2 py-1.5 text-left text-sm", c.id === selected ? "bg-hover font-medium" : "hover:bg-hover/60")}>
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-md text-2xs font-semibold text-white" style={{ background: c.color }}>{initials(c.name)}</span>
+                    <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                    {sysCount > 0 ? (
+                      <span className="text-xs text-muted" title={`${c.systems?.length ?? 0} systems, ${c.sites?.length ?? 0} sites`}>{sysCount}</span>
+                    ) : c.agent_ids.length > 0 ? (
+                      <span className="text-xs text-muted">{c.agent_ids.length}</span>
+                    ) : null}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </aside>
         <main className="min-w-0">
           {!current ? (
             <div className="p-10"><EmptyState icon={<Users size={20} />} title="No client selected"
-              description="Add a client to give them a branded portal and see exactly what they see."
-              action={<Button variant="primary" icon={<Plus size={14} />} onClick={add}>Add a client</Button>} /></div>
+              description="Import your client inventory or add a client to manage their systems, sites, agents and branded portal."
+              action={<div className="flex gap-2">
+                <Button variant="primary" icon={<Database size={14} />} onClick={seed} loading={seeding}>Import inventory</Button>
+                <Button variant="ghost" icon={<Plus size={14} />} onClick={add}>Add a client</Button>
+              </div>} /></div>
           ) : (
             <ClientDetail key={current.id} client={current} agents={agents} origins={data!}
               onChange={(change) => patch(current.id, change)} onRemove={() => remove(current.id)} />
@@ -121,13 +203,32 @@ function ClientDetail({ client, agents, origins, onChange, onRemove }: {
 }) {
   const [device, setDevice] = useState<Device>("desktop");
   const [reload, setReload] = useState(0);
-  const [tab, setTab] = useState<"view" | "details">("view");
+  const [tab, setTab] = useState<"systems" | "view" | "details">("systems");
   const path = client.portal_path.startsWith("/") ? client.portal_path : "/";
   const previewUrl = `${origins.preview_origin}${path}`;
   const portalUrl = `${origins.portal_origin}${path}`;
   const width = DEVICES.find((d) => d.id === device)!.width;
+  const systems = client.systems ?? [];
+  const sites = client.sites ?? [];
+
   const toggleAgent = (id: number) =>
     onChange({ agent_ids: client.agent_ids.includes(id) ? client.agent_ids.filter((a) => a !== id) : [...client.agent_ids, id] });
+
+  const updateSystem = (kind: "systems" | "sites", itemId: string, change: Partial<ClientSystem>) => {
+    const list = kind === "systems" ? systems : sites;
+    onChange({ [kind]: list.map((item) => (item.id === itemId ? { ...item, ...change } : item)) });
+  };
+
+  const addSystem = (kind: "systems" | "sites") => {
+    const list = kind === "systems" ? systems : sites;
+    const item = { ...blankSystem(), name: kind === "systems" ? "New system" : "New site" };
+    onChange({ [kind]: [...list, item] });
+  };
+
+  const removeSystem = (kind: "systems" | "sites", itemId: string) => {
+    const list = kind === "systems" ? systems : sites;
+    onChange({ [kind]: list.filter((item) => item.id !== itemId) });
+  };
 
   return <div className="flex h-full flex-col">
     <div className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3">
@@ -137,16 +238,41 @@ function ClientDetail({ client, agents, origins, onChange, onRemove }: {
         <p className="truncate text-xs text-muted">{portalUrl}</p>
       </div>
       <div className="ml-auto inline-flex rounded-field border border-line p-0.5 text-sm" role="tablist">
-        {(["view", "details"] as const).map((id) => (
+        {([
+          { id: "systems", label: `Systems & sites (${systems.length + sites.length})` },
+          { id: "view", label: "Client view" },
+          { id: "details", label: "Details" },
+        ] as const).map(({ id, label }) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
             className={cn("rounded-lg px-3 py-1 transition-colors duration-(--dur-fast)", tab === id ? "bg-ink text-surface" : "text-muted hover:text-ink")}>
-            {id === "view" ? "Client view" : "Details"}
+            {label}
           </button>
         ))}
       </div>
     </div>
 
-    {tab === "view" ? (
+    {tab === "systems" ? (
+      <div className="mx-auto w-full max-w-4xl space-y-6 px-5 py-6">
+        <SystemSection
+          title="Systems"
+          subtitle="CRMs, dashboards, portals and internal apps connected to this client’s agents."
+          icon={<Layers size={16} />}
+          items={systems}
+          onAdd={() => addSystem("systems")}
+          onUpdate={(id, change) => updateSystem("systems", id, change)}
+          onRemove={(id) => removeSystem("systems", id)}
+        />
+        <SystemSection
+          title="Marketing sites"
+          subtitle="Public websites monitored for uptime and deployment status (read-only)."
+          icon={<Globe size={16} />}
+          items={sites}
+          onAdd={() => addSystem("sites")}
+          onUpdate={(id, change) => updateSystem("sites", id, change)}
+          onRemove={(id) => removeSystem("sites", id)}
+        />
+      </div>
+    ) : tab === "view" ? (
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-2 px-5 py-2.5">
           <Badge tone="neutral">Signed in as the preview account</Badge>
@@ -209,4 +335,97 @@ function ClientDetail({ client, agents, origins, onChange, onRemove }: {
       </div>
     )}
   </div>;
+}
+
+function SystemSection({ title, subtitle, icon, items, onAdd, onUpdate, onRemove }: {
+  title: string; subtitle: string; icon: React.ReactNode; items: ClientSystem[];
+  onAdd: () => void; onUpdate: (id: string, change: Partial<ClientSystem>) => void; onRemove: (id: string) => void;
+}) {
+  return <section className="space-y-3">
+    <div className="flex items-center justify-between">
+      <div className="space-y-0.5">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          {icon}
+          <span>{title}</span>
+          <span className="text-xs font-normal text-muted">({items.length})</span>
+        </div>
+        <p className="text-xs text-muted">{subtitle}</p>
+      </div>
+      <Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={onAdd}>Add</Button>
+    </div>
+    {items.length === 0 ? (
+      <div className="rounded-card border border-line bg-surface px-4 py-6 text-center text-xs text-muted">
+        None registered yet. Click Add or Import inventory in the top bar.
+      </div>
+    ) : (
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+        {items.map((item) => {
+          const meta = STATUS_META[item.status] ?? STATUS_META.unknown;
+          return (
+            <div key={item.id} className="flex flex-col justify-between gap-3 rounded-card border border-line bg-surface p-4">
+              <div className="space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <Input
+                    value={item.name}
+                    maxLength={120}
+                    aria-label="System name"
+                    onChange={(e) => onUpdate(item.id, { name: e.target.value })}
+                    className="h-8 text-sm font-semibold"
+                  />
+                  <Badge tone={meta.tone}>
+                    <span className={cn("mr-1.5 inline-block size-2 rounded-full", meta.dot)} />
+                    {meta.label}
+                  </Badge>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Input
+                    value={item.url}
+                    maxLength={500}
+                    placeholder="https://app.example.com"
+                    aria-label="System URL"
+                    onChange={(e) => onUpdate(item.id, { url: e.target.value })}
+                    className="h-8 flex-1 text-xs"
+                  />
+                  {item.url && (
+                    <a
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-field border border-line px-2.5 text-xs text-accent-text hover:bg-hover"
+                    >
+                      Open <ExternalLink size={12} />
+                    </a>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <select
+                    value={item.host}
+                    aria-label="Host platform"
+                    onChange={(e) => onUpdate(item.id, { host: e.target.value as ClientSystemHost })}
+                    className="h-8 rounded-field border border-line bg-surface px-2 text-xs text-ink"
+                  >
+                    {HOSTS.map((h) => <option key={h.id} value={h.id}>{h.label}</option>)}
+                  </select>
+                  <select
+                    value={item.status}
+                    aria-label="System status"
+                    onChange={(e) => onUpdate(item.id, { status: e.target.value as ClientSystemStatus })}
+                    className="h-8 rounded-field border border-line bg-surface px-2 text-xs text-ink"
+                  >
+                    {Object.entries(STATUS_META).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="flex items-center justify-between border-t border-line pt-2 text-xs text-muted">
+                <span className="truncate font-mono text-2xs">{item.project_id || item.id}</span>
+                <button type="button" onClick={() => onRemove(item.id)} className="text-muted hover:text-denied">
+                  Remove
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    )}
+  </section>;
 }

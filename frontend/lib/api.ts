@@ -1202,6 +1202,21 @@ export type AppNotification = {
   created_at: string;
 };
 
+export type ClientSystemHost = "vercel" | "railway" | "coolify" | "easypanel" | "other";
+export type ClientSystemStatus = "live" | "needs_signin" | "not_found" | "on_hold" | "duplicate" | "unknown";
+
+export type ClientSystem = {
+  id: string;
+  name: string;
+  url: string;
+  host: ClientSystemHost;
+  project_id: string;
+  repo: string;
+  notes: string;
+  status: ClientSystemStatus;
+  http_status?: number | null;
+};
+
 export type PortalClient = {
   id: string;
   name: string;
@@ -1210,6 +1225,8 @@ export type PortalClient = {
   notes: string;
   agent_ids: number[];
   color: string;
+  systems?: ClientSystem[];
+  sites?: ClientSystem[];
 };
 
 export type ClientsResponse = { clients: PortalClient[]; portal_origin: string; preview_origin: string };
@@ -1933,6 +1950,10 @@ export const api = {
   getClients: () => request<ClientsResponse>("/clients"),
   saveClients: (clients: PortalClient[]) =>
     request<ClientsResponse>("/clients", { method: "PUT", body: JSON.stringify({ clients }) }),
+  seedClients: () =>
+    request<ClientsResponse>("/clients/seed", { method: "POST" }),
+  checkClientsStatus: () =>
+    request<ClientsResponse>("/clients/check-status", { method: "POST" }),
 
   listNotifications: (limit = 30) => request<AppNotification[]>(`/notifications?limit=${limit}`),
   unreadNotifications: () => request<{ unread: number }>("/notifications/unread-count"),

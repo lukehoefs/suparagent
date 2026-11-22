@@ -25,16 +25,39 @@ def test_empty_list_has_origins(api):
 
 def test_save_and_read_back(api, tmp_path):
     res = api.put("/api/v1/clients", json={"clients": [
-        {"name": "Sarasota", "portal_path": "https://portal.lthops.tech/w/sarasota?x=1", "agent_ids": [3]},
+        {
+            "name": "Sarasota",
+            "portal_path": "https://portal.lthops.tech/w/sarasota?x=1",
+            "agent_ids": [3],
+            "systems": [{"name": "Sarasota HQ", "url": "sarasota-landscaping-hq.vercel.app", "host": "vercel", "status": "needs_signin"}],
+            "sites": [{"name": "sarasotalandscaping.com", "url": "https://sarasotalandscaping.com", "host": "vercel", "status": "live"}],
+        },
         {"name": "PFNZ", "color": "nope"},
     ]})
     assert res.status_code == 200, res.text
     saved = api.get("/api/v1/clients").json()["clients"]
     assert [c["name"] for c in saved] == ["Sarasota", "PFNZ"]
     assert saved[0]["portal_path"] == "/w/sarasota?x=1"
+    assert saved[0]["systems"][0]["url"] == "https://sarasota-landscaping-hq.vercel.app"
+    assert saved[0]["sites"][0]["name"] == "sarasotalandscaping.com"
     assert saved[1]["portal_path"] == "/"
     assert saved[1]["color"] == "#4f46e5"
     assert (tmp_path / "clients.json").exists()
+
+
+def test_seed_populates_inventory(api):
+    res = api.post("/api/v1/clients/seed")
+    assert res.status_code == 200, res.text
+    clients = res.json()["clients"]
+    assert len(clients) >= 12
+    names = {c["name"] for c in clients}
+    assert "Prosper Manufacturing" in names
+    assert "Sarasota Landscaping" in names
+    assert "Private Fleet NZ" in names
+    total_systems = sum(len(c["systems"]) for c in clients)
+    total_sites = sum(len(c["sites"]) for c in clients)
+    assert total_systems >= 20
+    assert total_sites >= 15
 
 
 @pytest.mark.parametrize("path", ["https://evil.example/w/a", "//evil.example", "w/a", "javascript:alert(1)"])
