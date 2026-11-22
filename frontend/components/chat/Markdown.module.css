@@ -1,0 +1,28 @@
+/* The streaming caret at the end of an answer being typed (components/chat/Markdown.tsx `live`):
+   a 2 px bar in the accent (3:1 or more on every ground the chat sits on), at the end of the last
+   line rather than on a line of its own. It breathes softly while the answer streams; for people
+   who ask for less motion it stays still (and the global reduced-motion rule stops it too). */
+.caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.15em;
+  margin-left: 2px;
+  vertical-align: -0.2em;
+  border-radius: 1px;
+  background: var(--accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .caret {
+    animation: caret-breathe 1.1s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes caret-breathe {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.3;
+  }
+}

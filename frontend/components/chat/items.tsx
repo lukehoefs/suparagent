@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronRight, Copy, GitBranch, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, ChevronRight, Copy, GitBranch, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { ReactionKind } from "@/lib/reactions";
 import { Fragment, useState } from "react";
 import { isScreenInput } from "@/lib/approvals";
@@ -36,18 +36,16 @@ export { formatDateDivider, formatMessageTime };
 
 type Item<K extends TranscriptItem["kind"]> = Extract<TranscriptItem, { kind: K }>;
 
+// A change of day (design: "——— Today ———"): the day in small type between two hairlines.
 export function DateDivider({ ts }: { ts: string }) {
   const t = useT();
   const label = formatDateDivider(ts, t);
   if (!label) return null;
   return (
-    <div className="relative my-3 flex items-center justify-center select-none" role="separator" aria-label={label}>
-      <div className="absolute inset-0 flex items-center" aria-hidden="true">
-        <div className="w-full border-t border-line/60" />
-      </div>
-      <span className="relative rounded-full border border-line bg-surface px-2.5 py-0.5 text-small font-medium text-muted shadow-2xs">
-        {label}
-      </span>
+    <div className="my-2 flex select-none items-center gap-3" role="separator" aria-label={label}>
+      <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-line-strong/70" />
+      <span aria-hidden="true" className="shrink-0 text-2xs font-medium tracking-[0.01em] text-faint">{label}</span>
+      <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-line-strong/70" />
     </div>
   );
 }
@@ -64,9 +62,21 @@ export function AgentByline({ agent }: { agent: { id: number; name: string } }) 
   );
 }
 
-// The actions under or beside a message (copy, like, the time, the turn's usage): shown while the
-// message is hovered or has focus, and always on touch screens, which have no hover.
+// The actions under or beside a message (copy, like, retry, the time, the turn's usage): shown while
+// the message is hovered or has focus, and always on touch screens, which have no hover.
 const REVEAL = "opacity-0 transition-opacity duration-(--dur-fast) group-hover/msg:opacity-100 group-focus-within/msg:opacity-100 touch:opacity-100";
+
+// One quiet icon action in that row: 28 px (44 on touch), faint until pointed at.
+const ACTION = "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-field text-faint transition-colors duration-(--dur-fast) not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed touch:size-11";
+
+// A message's time, small and in tabular figures, with the full date and time on hover.
+function MessageTime({ ts, label }: { ts: string | null | undefined; label: string }) {
+  return (
+    <time dateTime={ts ?? undefined} title={ts ? new Date(ts).toLocaleString() : undefined} className="shrink-0 select-none whitespace-nowrap px-1 text-2xs tabular-nums text-faint">
+      {label}
+    </time>
+  );
+}
 
 // Below Tailwind's sm: the phone layout of the approval card (design: MobileChat.html).
 const PHONE = "(max-width: 639px)";
@@ -91,13 +101,9 @@ function CopyButton({ text, className }: { text: string; className?: string }) {
       onClick={copy}
       aria-label={label}
       title={label}
-      className={cn(
-        "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-muted transition-colors hover:bg-hover hover:text-ink touch:size-11",
-        copied && "opacity-100 text-success",
-        className,
-      )}
+      className={cn(ACTION, copied && "text-success", className)}
     >
-      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+      {copied ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.75} aria-hidden="true" />}
     </button>
   );
 }
@@ -154,15 +160,7 @@ export function UserMessage({
           their own under the bubble, right-aligned, so the bubble keeps its whole width. */}
       <div className="relative flex max-w-[calc(84%+2rem)] items-end gap-1 touch:flex-col touch:items-end sm:max-w-[calc(78%+2rem)]">
         <div className={cn("absolute bottom-1 right-full mr-1 flex shrink-0 items-center gap-0.5 touch:static touch:order-last touch:mb-0 touch:mr-0 touch:gap-2", REVEAL)}>
-          {timeStr && (
-            <time
-              dateTime={item.ts ?? undefined}
-              title={item.ts ? new Date(item.ts).toLocaleString() : undefined}
-              className="select-none whitespace-nowrap px-1 text-small font-normal text-faint"
-            >
-              {timeStr}
-            </time>
-          )}
+          {timeStr && <MessageTime ts={item.ts} label={timeStr} />}
           {item.text && <CopyButton text={item.text} />}
           {canBranch && (
             <button
@@ -170,14 +168,14 @@ export function UserMessage({
               onClick={() => { setDraft(item.text); setEditing(true); }}
               aria-label={t("branch.edit")}
               title={t("branch.edit")}
-              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition-colors hover:bg-hover hover:text-ink touch:size-11"
+              className={ACTION}
             >
-              <GitBranch size={14} aria-hidden="true" />
+              <GitBranch size={14} strokeWidth={1.75} aria-hidden="true" />
             </button>
           )}
         </div>
         {/* A hairline edge so the bubble holds its shape on the white page, not only its fill. */}
-        <p className="min-w-0 max-w-measure whitespace-pre-wrap break-words rounded-[20px] border border-bubble-line bg-bubble px-4 py-2.5 text-chat text-ink">
+        <p className="min-w-0 max-w-measure whitespace-pre-wrap break-words rounded-panel border border-bubble-line bg-bubble px-4 py-2.5 text-chat text-ink">
           {item.text}
         </p>
       </div>
@@ -202,9 +200,11 @@ export function AssistantMessage({
   threadId = null,
   workspacePath = null,
   usage = null,
+  onRetry,
 }: {
   text: string;
   incomplete?: boolean;
+  // Still being typed: a caret sits at the end of the last line and no actions show yet.
   live?: boolean;
   ts?: string | null;
   reaction?: ReactionKind | null;
@@ -214,19 +214,21 @@ export function AssistantMessage({
   workspacePath?: string | null;
   // What the engine reported this turn used ("1.2k in · 300 out · $0.01"), shown with the actions.
   usage?: string | null;
+  // The last answer: send the person's message again as a new turn (RetryButton).
+  onRetry?: RetryAction;
 }) {
   const t = useT();
   const timeStr = formatMessageTime(ts, t);
   return (
     <div className="group/msg relative max-w-full text-chat">
-      <Markdown text={text} threadId={live ? null : threadId} workspacePath={live ? null : workspacePath} />
-      {live && <span aria-hidden="true" className="animate-pulse text-muted motion-reduce:animate-none">▍</span>}
+      <Markdown text={text} threadId={live ? null : threadId} workspacePath={live ? null : workspacePath} live={live} />
       {!live && text && (
         // Laid over the gap below the answer, so the hidden row takes no room; in the flow on touch.
-        <div className={cn("absolute left-0 right-0 top-full -mt-1.5 -ml-1 flex h-7 min-w-0 items-center gap-1.5 touch:gap-2 touch:static touch:mt-1 touch:ml-0 touch:h-auto touch:flex-wrap", REVEAL)}>
+        <div className={cn("absolute left-0 right-0 top-full -mt-1.5 -ml-1 flex h-7 min-w-0 items-center gap-0.5 touch:gap-2 touch:static touch:mt-1 touch:ml-0 touch:h-auto touch:flex-wrap", REVEAL)}>
           <CopyButton text={text} />
+          {onRetry && <RetryButton action={onRetry} />}
           {onReact && (
-            <div className="flex items-center gap-1 touch:gap-2">
+            <div className="flex items-center gap-0.5 touch:gap-2">
               <button
                 type="button"
                 onClick={() => onReact("thumbs_up")}
@@ -234,14 +236,9 @@ export function AssistantMessage({
                 aria-label={t("chat.reaction.replyThumbsUp")}
                 aria-pressed={reaction === "thumbs_up"}
                 title={t("chat.reaction.replyThumbsUp")}
-                className={cn(
-                  "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-xs transition-colors touch:size-11",
-                  reaction === "thumbs_up"
-                    ? "bg-success/20 text-success font-medium"
-                    : "text-muted not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint"
-                )}
+                className={cn(ACTION, reaction === "thumbs_up" && "bg-success-bg text-success")}
               >
-                <ThumbsUp size={14} aria-hidden="true" className={reaction === "thumbs_up" ? "fill-current" : undefined} />
+                <ThumbsUp size={14} strokeWidth={1.75} aria-hidden="true" className={reaction === "thumbs_up" ? "fill-current" : undefined} />
               </button>
               <button
                 type="button"
@@ -250,28 +247,15 @@ export function AssistantMessage({
                 aria-label={t("chat.reaction.replyThumbsDown")}
                 aria-pressed={reaction === "thumbs_down"}
                 title={t("chat.reaction.replyThumbsDown")}
-                className={cn(
-                  "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-xs transition-colors touch:size-11",
-                  reaction === "thumbs_down"
-                    ? "bg-danger/20 text-danger font-medium"
-                    : "text-muted not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint"
-                )}
+                className={cn(ACTION, reaction === "thumbs_down" && "bg-danger-bg text-danger")}
               >
-                <ThumbsDown size={14} aria-hidden="true" className={reaction === "thumbs_down" ? "fill-current" : undefined} />
+                <ThumbsDown size={14} strokeWidth={1.75} aria-hidden="true" className={reaction === "thumbs_down" ? "fill-current" : undefined} />
               </button>
             </div>
           )}
-          {timeStr && (
-            <time
-              dateTime={ts ?? undefined}
-              title={ts ? new Date(ts).toLocaleString() : undefined}
-              className="shrink-0 select-none px-1 text-small font-normal text-faint"
-            >
-              {timeStr}
-            </time>
-          )}
+          {timeStr && <MessageTime ts={ts} label={timeStr} />}
           {usage && (
-            <span className="min-w-0 truncate text-small text-faint" title={t("chatPage.usageHint")}>
+            <span className="min-w-0 truncate text-2xs tabular-nums text-faint" title={t("chatPage.usageHint")}>
               {usage}
             </span>
           )}
@@ -546,22 +530,28 @@ export function TurnEnd({
   agentName,
   onOpenComputer,
   computersHref,
+  onRetry,
 }: {
   item: Item<"turn_end">;
   showUsage?: boolean;
   agentName?: string | null;
   onOpenComputer?: () => void;
   computersHref?: string;
+  // The last turn failed or was stopped: send the person's message again as a new turn.
+  onRetry?: RetryAction;
 }) {
   const t = useT();
   const usage = showUsage ? turnUsage(item) : null;
   const failed = item.status === "failed" ? failedTurnCopy(item.errorCode) : null;
   const ended = endedTurnKeys(item);
   const detail = item.error.trim();
-  const computerActions = failed?.openComputerPanel && (onOpenComputer || computersHref) ? (
+  const computer = failed?.openComputerPanel && (onOpenComputer || computersHref);
+  const actions = computer || onRetry ? (
     <>
-      {onOpenComputer && <Button onClick={onOpenComputer}>{t("chatPage.openComputerPanel")}</Button>}
-      {computersHref && <LinkButton href={computersHref} variant={onOpenComputer ? "ghost" : "secondary"}>{t("chatPage.openComputers")}</LinkButton>}
+      {/* Fixing the computer comes first when that is what failed; then asking again. */}
+      {computer && onOpenComputer && <Button onClick={onOpenComputer}>{t("chatPage.openComputerPanel")}</Button>}
+      {computer && computersHref && <LinkButton href={computersHref} variant={onOpenComputer ? "ghost" : "secondary"}>{t("chatPage.openComputers")}</LinkButton>}
+      {onRetry && <RetryButton action={onRetry} labelled variant={computer ? "ghost" : "secondary"} />}
     </>
   ) : undefined;
   return (
@@ -570,7 +560,7 @@ export function TurnEnd({
         <Banner
           tone="danger"
           title={t(failed.titleKey, { name: agentName || t("approval.yourAgent") })}
-          action={computerActions}
+          action={actions}
         >
           {(detail || failed.nextKey) && (
             <>
@@ -581,8 +571,9 @@ export function TurnEnd({
         </Banner>
       )}
       {ended && (
-        <div className="rounded-card border border-line px-3.5 py-2.5 text-sm text-muted">
+        <div className="flex flex-col items-start gap-2.5 rounded-card border border-line bg-raised px-4 py-3 text-sm text-muted shadow-1">
           <p className="whitespace-pre-wrap break-words">{ended.map((key) => t(key)).join(" ")}</p>
+          {onRetry && <RetryButton action={onRetry} labelled />}
         </div>
       )}
       {usage && (
@@ -591,6 +582,43 @@ export function TurnEnd({
         </p>
       )}
     </>
+  );
+}
+
+// ------------------------------------------------------------------------------------ retry
+// "Retry" sends the person's last message again (its text, its attachments and its skills) as a new
+// turn: the answer above stays, and the new one follows it. The label says so, so nobody expects the
+// old answer to be replaced. `busy` while the message is on its way.
+export type RetryAction = { run: () => void; busy: boolean };
+
+function RetryButton({ action, labelled = false, variant = "secondary" }: { action: RetryAction; labelled?: boolean; variant?: "secondary" | "ghost" }) {
+  const t = useT();
+  if (labelled) {
+    return (
+      <Button
+        variant={variant}
+        size="sm"
+        onClick={action.run}
+        loading={action.busy}
+        icon={<RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />}
+        title={t("transcript.retry.hint")}
+      >
+        {t("transcript.retry.label")}
+      </Button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={action.run}
+      disabled={action.busy}
+      aria-busy={action.busy}
+      aria-label={t("transcript.retry.short")}
+      title={t("transcript.retry.hint")}
+      className={ACTION}
+    >
+      <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" className={cn(action.busy && "motion-safe:animate-spin")} />
+    </button>
   );
 }
 

@@ -136,3 +136,26 @@ test("the announcer's words come from the translator when one is given", () => {
   assert.equal(announcement([other("turn_end", "e", { status: "failed" })], say).text, "transcript.announce.failed");
   assert.equal(announcement([other("assistant", "a", { text: "Hi" })], say).text, 'transcript.announce.replied{"text":"Hi"}');
 });
+
+test("retry asks the last turn again: on its end when it failed or stopped, else on its last answer", async () => {
+  const { retryPlan } = await import("./transcript-view.ts");
+  const turn = (id, status, answer = "Here.") => [
+    { kind: "user", key: `u${id}`, turnId: id, text: `ask ${id}`, attachments: [{ id: "a".repeat(32) }], skills: ["deck"] },
+    ...(answer ? [{ kind: "assistant", key: `a${id}`, turnId: id, text: answer }] : []),
+    ...(status ? [{ kind: "turn_end", key: `e${id}`, turnId: id, status }] : []),
+  ];
+  assert.deepEqual(retryPlan([...turn(1, "completed"), ...turn(2, "completed")]), {
+    turnId: 2, anchor: "a2", prompt: { text: "ask 2", attachmentIds: ["a".repeat(32)], skills: ["deck"] },
+  });
+  assert.equal(retryPlan(turn(3, "failed")).anchor, "e3");
+  assert.equal(retryPlan(turn(4, "cancelled", "partial")).anchor, "e4");
+  assert.equal(retryPlan(turn(5, "interrupted", "")).anchor, "e5");
+  // Still running, or a finished turn with no answer to hang it on: nothing to offer.
+  assert.equal(retryPlan(turn(6, null)), null);
+  assert.equal(retryPlan(turn(7, "completed", "")), null);
+  assert.equal(retryPlan([]), null);
+  // A steer in the same turn is not what is sent again; the opening message is.
+  const steered = [...turn(8, null), { kind: "user", key: "s8", turnId: 8, text: "also this" }, { kind: "turn_end", key: "e8", turnId: 8, status: "completed" }];
+  assert.equal(retryPlan(steered).prompt.text, "ask 8");
+  assert.equal(retryPlan(steered).anchor, "a8");
+});

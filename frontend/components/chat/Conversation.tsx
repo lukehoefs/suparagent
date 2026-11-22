@@ -4,9 +4,9 @@ import { ArrowDown, Plus } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { formatReactionReply, isLatestAssistantMessage, loadThreadReactions, saveThreadReaction, type ReactionKind, type ReactionsMap } from "@/lib/reactions";
-import type { ApprovalScope } from "@/lib/api";
+import { api, ApiError, type ApprovalScope } from "@/lib/api";
 import type { Transcript, TranscriptItem } from "@/lib/transcript";
-import { announcement, collapseSystemNoise, groupToolCalls, systemTurnRunning, withoutNoise } from "@/lib/transcript-view";
+import { announcement, collapseSystemNoise, groupToolCalls, retryPlan, systemTurnRunning, withoutNoise } from "@/lib/transcript-view";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -27,6 +27,7 @@ import {
   ToolGroup,
   type Remembered,
   TurnEnd,
+  type RetryAction,
   turnUsage,
   UserMessage,
 } from "./items";
@@ -227,6 +228,31 @@ export function Conversation({
   const systemRunning = systemTurnRunning(transcript.items, transcript.runningTurnId);
 
   const toast = useToast();
+
+  // Retry on the last turn (its failed or stopped end, else its last answer): the person's message,
+  // attachments and skills sent again as a new turn, through the same call as the message box. It
+  // shows only when a message could be sent now (`sendingReactionReplyDisabled` is false: nothing
+  // runs or waits, the engine is there, nothing is being sent), and once sent it stays hidden for
+  // that turn until the new one arrives, so it cannot be sent twice.
+  const plan = retryPlan(spoken);
+  const [retrySent, setRetrySent] = useState<{ thread: number; turn: number; busy: boolean } | null>(null);
+  const retryFor = retrySent && plan && retrySent.thread === threadId && retrySent.turn === plan.turnId ? retrySent : null;
+  const runRetry = async () => {
+    if (!plan || threadId === null || retryFor) return;
+    const sent = { thread: threadId, turn: plan.turnId };
+    setRetrySent({ ...sent, busy: true });
+    try {
+      await api.sendTurn(sent.thread, plan.prompt.text, plan.prompt.attachmentIds, plan.prompt.skills);
+      setRetrySent({ ...sent, busy: false });
+    } catch (err) {
+      setRetrySent(null);
+      toast(err instanceof ApiError && err.message ? err.message : t("transcript.retry.failed"), "danger");
+    }
+  };
+  const retryAction: RetryAction | undefined = plan && threadId !== null && (retryFor?.busy || (!retryFor && !sendingReactionReplyDisabled && answering === null))
+    ? { run: () => void runRetry(), busy: retryFor?.busy === true }
+    : undefined;
+  const retryOn = (key: string) => (plan?.anchor === key ? retryAction : undefined);
   const touch = useMediaQuery(TOUCH, false);
   // Thumbs waiting out their grace period, by message. Leaving the conversation drops them: a late
   // reply must never land in another one.
@@ -430,6 +456,7 @@ export function Conversation({
                       incomplete={item.incomplete}
                       ts={item.ts}
                       usage={usageFor.get(item.key) ?? null}
+                      onRetry={retryOn(item.key)}
                       reaction={reactions[item.key] ?? null}
                       onReact={canReplyToMessage ? (r) => { void handleReact(item.key, r); } : undefined}
                       disabled={answering !== null || sendingReactionReplyDisabled}
@@ -455,7 +482,7 @@ export function Conversation({
                   );
                   break;
                 case "turn_end":
-                  node = <TurnEnd key={item.key} item={item} agentName={agent?.name} showUsage={item.turnId === null || !homes.has(item.turnId)} onOpenComputer={onOpenComputer} computersHref={computersHref} />;
+                  node = <TurnEnd key={item.key} item={item} agentName={agent?.name} showUsage={item.turnId === null || !homes.has(item.turnId)} onOpenComputer={onOpenComputer} computersHref={computersHref} onRetry={retryOn(item.key)} />;
                   break;
               }
 

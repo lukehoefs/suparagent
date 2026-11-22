@@ -216,3 +216,50 @@ export function groupToolCalls<T extends Step>(items: readonly T[]): (T | ToolGr
   flush();
   return out;
 }
+
+// ------------------------------------------------------------------------------------- retry
+type RetryItem = { kind: string; key: string; turnId?: number | null; text?: string; attachments?: readonly { id: string }[]; skills?: readonly string[]; status?: string };
+
+export type RetryPlan = {
+  // The turn being asked again, and the item that carries the Retry action: the turn's end when it
+  // failed or was stopped, else its last written answer.
+  turnId: number;
+  anchor: string;
+  // What is sent again: the person's message as they sent it (not a later steer), its attachments
+  // by id and the skills they picked.
+  prompt: { text: string; attachmentIds: string[]; skills: string[] };
+};
+
+/** Retry for the conversation's last turn, once it has ended: null while it runs, when it has no
+ * message of the person's to send again, or when it ended with nothing to put the action on. Give
+ * it the items without the system noise, so a keep-alive is never the "last turn". */
+export function retryPlan(items: readonly RetryItem[]): RetryPlan | null {
+  let turnId: number | null = null;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item.kind === "user" && typeof item.turnId === "number") {
+      turnId = item.turnId;
+      break;
+    }
+  }
+  if (turnId === null) return null;
+  const prompt = items.find((item) => item.kind === "user" && item.turnId === turnId);
+  const text = prompt?.text ?? "";
+  if (!text.trim()) return null;
+  const end = items.find((item) => item.kind === "turn_end" && item.turnId === turnId);
+  if (!end) return null;
+  let anchor: string | null = null;
+  if (end.status === "failed" || end.status === "cancelled" || end.status === "interrupted") anchor = end.key;
+  else {
+    for (let i = items.length - 1; i >= 0 && anchor === null; i--) {
+      const item = items[i];
+      if (item.kind === "assistant" && item.turnId === turnId && item.text) anchor = item.key;
+    }
+  }
+  if (anchor === null) return null;
+  return {
+    turnId,
+    anchor,
+    prompt: { text, attachmentIds: (prompt?.attachments ?? []).map((file) => file.id), skills: [...(prompt?.skills ?? [])] },
+  };
+}

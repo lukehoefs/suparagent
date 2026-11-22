@@ -39,6 +39,15 @@ const en = {
   "transcript.tool.showAll": "Show all ({n} characters)",
   "transcript.approval.answer": "Answer",
   "transcript.approval.answerHint": "Go to the question above the message box",
+  "transcript.retry.label": "Retry",
+  "transcript.retry.short": "Retry as a new turn",
+  "transcript.retry.hint": "Sends your last message again as a new turn. The answer above stays.",
+  "transcript.retry.failed": "Could not send your message again.",
+  "transcript.code.copy": "Copy",
+  "transcript.code.copyLabel": "Copy code",
+  "transcript.code.plain": "Text",
+  "transcript.file.downloading": "Downloading…",
+  "transcript.file.downloadFailed": "Could not download this file.",
 } as const;
 type Keys = keyof typeof en;
 
@@ -75,6 +84,15 @@ const de: Record<Keys, string> = {
   "transcript.tool.showAll": "Alles zeigen ({n} Zeichen)",
   "transcript.approval.answer": "Antworten",
   "transcript.approval.answerHint": "Zur Frage über dem Nachrichtenfeld springen",
+  "transcript.retry.label": "Erneut senden",
+  "transcript.retry.short": "Als neue Runde erneut senden",
+  "transcript.retry.hint": "Sendet deine letzte Nachricht als neue Runde erneut. Die Antwort oben bleibt stehen.",
+  "transcript.retry.failed": "Deine Nachricht konnte nicht erneut gesendet werden.",
+  "transcript.code.copy": "Kopieren",
+  "transcript.code.copyLabel": "Code kopieren",
+  "transcript.code.plain": "Klartext",
+  "transcript.file.downloading": "Wird heruntergeladen…",
+  "transcript.file.downloadFailed": "Diese Datei konnte nicht heruntergeladen werden.",
 };
 
 const es: Record<Keys, string> = {
@@ -110,6 +128,15 @@ const es: Record<Keys, string> = {
   "transcript.tool.showAll": "Mostrar todo ({n} caracteres)",
   "transcript.approval.answer": "Responder",
   "transcript.approval.answerHint": "Ir a la pregunta encima del cuadro de mensaje",
+  "transcript.retry.label": "Reintentar",
+  "transcript.retry.short": "Reintentar como un turno nuevo",
+  "transcript.retry.hint": "Envía tu último mensaje otra vez como un turno nuevo. La respuesta de arriba se queda.",
+  "transcript.retry.failed": "No se pudo enviar tu mensaje otra vez.",
+  "transcript.code.copy": "Copiar",
+  "transcript.code.copyLabel": "Copiar código",
+  "transcript.code.plain": "Texto",
+  "transcript.file.downloading": "Descargando…",
+  "transcript.file.downloadFailed": "No se pudo descargar este archivo.",
 };
 
 const fr: Record<Keys, string> = {
@@ -145,6 +172,15 @@ const fr: Record<Keys, string> = {
   "transcript.tool.showAll": "Tout afficher ({n} caractères)",
   "transcript.approval.answer": "Répondre",
   "transcript.approval.answerHint": "Aller à la question au-dessus de la zone de message",
+  "transcript.retry.label": "Réessayer",
+  "transcript.retry.short": "Réessayer dans un nouveau tour",
+  "transcript.retry.hint": "Renvoie votre dernier message dans un nouveau tour. La réponse ci-dessus reste.",
+  "transcript.retry.failed": "Impossible de renvoyer votre message.",
+  "transcript.code.copy": "Copier",
+  "transcript.code.copyLabel": "Copier le code",
+  "transcript.code.plain": "Texte",
+  "transcript.file.downloading": "Téléchargement…",
+  "transcript.file.downloadFailed": "Impossible de télécharger ce fichier.",
 };
 
 const it: Record<Keys, string> = {
@@ -180,6 +216,15 @@ const it: Record<Keys, string> = {
   "transcript.tool.showAll": "Mostra tutto ({n} caratteri)",
   "transcript.approval.answer": "Rispondi",
   "transcript.approval.answerHint": "Vai alla domanda sopra la casella del messaggio",
+  "transcript.retry.label": "Riprova",
+  "transcript.retry.short": "Riprova come nuovo turno",
+  "transcript.retry.hint": "Invia di nuovo il tuo ultimo messaggio come nuovo turno. La risposta sopra resta.",
+  "transcript.retry.failed": "Impossibile inviare di nuovo il tuo messaggio.",
+  "transcript.code.copy": "Copia",
+  "transcript.code.copyLabel": "Copia il codice",
+  "transcript.code.plain": "Testo",
+  "transcript.file.downloading": "Download in corso…",
+  "transcript.file.downloadFailed": "Impossibile scaricare questo file.",
 };
 
 const ja: Record<Keys, string> = {
@@ -215,6 +260,15 @@ const ja: Record<Keys, string> = {
   "transcript.tool.showAll": "すべて表示（{n} 文字）",
   "transcript.approval.answer": "回答する",
   "transcript.approval.answerHint": "メッセージ欄の上の質問へ移動",
+  "transcript.retry.label": "再試行",
+  "transcript.retry.short": "新しいターンとして再試行",
+  "transcript.retry.hint": "最後のメッセージを新しいターンとしてもう一度送信します。上の回答は残ります。",
+  "transcript.retry.failed": "メッセージをもう一度送信できませんでした。",
+  "transcript.code.copy": "コピー",
+  "transcript.code.copyLabel": "コードをコピー",
+  "transcript.code.plain": "テキスト",
+  "transcript.file.downloading": "ダウンロード中…",
+  "transcript.file.downloadFailed": "このファイルをダウンロードできませんでした。",
 };
 
 const ko: Record<Keys, string> = {
@@ -250,6 +304,15 @@ const ko: Record<Keys, string> = {
   "transcript.tool.showAll": "모두 보기({n}자)",
   "transcript.approval.answer": "답하기",
   "transcript.approval.answerHint": "메시지 입력란 위의 질문으로 이동",
+  "transcript.retry.label": "다시 시도",
+  "transcript.retry.short": "새 차례로 다시 시도",
+  "transcript.retry.hint": "마지막 메시지를 새 차례로 다시 보냅니다. 위의 답변은 그대로 남습니다.",
+  "transcript.retry.failed": "메시지를 다시 보내지 못했습니다.",
+  "transcript.code.copy": "복사",
+  "transcript.code.copyLabel": "코드 복사",
+  "transcript.code.plain": "텍스트",
+  "transcript.file.downloading": "다운로드 중…",
+  "transcript.file.downloadFailed": "이 파일을 다운로드하지 못했습니다.",
 };
 
 const nl: Record<Keys, string> = {
@@ -285,6 +348,15 @@ const nl: Record<Keys, string> = {
   "transcript.tool.showAll": "Alles tonen ({n} tekens)",
   "transcript.approval.answer": "Beantwoorden",
   "transcript.approval.answerHint": "Naar de vraag boven het berichtvak gaan",
+  "transcript.retry.label": "Opnieuw proberen",
+  "transcript.retry.short": "Opnieuw proberen als nieuwe beurt",
+  "transcript.retry.hint": "Stuurt je laatste bericht opnieuw als nieuwe beurt. Het antwoord hierboven blijft staan.",
+  "transcript.retry.failed": "Je bericht kon niet opnieuw worden verstuurd.",
+  "transcript.code.copy": "Kopiëren",
+  "transcript.code.copyLabel": "Code kopiëren",
+  "transcript.code.plain": "Tekst",
+  "transcript.file.downloading": "Downloaden…",
+  "transcript.file.downloadFailed": "Dit bestand kon niet worden gedownload.",
 };
 
 const pl: Record<Keys, string> = {
@@ -320,6 +392,15 @@ const pl: Record<Keys, string> = {
   "transcript.tool.showAll": "Pokaż wszystko (znaki: {n})",
   "transcript.approval.answer": "Odpowiedz",
   "transcript.approval.answerHint": "Przejdź do pytania nad polem wiadomości",
+  "transcript.retry.label": "Ponów",
+  "transcript.retry.short": "Ponów jako nową turę",
+  "transcript.retry.hint": "Wysyła Twoją ostatnią wiadomość ponownie jako nową turę. Odpowiedź powyżej zostaje.",
+  "transcript.retry.failed": "Nie udało się ponownie wysłać wiadomości.",
+  "transcript.code.copy": "Kopiuj",
+  "transcript.code.copyLabel": "Kopiuj kod",
+  "transcript.code.plain": "Tekst",
+  "transcript.file.downloading": "Pobieranie…",
+  "transcript.file.downloadFailed": "Nie udało się pobrać tego pliku.",
 };
 
 const pt: Record<Keys, string> = {
@@ -355,6 +436,15 @@ const pt: Record<Keys, string> = {
   "transcript.tool.showAll": "Mostrar tudo ({n} caracteres)",
   "transcript.approval.answer": "Responder",
   "transcript.approval.answerHint": "Ir para a pergunta acima da caixa de mensagem",
+  "transcript.retry.label": "Tentar de novo",
+  "transcript.retry.short": "Tentar de novo como um novo turno",
+  "transcript.retry.hint": "Envia sua última mensagem de novo como um novo turno. A resposta acima continua.",
+  "transcript.retry.failed": "Não foi possível enviar sua mensagem de novo.",
+  "transcript.code.copy": "Copiar",
+  "transcript.code.copyLabel": "Copiar código",
+  "transcript.code.plain": "Texto",
+  "transcript.file.downloading": "Baixando…",
+  "transcript.file.downloadFailed": "Não foi possível baixar este arquivo.",
 };
 
 const ru: Record<Keys, string> = {
@@ -390,6 +480,15 @@ const ru: Record<Keys, string> = {
   "transcript.tool.showAll": "Показать всё (символов: {n})",
   "transcript.approval.answer": "Ответить",
   "transcript.approval.answerHint": "Перейти к вопросу над полем сообщения",
+  "transcript.retry.label": "Повторить",
+  "transcript.retry.short": "Повторить как новый ход",
+  "transcript.retry.hint": "Отправляет ваше последнее сообщение ещё раз как новый ход. Ответ выше останется.",
+  "transcript.retry.failed": "Не удалось отправить сообщение ещё раз.",
+  "transcript.code.copy": "Копировать",
+  "transcript.code.copyLabel": "Копировать код",
+  "transcript.code.plain": "Текст",
+  "transcript.file.downloading": "Загрузка…",
+  "transcript.file.downloadFailed": "Не удалось скачать этот файл.",
 };
 
 const tr: Record<Keys, string> = {
@@ -425,6 +524,15 @@ const tr: Record<Keys, string> = {
   "transcript.tool.showAll": "Tümünü göster ({n} karakter)",
   "transcript.approval.answer": "Yanıtla",
   "transcript.approval.answerHint": "Mesaj kutusunun üstündeki soruya git",
+  "transcript.retry.label": "Yeniden dene",
+  "transcript.retry.short": "Yeni bir tur olarak yeniden dene",
+  "transcript.retry.hint": "Son mesajınızı yeni bir tur olarak yeniden gönderir. Yukarıdaki yanıt kalır.",
+  "transcript.retry.failed": "Mesajınız yeniden gönderilemedi.",
+  "transcript.code.copy": "Kopyala",
+  "transcript.code.copyLabel": "Kodu kopyala",
+  "transcript.code.plain": "Metin",
+  "transcript.file.downloading": "İndiriliyor…",
+  "transcript.file.downloadFailed": "Bu dosya indirilemedi.",
 };
 
 const zh: Record<Keys, string> = {
@@ -460,6 +568,15 @@ const zh: Record<Keys, string> = {
   "transcript.tool.showAll": "全部显示（{n} 个字符）",
   "transcript.approval.answer": "去回答",
   "transcript.approval.answerHint": "前往消息框上方的问题",
+  "transcript.retry.label": "重试",
+  "transcript.retry.short": "作为新的一轮重试",
+  "transcript.retry.hint": "将你的最后一条消息作为新的一轮再次发送。上面的回答会保留。",
+  "transcript.retry.failed": "无法再次发送你的消息。",
+  "transcript.code.copy": "复制",
+  "transcript.code.copyLabel": "复制代码",
+  "transcript.code.plain": "文本",
+  "transcript.file.downloading": "正在下载…",
+  "transcript.file.downloadFailed": "无法下载此文件。",
 };
 
 export const redesignP4Messages = { en, de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, zh };
