@@ -1,10 +1,12 @@
 "use client";
 
-// Agent settings, Computer tab: which cloud computer the agent works on, and linking or unlinking
-// one. The computers themselves are added and removed on the Computers page.
-import { Monitor } from "lucide-react";
-import { useCallback, useEffect, useId, useState } from "react";
+// Agent settings, Computer tab: which cloud computer the agent works on, with its screen, and
+// linking or unlinking one. The computers themselves are added and removed on the Computers page.
+// The list is the Computers page's own (lib/computers-page.ts, one cache key), so either page
+// shows what the other last read at once, and the screen is the same last picture.
+import { useCallback, useId, useRef, useState } from "react";
 import type { Agent } from "@/lib/api";
+import { remoteComputersKey } from "@/lib/computers-page";
 import {
   computerForAgent,
   COMPUTERS_HREF,
@@ -16,7 +18,9 @@ import {
   updateRemoteComputer,
   type RemoteComputer,
 } from "@/lib/remote-computers";
+import { useSwr } from "@/lib/use-swr";
 import { useT } from "@/lib/use-i18n";
+import { useSession } from "@/components/AuthGate";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Input";
@@ -24,30 +28,61 @@ import { LinkButton } from "@/components/ui/LinkButton";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusText } from "@/components/ui/StatusPill";
 import { Card } from "@/components/ui/Surface";
+import { ComputerScreen } from "./ComputerScreen";
 import { RemoteStatusPill } from "./RemoteScreen";
+import { useScreenPicture } from "./useScreenPicture";
+
+// The linked computer: its screen on the left (on top on a phone), then its name, state and actions.
+// Inset 6 px around the screen, so its corners sit concentric with the card's.
+const LINKED_CARD = "flex flex-col gap-1 p-1.5 sm:flex-row sm:gap-2";
+const THUMB = "w-full shrink-0 sm:w-52";
+
+function LinkedComputer({ computer, agentName, busy, onUnlink }: { computer: RemoteComputer; agentName: string; busy: boolean; onUnlink: () => void }) {
+  const t = useT();
+  const frame = useRef<HTMLDivElement>(null);
+  const screen = useScreenPicture({ source: "remote", id: computer.id, active: computer.state === "online", target: frame });
+  return (
+    <Card className={LINKED_CARD}>
+      <div ref={frame} className={THUMB}>
+        <ComputerScreen state={computer.state} screen={screen} label={t("computers.card.preview", { name: computer.name })} />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-3 p-2 sm:py-2.5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate font-medium text-ink">{computer.name}</p>
+            <p className="truncate text-xs text-muted">{computer.connection_name}</p>
+          </div>
+          <RemoteStatusPill state={computer.state} />
+        </div>
+        {computer.human_control && <StatusText status="waiting">{t("computers.live.paused", { agent: agentName })}</StatusText>}
+        <div className="mt-auto flex flex-wrap gap-2">
+          <LinkButton href={COMPUTERS_HREF}>{t("computers.settings.open")}</LinkButton>
+          <Button variant="ghost" loading={busy} onClick={onUnlink}>{t("computers.settings.unlink")}</Button>
+        </div>
+      </div>
+    </Card>
+  );
+}
 
 export function CloudComputerSection({ agent, onChanged }: { agent: Agent; onChanged: () => void }) {
   const t = useT();
   const headingId = useId();
-  // undefined while loading; null when this server has no cloud computers.
-  const [computers, setComputers] = useState<RemoteComputer[] | null | undefined>(undefined);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
+  const { session } = useSession();
+  // undefined while loading; null when this server has no cloud computers (an older one answers 404).
+  const read = useSwr<RemoteComputer[] | null>(remoteComputersKey(session), async () => {
+    try {
+      return await listRemoteComputers();
+    } catch (err) {
+      if (remoteComputersUnsupported(err)) return null;
+      throw err;
+    }
+  });
+  const computers = read.data;
+  const setComputers = read.mutate;
+  const loadError = read.failed && computers === undefined ? t(remoteFailureKey(read.error, "computers.settings.loadFailed")) : null;
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    listRemoteComputers()
-      .then((list) => { if (alive) { setComputers(list); setLoadError(null); } })
-      .catch((err: unknown) => {
-        if (!alive) return;
-        if (remoteComputersUnsupported(err)) setComputers(null);
-        else setLoadError(t(remoteFailureKey(err, "computers.settings.loadFailed")));
-      });
-    return () => { alive = false; };
-  }, [tick, t]);
 
   const link = useCallback(async (computerId: number, agentId: number | null) => {
     setBusy(true);
@@ -62,7 +97,7 @@ export function CloudComputerSection({ agent, onChanged }: { agent: Agent; onCha
     } finally {
       setBusy(false);
     }
-  }, [onChanged, t]);
+  }, [onChanged, setComputers, t]);
 
   if (computers === null) return null;
 
@@ -72,27 +107,25 @@ export function CloudComputerSection({ agent, onChanged }: { agent: Agent; onCha
   let body;
   if (computers === undefined) {
     body = loadError
-      ? <Banner tone="danger" action={<Button size="sm" onClick={() => { setLoadError(null); setTick((n) => n + 1); }}>{t("computers.retry")}</Button>}>{loadError}</Banner>
-      : <Skeleton className="h-20 w-full rounded-card" />;
+      ? <Banner tone="danger" action={<Button size="sm" onClick={() => void read.reload()}>{t("computers.retry")}</Button>}>{loadError}</Banner>
+      : (
+        <Card aria-hidden="true" className={LINKED_CARD} data-skeleton="">
+          <Skeleton className={`${THUMB} aspect-[16/10] rounded-lg`} />
+          <div className="flex min-w-0 flex-1 flex-col gap-3 p-2 sm:py-2.5">
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-3.5 w-28" />
+            <Skeleton className="mt-auto h-control w-36 rounded-field" />
+          </div>
+        </Card>
+      );
   } else if (linked) {
     body = (
-      <Card className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span aria-hidden="true" className="inline-flex size-8 shrink-0 items-center justify-center rounded-field bg-inset text-muted"><Monitor size={16} /></span>
-            <div className="min-w-0">
-              <p className="truncate font-medium text-ink">{linked.name}</p>
-              <p className="truncate text-small text-muted">{linked.connection_name}</p>
-            </div>
-          </div>
-          <RemoteStatusPill state={linked.state} />
-        </div>
-        {linked.human_control && <StatusText status="waiting">{t("computers.live.paused", { agent: agent.name })}</StatusText>}
-        <div className="flex flex-wrap gap-2">
-          <LinkButton href={COMPUTERS_HREF}>{t("computers.settings.open")}</LinkButton>
-          <Button variant="ghost" loading={busy} onClick={() => void link(linked.id, null)}>{t("computers.settings.unlink")}</Button>
-        </div>
-      </Card>
+      <LinkedComputer
+        computer={linked}
+        agentName={agent.name}
+        busy={busy}
+        onUnlink={() => void link(linked.id, null)}
+      />
     );
   } else if (free.length > 0) {
     body = (
