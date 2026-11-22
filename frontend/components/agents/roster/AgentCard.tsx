@@ -168,19 +168,19 @@ export function AgentCard({
         {status && !archived ? <StatusPill status={PILL[status]}>{t(STATUS_LABEL[status])}</StatusPill> : null}
       </div>
 
-      {/* What it is doing or did, its engine and computer, its counts; beside them, while its computer
-          is on, a small picture of that computer's screen. */}
+      {/* What it is doing or did, across the card; under it its engine, computer and counts, and
+          beside them, while its computer is on, a small picture of that computer's screen. */}
+      {activity && !archived ? (
+        <p className="relative -mt-1 flex min-w-0 items-baseline gap-1.5 text-small">
+          <span className="shrink-0 font-medium text-ink">{activity.kind === "now" ? t("agentCard.now") : t("agentCard.last")}</span>
+          <Link href={activity.href} className="min-w-0 truncate text-muted underline-offset-2 hover:text-ink hover:underline">{activity.text}</Link>
+          {time && (
+            <time dateTime={activity.at} title={time.full} className="shrink-0 text-faint tabular-nums before:mr-1.5 before:content-['·']">{time.short}</time>
+          )}
+        </p>
+      ) : null}
       <div className="relative flex items-start gap-3">
         <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-          {activity && !archived ? (
-            <p className="flex min-w-0 items-baseline gap-1.5 text-small">
-              <span className="shrink-0 font-medium text-ink">{activity.kind === "now" ? t("agentCard.now") : t("agentCard.last")}</span>
-              <Link href={activity.href} className="min-w-0 truncate text-muted underline-offset-2 hover:text-ink hover:underline">{activity.text}</Link>
-              {time && (
-                <time dateTime={activity.at} title={time.full} className="shrink-0 text-faint tabular-nums before:mr-1.5 before:content-['·']">{time.short}</time>
-              )}
-            </p>
-          ) : null}
           <div className="flex flex-wrap gap-1.5">
             {engine === null ? (
               <Skeleton className="h-6 w-28 rounded-full" />
