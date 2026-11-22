@@ -22,6 +22,14 @@ const geist = Geist({
 export const metadata: Metadata = {
   title: "lukethomas",
   description: "A workspace of AI agents that work on your computer.",
+  applicationName: "lukethomas",
+  // Added to an iPhone or iPad home screen, it opens as its own app: the manifest (app/manifest.ts)
+  // gives the standalone window, these tags the home-screen title and status bar. The status bar
+  // keeps the system's own style, so the shell is never drawn under it and its text stays readable
+  // in both themes. The icon is app/apple-icon.png (the full-bleed mark, Phase 1).
+  appleWebApp: { capable: true, title: "lukethomas", statusBarStyle: "default" },
+  // Numbers in answers (order ids, amounts) stay text, not phone links.
+  formatDetection: { telephone: false },
 };
 
 // Lets pages use the full phone screen; the shell pads for the notch with safe-area insets.
