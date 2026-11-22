@@ -84,10 +84,17 @@ export function DueTasksSection({
 
   let body;
   if (loading) {
+    // Two rows' shape: the box, the title, when it is due.
     body = (
-      <div role="status" className="flex flex-col gap-2 p-4">
+      <div role="status" aria-busy="true" className="flex flex-col">
         <span className="sr-only">{t("today.loading")}</span>
-        <Skeleton className="h-9" />
+        {[0, 1].map((row) => (
+          <div key={row} className="flex items-center gap-2.5 border-b border-line px-4 py-3 last:border-b-0">
+            <Skeleton className="size-[18px] shrink-0 rounded-[5px]" />
+            <Skeleton className="h-3.5 flex-1" />
+            <Skeleton className="h-3 w-10" />
+          </div>
+        ))}
       </div>
     );
   } else if (failed && !data) {

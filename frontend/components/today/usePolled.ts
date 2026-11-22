@@ -1,6 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from "react";
+import { shellOwner } from "@/lib/shell-keys";
+import { cacheKey, swr } from "@/lib/swr";
+import { useSwr } from "@/lib/use-swr";
+import { useSession } from "@/components/AuthGate";
 
 export type Polled<T> = {
   // The last answer, kept while a later read fails; null until the first one.
@@ -11,36 +15,41 @@ export type Polled<T> = {
   reload: () => void;
 };
 
+export type PolledOptions = {
+  // After a failed read, show nothing rather than the last answer (what runs, what waits).
+  keepOnError?: boolean;
+};
+
 /**
- * Reads now, every `everyMs` while the tab shows, at once when it shows again, and on `reload()` or
- * a new `tick`. Nothing is read while `enabled` is false. A failed read leaves the last answer.
+ * One of the Today page's reads, kept in the app's client cache (lib/swr.ts) under `path` for the
+ * signed-in person, so coming back to Today shows the last answers at once and reads again behind
+ * them. In memory only: the localStorage copy is kept for the frame's own lists. Reads on mount,
+ * every `everyMs` while the tab shows, when the tab or window comes back, on `reload()`, and when
+ * `tick` moves (the page's Refresh: a read in flight is dropped and a new one starts, so it runs
+ * with the newest fetcher). Nothing is read while `enabled` is false. A failed read leaves the last
+ * answer unless `keepOnError` is false.
  */
-export function usePolled<T>(read: () => Promise<T>, everyMs: number, enabled: boolean, tick = 0): Polled<T> {
-  const [data, setData] = useState<T | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [own, setOwn] = useState(0);
-  const latest = useRef(read);
+export function usePolled<T>(path: string, read: () => Promise<T>, everyMs: number, enabled: boolean, tick = 0, options: PolledOptions = {}): Polled<T> {
+  const { session } = useSession();
+  // Whose answers these are, as the frame's own lists are keyed (lib/shell-keys.ts).
+  const key = enabled ? cacheKey(shellOwner(session), `today:${path}`) : null;
+  const result = useSwr<T>(key, read, { refreshMs: everyMs, keepOnError: options.keepOnError ?? true });
+  const { mutate, reload: readAgain } = result;
+
+  // The page's Refresh: every read again at once (not on mount, which reads by itself).
+  const lastTick = useRef(tick);
   useEffect(() => {
-    latest.current = read;
-  });
-  useEffect(() => {
-    if (!enabled) return;
-    let alive = true;
-    const run = () => {
-      if (document.hidden) return;
-      latest.current()
-        .then((value) => { if (alive) { setData(value); setFailed(false); } })
-        .catch(() => { if (alive) setFailed(true); });
-    };
-    run();
-    const timer = window.setInterval(run, everyMs);
-    document.addEventListener("visibilitychange", run);
-    return () => {
-      alive = false;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", run);
-    };
-  }, [enabled, everyMs, tick, own]);
-  const reload = useCallback(() => setOwn((n) => n + 1), []);
-  return { data, failed, set: setData, reload };
+    if (lastTick.current === tick) return;
+    lastTick.current = tick;
+    if (key !== null) swr.invalidate(key);
+  }, [tick, key]);
+
+  const set = useCallback<Dispatch<SetStateAction<T | null>>>((next) => {
+    mutate((current) => {
+      const value = typeof next === "function" ? (next as (value: T | null) => T | null)(current ?? null) : next;
+      return value ?? undefined;
+    });
+  }, [mutate]);
+  const reload = useCallback(() => { void readAgain(); }, [readAgain]);
+  return useMemo(() => ({ data: result.data ?? null, failed: result.failed, set, reload }), [result.data, result.failed, set, reload]);
 }

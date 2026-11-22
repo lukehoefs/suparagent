@@ -38,7 +38,7 @@ export function CalendarCard({ now, format, events, source }: { now: Date; forma
   return (
     <Card className={cn("flex flex-col gap-3", !hasEvents && "max-sm:hidden")}>
       <table className="w-full table-fixed border-separate border-spacing-0.5 max-sm:hidden">
-        <caption className="mb-2.5 text-left text-body font-semibold text-ink">{format.monthTitle(now)}</caption>
+        <caption className="mb-2.5 text-left text-h3 text-ink">{format.monthTitle(now)}</caption>
         <thead>
           <tr>
             {order.map((weekday) => (

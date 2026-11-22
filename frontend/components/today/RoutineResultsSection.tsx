@@ -30,10 +30,16 @@ export function RoutineResultsSection({
   const t = useT();
   let body;
   if (loading) {
+    // A row's shape: the face, a name and a time, the status pill.
     body = (
-      <div role="status" className="flex flex-col gap-2 p-4">
+      <div role="status" aria-busy="true" className="flex items-center gap-2.5 px-4 py-3">
         <span className="sr-only">{t("today.loading")}</span>
-        <Skeleton className="h-9" />
+        <Skeleton className="size-6 shrink-0 rounded-full" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <Skeleton className="h-3.5 w-2/5" />
+          <Skeleton className="h-3 w-14" />
+        </div>
+        <Skeleton className="h-[22px] w-16 rounded-pill" />
       </div>
     );
   } else if (failed && results.length === 0) {

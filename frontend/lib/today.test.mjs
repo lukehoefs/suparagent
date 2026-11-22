@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  activityHref, allowAllGroups, calendarEvents, collapseActivity, calendarNote, calendarRows, conversationHref, dayKey, dueTasks, firstDayOfWeek, firstName, greeting,
-  greetingPart, homeHref, monthCells, requestLine, routineLabel, routineResults, runStatus, runThreadName, runningItems, runsCoverToday, safeZone, waitingActionKey, waitingCount, waitingItems,
-  weekdayOrder, zonedParts,
+  activityDays, activityHref, activityKind, activityRowCount, allowAllGroups, calendarEvents, collapseActivity, calendarNote, calendarRows, conversationHref, dayKey, doneToday, dueTasks, elapsedSince, firstDayOfWeek, firstName, greeting,
+  greetingPart, homeHref, monthCells, namesLine, requestLine, routineLabel, routineResults, runStatus, runThreadName, runningItems, runsCoverToday, safeZone, startOfDay, todayMood, waitingActionKey, waitingCount, waitingItems,
+  stepLine, weekdayOrder, workingCards, zonedParts,
 } from "./today.ts";
 
 const TZ = "America/Tijuana";
@@ -452,4 +452,115 @@ test("repeated activity folds into one row with a count, newest first", () => {
   assert.deepEqual(groups.map((group) => [group.item.id, group.count, group.ids]), [[9, 3, [9, 7, 6]], [8, 1, [8]], [5, 1, [5]]]);
   assert.equal(collapseActivity(feed, 1).length, 1);
   assert.deepEqual(collapseActivity([], 3), []);
+});
+
+// --- the hero strip ----------------------------------------------------------------------------
+
+test("today starts at local midnight in the person's time zone, daylight saving included", () => {
+  assert.equal(startOfDay("2026-11-20T15:30:00Z", TZ).toISOString(), "2026-11-20T08:00:00.000Z");
+  // Late evening in Tijuana is already tomorrow in UTC: still Tijuana's day.
+  assert.equal(startOfDay("2026-11-21T05:00:00Z", TZ).toISOString(), "2026-11-20T08:00:00.000Z");
+  // The day the clocks went back (1 November 2026): midnight was still daylight time.
+  assert.equal(startOfDay("2026-11-01T20:00:00Z", TZ).toISOString(), "2026-11-01T07:00:00.000Z");
+  assert.equal(startOfDay("2026-03-08T20:00:00Z", TZ).toISOString(), "2026-03-08T08:00:00.000Z");
+  assert.equal(startOfDay("2026-11-20T15:30:00Z", "Asia/Kolkata").toISOString(), "2026-11-19T18:30:00.000Z");
+  assert.equal(startOfDay("2026-11-20T15:30:00Z", "UTC").toISOString(), "2026-11-20T00:00:00.000Z");
+});
+
+test("a count's line names each agent once, then how many more", () => {
+  assert.deepEqual(namesLine(["Atlas", "Mercer", "Atlas", null, " ", "Verde"]), { shown: ["Atlas", "Mercer"], more: 1 });
+  assert.deepEqual(namesLine(["Atlas"], 3), { shown: ["Atlas"], more: 0 });
+  assert.deepEqual(namesLine([]), { shown: [], more: 0 });
+});
+
+test("done today is the server's answers and tasks, else the page's own routine runs and tasks", () => {
+  const today = "2026-11-20";
+  const summary = { done_today: { turns: 9, routine_runs: 2, tasks: 3 }, since: "2026-11-20T08:00:00Z" };
+  // A routine run's answer is already an answer: never answers plus runs.
+  assert.deepEqual(doneToday(summary, [], [], 4, today, TZ), { total: 12, answers: 9, routineRuns: null, tasks: 3, source: "server" });
+  const run = (id, state, finished) => ({ id, routine_id: 1, state, finished_at: finished, started_at: null, scheduled_for: null, created_at: finished });
+  const runs = [run(1, "completed", "2026-11-20T16:00:00Z"), run(2, "failed", "2026-11-20T17:00:00Z"), run(3, "completed", "2026-11-20T07:00:00Z")];
+  const item = (column_id, completed_at, archived = false) => ({ column_id, completed_at, archived });
+  const items = [item(4, "2026-11-20T18:00:00Z"), item(4, "2026-11-19T18:00:00Z"), item(2, "2026-11-20T18:00:00Z"), item(4, "2026-11-20T19:00:00Z", true), item(4, null)];
+  assert.deepEqual(doneToday(null, runs, items, 4, today, TZ), { total: 2, answers: null, routineRuns: 1, tasks: 1, source: "page" });
+  // Without a Done column no task counts; with neither read nothing is known.
+  assert.equal(doneToday(null, null, items, null, today, TZ)?.tasks, 0);
+  assert.equal(doneToday(null, null, null, 4, today, TZ), null);
+});
+
+test("the line under the greeting says what waits first, then what works", () => {
+  assert.equal(todayMood(2, 1), "waiting");
+  assert.equal(todayMood(null, 1), "waiting");
+  assert.equal(todayMood(2, 0), "working");
+  assert.equal(todayMood(2, null), "working");
+  assert.equal(todayMood(0, 0), "quiet");
+  assert.equal(todayMood(0, null), null);
+  assert.equal(todayMood(null, null), null);
+});
+
+// --- working now -------------------------------------------------------------------------------
+
+test("working now is one card per agent, newest first, with how long it has been at it", () => {
+  const item = (key, agentId, startedAt, step = null) => ({ key, threadId: 1, agentId, title: null, routineName: null, startedAt, href: "/chat?thread=1", step });
+  const cards = workingCards([
+    item("turn:5", 7, "2026-11-20T10:30:00Z", "Searching the web"),
+    item("turn:4", 3, "2026-11-20T10:20:00Z"),
+    item("turn:3", 7, "2026-11-20T09:00:00Z"),
+    item("turn:2", null, "2026-11-20T08:00:00Z"),
+    item("turn:1", null, "2026-11-20T07:00:00Z"),
+  ]);
+  assert.deepEqual(cards.map((card) => [card.key, card.turns.map((turn) => turn.key), card.since]), [
+    ["agent:7", ["turn:5", "turn:3"], "2026-11-20T09:00:00Z"],
+    ["agent:3", ["turn:4"], "2026-11-20T10:20:00Z"],
+    ["turn:2", ["turn:2"], "2026-11-20T08:00:00Z"],
+    ["turn:1", ["turn:1"], "2026-11-20T07:00:00Z"],
+  ]);
+  assert.deepEqual(workingCards([]), []);
+});
+
+test("a running answer carries its current step, and the card says it plainly", () => {
+  const items = runningItems([turn(1, [], { current_step: "  Searching the web  " }), turn(2)], [], []);
+  assert.deepEqual(items.map((item) => item.step), ["Searching the web", null]);
+  assert.deepEqual(stepLine("Reading the pricing page"), { text: "Reading the pricing page" });
+  assert.deepEqual(stepLine("mcp__composio__GMAIL_FETCH_EMAILS"), { name: "Gmail" });
+  assert.deepEqual(stepLine("mcp__searxng__searxng_web_search"), { name: "Web search" });
+  assert.deepEqual(stepLine("Bash"), { name: "Bash" });
+  assert.equal(stepLine("  "), null);
+  assert.equal(stepLine(null), null);
+});
+
+test("how long an agent has been working reads in minutes, then hours and minutes", () => {
+  const now = new Date("2026-11-20T12:00:00Z");
+  assert.equal(elapsedSince("2026-11-20T11:59:30Z", now), null);
+  assert.deepEqual(elapsedSince("2026-11-20T11:48:00Z", now), { hours: 0, minutes: 12 });
+  assert.deepEqual(elapsedSince("2026-11-20T09:55:00Z", now), { hours: 2, minutes: 5 });
+  assert.equal(elapsedSince("not a date", now), null);
+});
+
+// --- the activity timeline ---------------------------------------------------------------------
+
+test("activity kinds give each entry its icon; anything new is plain", () => {
+  assert.deepEqual(["routine_completed", "routine_failed", "routine_missed", "routine_interrupted", "routine_needs_input", "task_due", "needs_you", "incident", "escalation", "something_new"].map(activityKind),
+    ["done", "failed", "failed", "failed", "needs", "due", "needs", "alert", "alert", "other"]);
+});
+
+test("the activity timeline folds repeats and groups the rows by day, newest first", () => {
+  const now = new Date("2026-11-20T18:00:00Z"); // 10:00 in Tijuana
+  const note = (id, title, created_at, over = {}) => ({ id, kind: "routine_failed", title, thread_id: null, routine_id: 5, created_at, ...over });
+  const feed = [
+    note(9, "Backup failed", "2026-11-20T17:00:00Z"),
+    note(8, "Report ready", "2026-11-20T09:00:00Z", { kind: "routine_completed" }), // 01:00 today in Tijuana
+    note(7, "Backup failed", "2026-11-20T07:00:00Z"), // still yesterday in Tijuana: folds into today's row
+    note(6, "Task due: quote", "2026-11-20T06:00:00Z", { kind: "task_due", routine_id: null }),
+    note(5, "Old one", "2026-11-17T12:00:00Z", { routine_id: 6 }),
+  ];
+  const days = activityDays(feed, 10, now, TZ);
+  assert.deepEqual(days.map((day) => [day.day, day.when, day.groups.map((group) => [group.item.id, group.count])]), [
+    ["2026-11-20", "today", [[9, 2], [8, 1]]],
+    ["2026-11-19", "yesterday", [[6, 1]]],
+    ["2026-11-17", "earlier", [[5, 1]]],
+  ]);
+  assert.deepEqual(activityDays(feed, 2, now, TZ).map((day) => day.groups.length), [2]);
+  assert.equal(activityRowCount(feed), 4);
+  assert.deepEqual(activityDays([], 5, now, TZ), []);
 });
