@@ -208,6 +208,8 @@ test("the agent's face opens each run of its replies, once", () => {
   // A new day's divider and a session reset each start a fresh run.
   assert.deepEqual([...agentRunStarts(items, new Set(["a4"])).starts], ["t1", "a3", "a4"]);
   assert.deepEqual([...agentRunStarts([{ key: "a", kind: "assistant" }, { key: "r", kind: "session_reset" }, { key: "b", kind: "assistant" }]).starts], ["a", "b"]);
+  // So does a row of system noise: the answer after a keep-alive is a new turn.
+  assert.deepEqual([...agentRunStarts([{ key: "a", kind: "assistant" }, { key: "n", kind: "noise" }, { key: "b", kind: "assistant" }]).starts], ["a", "b"]);
   // The person spoke last: a reply being typed opens a new run.
   assert.equal(agentRunStarts([{ key: "a", kind: "assistant" }, { key: "u", kind: "user" }]).openAtEnd, false);
 });
@@ -231,4 +233,20 @@ test("a stopped or interrupted answer says why in translated sentences", () => {
   assert.deepEqual(endedTurnKeys({ status: "interrupted", reason: "lease_expired", replay: "after_accept" }), ["chatPage.end.appStopped", "chatPage.end.afterAccept"]);
   assert.deepEqual(endedTurnKeys({ status: "interrupted", reason: "lease_expired", replay: "unknown" }), ["chatPage.end.appStopped", "chatPage.end.unknownAccept"]);
   assert.deepEqual(endedTurnKeys({ status: "interrupted", reason: "shutdown", replay: "" }), ["chatPage.end.appClosed", "chatPage.end.interrupted"]);
+});
+
+test("each pending approval holds the latest running call of its tool, and one call is held once", async () => {
+  const { awaitingPairs, awaitingCalls } = await import("./chat-page.ts");
+  const items = [
+    { kind: "tool", key: "t1", name: "search", state: "running" },
+    { kind: "tool", key: "t2", name: "search", state: "running" },
+    { kind: "approval", key: "p1", tool: "search", status: "pending" },
+    { kind: "approval", key: "p2", tool: "search", status: "pending" },
+    { kind: "approval", key: "p3", tool: "search", status: "pending" },
+    { kind: "approval", key: "p4", tool: "fetch", status: "allowed" },
+  ];
+  assert.deepEqual([...awaitingPairs(items)], [["p1", "t2"], ["p2", "t1"]]);
+  // p3 holds no call: the conversation shows it as a stub of its own.
+  assert.equal(awaitingPairs(items).has("p3"), false);
+  assert.deepEqual([...awaitingCalls(items)], ["t2", "t1"]);
 });

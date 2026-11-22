@@ -413,3 +413,19 @@ test('a tool call keeps when it started and finished, and an answer when it was 
   assert.equal(tool.endedAt, '2026-01-01T00:00:03.400+00:00');
   assert.equal(approval.resolvedAt, '2026-01-01T00:00:03.000+00:00');
 });
+
+test('a keep-alive ping is marked as the app\'s own turn, by the server\'s mark or its exact words', () => {
+  reset();
+  const t = run([
+    ev('turn.started', { prompt_text: 'Cache keep-alive. Reply with the single word: ok', system: 'cache_keep_warm' }, 1),
+    ev('assistant.message', { text: 'ok' }, 1),
+    ev('turn.completed', {}, 1),
+    // Stored before the server marked pings: known by the exact prompt.
+    ev('turn.started', { prompt_text: 'Cache keep-alive. Reply with the single word: ok' }, 2),
+    ev('turn.started', { prompt_text: 'What should I focus on?' }, 3),
+    ev('turn.started', { prompt_text: 'Cache keep-alive, please' }, 4),
+  ]);
+  const users = t.items.filter((i) => i.kind === 'user');
+  assert.deepEqual(users.map((u) => u.system ?? null), ['cache_keep_warm', 'cache_keep_warm', null, null]);
+  assert.equal('system' in users[2], false, 'a person\'s turn carries no system field at all');
+});

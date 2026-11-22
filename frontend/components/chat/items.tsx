@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, ChevronRight, Copy, GitBranch, Loader2, Square, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { Check, ChevronRight, Copy, GitBranch, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { ReactionKind } from "@/lib/reactions";
 import { Fragment, useState } from "react";
 import { isScreenInput } from "@/lib/approvals";
@@ -10,11 +10,11 @@ import { can } from "@/lib/permissions";
 import { isComputerTool, toolLabel } from "@/lib/computers";
 import { cn } from "@/lib/cn";
 import { turnUsageText } from "@/lib/everyday";
-import { compactedLabel, recalledLabel } from "@/lib/memory";
 import type { TranscriptItem } from "@/lib/transcript";
-import { useLanguageChoice, useT } from "@/lib/use-i18n";
-import { toolRunSummary } from "@/lib/transcript-view";
-import { endedTurnKeys, failedTurnCopy, formatToolDuration, isAddress, toolArgument, toolDurationMs, toolResultCount } from "@/lib/chat-page";
+import { useT } from "@/lib/use-i18n";
+import { noiseEvents, noiseSummary, type KeepAliveEvent, type NoiseEvent } from "@/lib/transcript-view";
+import { endedTurnKeys, failedTurnCopy } from "@/lib/chat-page";
+import { toolHeading } from "@/lib/tool-card";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
@@ -26,7 +26,9 @@ import { useSession } from "../AuthGate";
 import { Markdown } from "./Markdown";
 import { copyToClipboard } from "@/lib/clipboard";
 import { MessageAttachments } from "./Attachments";
-import { SlidersIcon } from "@/components/ui/SlidersIcon";
+import { ApprovalButtons } from "./ApprovalButtons";
+import { ComputerBadge, formatValue, LongText, ToolIcon } from "./ToolCards";
+export { ApprovalStub, ToolGroup } from "./ToolCards";
 import { Avatar } from "@/components/ui/Avatar";
 import { canBranchFrom } from "@/lib/branch-link";
 import { formatDateDivider, formatMessageTime } from "@/lib/relative-time";
@@ -34,44 +36,16 @@ export { formatDateDivider, formatMessageTime };
 
 type Item<K extends TranscriptItem["kind"]> = Extract<TranscriptItem, { kind: K }>;
 
-// A value is shown exactly as it will be used, so a person approves what runs:
-// strings verbatim (a command, file contents), anything else as JSON.
-function formatValue(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
-}
-
-const PREVIEW_CHARS = 4000;
-
-// Long tool output is cut for display so one big result cannot swamp the page.
-function LongText({ value }: { value: string }) {
-  const [all, setAll] = useState(false);
-  const cut = !all && value.length > PREVIEW_CHARS;
-  return (
-    <>
-      <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-field bg-code p-2.5 font-mono text-xs text-ink">
-        {cut ? value.slice(0, PREVIEW_CHARS) : value}
-      </pre>
-      {cut && (
-        <button onClick={() => setAll(true)} className="mt-1 cursor-pointer text-xs text-muted underline">
-          Show all ({value.length.toLocaleString()} characters)
-        </button>
-      )}
-    </>
-  );
-}
-
+// A change of day (design: "——— Today ———"): the day in small type between two hairlines.
 export function DateDivider({ ts }: { ts: string }) {
   const t = useT();
   const label = formatDateDivider(ts, t);
   if (!label) return null;
   return (
-    <div className="relative my-3 flex items-center justify-center select-none" role="separator" aria-label={label}>
-      <div className="absolute inset-0 flex items-center" aria-hidden="true">
-        <div className="w-full border-t border-line/60" />
-      </div>
-      <span className="relative rounded-full border border-line bg-surface px-2.5 py-0.5 text-small font-medium text-muted shadow-2xs">
-        {label}
-      </span>
+    <div className="my-2 flex select-none items-center gap-3" role="separator" aria-label={label}>
+      <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-line-strong/70" />
+      <span aria-hidden="true" className="shrink-0 text-2xs font-medium tracking-[0.01em] text-faint">{label}</span>
+      <span aria-hidden="true" className="h-px min-w-6 flex-1 bg-line-strong/70" />
     </div>
   );
 }
@@ -88,9 +62,21 @@ export function AgentByline({ agent }: { agent: { id: number; name: string } }) 
   );
 }
 
-// The actions under or beside a message (copy, like, the time, the turn's usage): shown while the
-// message is hovered or has focus, and always on touch screens, which have no hover.
+// The actions under or beside a message (copy, like, retry, the time, the turn's usage): shown while
+// the message is hovered or has focus, and always on touch screens, which have no hover.
 const REVEAL = "opacity-0 transition-opacity duration-(--dur-fast) group-hover/msg:opacity-100 group-focus-within/msg:opacity-100 touch:opacity-100";
+
+// One quiet icon action in that row: 28 px (44 on touch), faint until pointed at.
+const ACTION = "inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-field text-faint transition-colors duration-(--dur-fast) not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed touch:size-11";
+
+// A message's time, small and in tabular figures, with the full date and time on hover.
+function MessageTime({ ts, label }: { ts: string | null | undefined; label: string }) {
+  return (
+    <time dateTime={ts ?? undefined} title={ts ? new Date(ts).toLocaleString() : undefined} className="shrink-0 select-none whitespace-nowrap px-1 text-2xs tabular-nums text-faint">
+      {label}
+    </time>
+  );
+}
 
 // Below Tailwind's sm: the phone layout of the approval card (design: MobileChat.html).
 const PHONE = "(max-width: 639px)";
@@ -115,13 +101,9 @@ function CopyButton({ text, className }: { text: string; className?: string }) {
       onClick={copy}
       aria-label={label}
       title={label}
-      className={cn(
-        "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-muted transition-colors hover:bg-hover hover:text-ink touch:size-11",
-        copied && "opacity-100 text-success",
-        className,
-      )}
+      className={cn(ACTION, copied && "text-success", className)}
     >
-      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+      {copied ? <Check size={14} strokeWidth={2.2} aria-hidden="true" /> : <Copy size={14} strokeWidth={1.75} aria-hidden="true" />}
     </button>
   );
 }
@@ -178,15 +160,7 @@ export function UserMessage({
           their own under the bubble, right-aligned, so the bubble keeps its whole width. */}
       <div className="relative flex max-w-[calc(84%+2rem)] items-end gap-1 touch:flex-col touch:items-end sm:max-w-[calc(78%+2rem)]">
         <div className={cn("absolute bottom-1 right-full mr-1 flex shrink-0 items-center gap-0.5 touch:static touch:order-last touch:mb-0 touch:mr-0 touch:gap-2", REVEAL)}>
-          {timeStr && (
-            <time
-              dateTime={item.ts ?? undefined}
-              title={item.ts ? new Date(item.ts).toLocaleString() : undefined}
-              className="select-none whitespace-nowrap px-1 text-small font-normal text-faint"
-            >
-              {timeStr}
-            </time>
-          )}
+          {timeStr && <MessageTime ts={item.ts} label={timeStr} />}
           {item.text && <CopyButton text={item.text} />}
           {canBranch && (
             <button
@@ -194,14 +168,14 @@ export function UserMessage({
               onClick={() => { setDraft(item.text); setEditing(true); }}
               aria-label={t("branch.edit")}
               title={t("branch.edit")}
-              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-field text-muted transition-colors hover:bg-hover hover:text-ink touch:size-11"
+              className={ACTION}
             >
-              <GitBranch size={14} aria-hidden="true" />
+              <GitBranch size={14} strokeWidth={1.75} aria-hidden="true" />
             </button>
           )}
         </div>
         {/* A hairline edge so the bubble holds its shape on the white page, not only its fill. */}
-        <p className="min-w-0 max-w-measure whitespace-pre-wrap break-words rounded-[20px] border border-bubble-line bg-bubble px-4 py-2.5 text-chat text-ink">
+        <p className="min-w-0 max-w-measure whitespace-pre-wrap break-words rounded-panel border border-bubble-line bg-bubble px-4 py-2.5 text-chat text-ink">
           {item.text}
         </p>
       </div>
@@ -226,9 +200,11 @@ export function AssistantMessage({
   threadId = null,
   workspacePath = null,
   usage = null,
+  onRetry,
 }: {
   text: string;
   incomplete?: boolean;
+  // Still being typed: a caret sits at the end of the last line and no actions show yet.
   live?: boolean;
   ts?: string | null;
   reaction?: ReactionKind | null;
@@ -238,19 +214,21 @@ export function AssistantMessage({
   workspacePath?: string | null;
   // What the engine reported this turn used ("1.2k in · 300 out · $0.01"), shown with the actions.
   usage?: string | null;
+  // The last answer: send the person's message again as a new turn (RetryButton).
+  onRetry?: RetryAction;
 }) {
   const t = useT();
   const timeStr = formatMessageTime(ts, t);
   return (
     <div className="group/msg relative max-w-full text-chat">
-      <Markdown text={text} threadId={live ? null : threadId} workspacePath={live ? null : workspacePath} />
-      {live && <span aria-hidden="true" className="animate-pulse text-muted motion-reduce:animate-none">▍</span>}
+      <Markdown text={text} threadId={live ? null : threadId} workspacePath={live ? null : workspacePath} live={live} />
       {!live && text && (
         // Laid over the gap below the answer, so the hidden row takes no room; in the flow on touch.
-        <div className={cn("absolute left-0 right-0 top-full -mt-1.5 -ml-1 flex h-7 min-w-0 items-center gap-1.5 touch:gap-2 touch:static touch:mt-1 touch:ml-0 touch:h-auto touch:flex-wrap", REVEAL)}>
+        <div className={cn("absolute left-0 right-0 top-full -mt-1.5 -ml-1 flex h-7 min-w-0 items-center gap-0.5 touch:gap-2 touch:static touch:mt-1 touch:ml-0 touch:h-auto touch:flex-wrap", REVEAL)}>
           <CopyButton text={text} />
+          {onRetry && <RetryButton action={onRetry} />}
           {onReact && (
-            <div className="flex items-center gap-1 touch:gap-2">
+            <div className="flex items-center gap-0.5 touch:gap-2">
               <button
                 type="button"
                 onClick={() => onReact("thumbs_up")}
@@ -258,14 +236,9 @@ export function AssistantMessage({
                 aria-label={t("chat.reaction.replyThumbsUp")}
                 aria-pressed={reaction === "thumbs_up"}
                 title={t("chat.reaction.replyThumbsUp")}
-                className={cn(
-                  "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-xs transition-colors touch:size-11",
-                  reaction === "thumbs_up"
-                    ? "bg-success/20 text-success font-medium"
-                    : "text-muted not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint"
-                )}
+                className={cn(ACTION, reaction === "thumbs_up" && "bg-success-bg text-success")}
               >
-                <ThumbsUp size={14} aria-hidden="true" className={reaction === "thumbs_up" ? "fill-current" : undefined} />
+                <ThumbsUp size={14} strokeWidth={1.75} aria-hidden="true" className={reaction === "thumbs_up" ? "fill-current" : undefined} />
               </button>
               <button
                 type="button"
@@ -274,28 +247,15 @@ export function AssistantMessage({
                 aria-label={t("chat.reaction.replyThumbsDown")}
                 aria-pressed={reaction === "thumbs_down"}
                 title={t("chat.reaction.replyThumbsDown")}
-                className={cn(
-                  "inline-flex size-7 cursor-pointer items-center justify-center rounded-field text-xs transition-colors touch:size-11",
-                  reaction === "thumbs_down"
-                    ? "bg-danger/20 text-danger font-medium"
-                    : "text-muted not-disabled:hover:bg-hover not-disabled:hover:text-ink disabled:cursor-not-allowed disabled:text-faint"
-                )}
+                className={cn(ACTION, reaction === "thumbs_down" && "bg-danger-bg text-danger")}
               >
-                <ThumbsDown size={14} aria-hidden="true" className={reaction === "thumbs_down" ? "fill-current" : undefined} />
+                <ThumbsDown size={14} strokeWidth={1.75} aria-hidden="true" className={reaction === "thumbs_down" ? "fill-current" : undefined} />
               </button>
             </div>
           )}
-          {timeStr && (
-            <time
-              dateTime={ts ?? undefined}
-              title={ts ? new Date(ts).toLocaleString() : undefined}
-              className="shrink-0 select-none px-1 text-small font-normal text-faint"
-            >
-              {timeStr}
-            </time>
-          )}
+          {timeStr && <MessageTime ts={ts} label={timeStr} />}
           {usage && (
-            <span className="min-w-0 truncate text-small text-faint" title={t("chatPage.usageHint")}>
+            <span className="min-w-0 truncate text-2xs tabular-nums text-faint" title={t("chatPage.usageHint")}>
               {usage}
             </span>
           )}
@@ -306,120 +266,12 @@ export function AssistantMessage({
   );
 }
 
-// A tool call's state as an icon with its word (the label is the accessible name). Colour is status:
-// blue running, green done, red failed; a call cut short by the end of the answer is grey.
-const STEP_ICON = {
-  running: { icon: <Loader2 size={14} className="animate-spin motion-reduce:animate-none" />, color: "text-running", label: "chatPage.tool.running" },
-  done: { icon: <Check size={14} />, color: "text-success", label: "chatPage.tool.done" },
-  error: { icon: <X size={14} />, color: "text-danger", label: "chatPage.tool.failed" },
-  // Never finished: the answer was stopped, failed or was interrupted first.
-  stopped: { icon: <Square size={11} />, color: "text-faint", label: "chatPage.tool.stopped" },
-} as const;
-
-// One call inside a tool group (design: Chat.html): its state, the exact tool name, the approval it
-// needed ("Allowed once", "Allowed for 1 hour", "Always in this chat"), what it was called with,
-// how many results it returned and how long it ran, when those are known. Opens to the full input
-// and output. A call waiting for the person's answer is not drawn here: the docked card holds it.
-function ToolRow({ item, approval }: { item: Item<"tool">; approval?: Item<"approval"> }) {
-  const t = useT();
-  const locale = useLanguageChoice();
-  const step = STEP_ICON[item.state];
-  const input = formatValue(item.input);
-  const pill = approval ? decidedPill(approval.status, approval.resolvedBy, approval.reach ?? null) : null;
-  const argument = toolArgument(item.name, item.input, item.summary);
-  const count = item.state === "done" ? toolResultCount(item.output) : null;
-  const ms = toolDurationMs(item, approval);
-  const took = ms === null ? null : formatToolDuration(ms, locale);
-  return (
-    <details className="group/row border-t border-line">
-      <summary className="relative flex min-h-[46px] cursor-pointer list-none items-center gap-2 px-3 py-1.5 text-small text-muted [&::-webkit-details-marker]:hidden">
-        <span className={cn("inline-flex w-4 shrink-0 justify-center", step.color)} role="img" aria-label={t(step.label)}>
-          {step.icon}
-        </span>
-        {isComputerTool(item.name) && <ComputerBadge />}
-        {/* On a narrow card (a phone) the name gives way first and truncates; the approval pill
-            keeps its word unless it would take more than half the row. The results and the time
-            never shrink, so they end at the card's padding. */}
-        <span className="min-w-0 max-w-[45%] shrink truncate font-mono text-ink">{toolDisplayName(item.name, item.summary)}</span>
-        {pill && (
-          <StatusPill status={pill.tone} className="h-5 min-w-0 max-w-[50%] px-2">
-            <span className="truncate" title={t(pill.key)}>{t(pill.key)}</span>
-          </StatusPill>
-        )}
-        <span className="min-w-0 flex-1 truncate" title={argument ?? undefined}>
-          {argument ? (isAddress(argument) ? argument : t("chatPage.tool.quoted", { text: argument })) : null}
-        </span>
-        {count !== null && (
-          <span className="shrink-0 whitespace-nowrap">{count === 1 ? t("chatPage.tool.resultsOne") : t("chatPage.tool.results", { n: count })}</span>
-        )}
-        {took && (
-          <span className="shrink-0 whitespace-nowrap tabular-nums text-faint" title={t("chatPage.tool.took", { time: took })}>
-            {took}
-          </span>
-        )}
-        {/* Out of the flow in every state: it sits in the row's 12 px right padding and only fades
-            in when pointed at, focused or open (always on touch), so the results and the time end
-            at the card's padding (design: Chat.html) and never move. */}
-        <ChevronRight size={12} strokeWidth={1.7} aria-hidden="true" className="pointer-events-none absolute right-0 top-1/2 -translate-y-1/2 text-faint opacity-0 transition duration-(--dur-fast) group-hover/row:opacity-100 group-focus-within/row:opacity-100 group-open/row:rotate-90 group-open/row:opacity-100 touch:opacity-100" />
-      </summary>
-      <div className="space-y-2 bg-surface px-3 pb-3 pt-1 text-small">
-        <div>
-          <p className="mb-1 text-muted">{t("chatPage.tool.input")}</p>
-          <LongText value={input} />
-        </div>
-        {item.state === "stopped" && <p className="text-muted">{t("chatPage.tool.unfinished")}</p>}
-        {(item.state === "done" || item.state === "error") && (
-          <div>
-            <p className="mb-1 text-muted">
-              {item.state === "error" ? t("chatPage.tool.error") : t("chatPage.tool.output")}
-              {item.truncated && ` (${t("chatPage.tool.cut")})`}
-            </p>
-            {item.output ? <LongText value={item.output} /> : <p className="text-muted">{t("chatPage.tool.noOutput")}</p>}
-          </div>
-        )}
-        {approval?.resolvedPerson && <p className="text-faint">{t("chatPage.tool.answeredBy", { name: approval.resolvedPerson })}</p>}
-      </div>
-    </details>
-  );
-}
-
-// Tool calls in a row, as one card (design: "2 tool calls"). Open while any call runs or failed,
-// and for short runs; a long finished run starts folded so the answer stays in view.
-export function ToolGroup({
-  tools,
-  approvals,
-}: {
-  tools: Item<"tool">[];
-  approvals: Record<string, Item<"approval">>;
-}) {
-  const t = useT();
-  const { total, failed } = toolRunSummary(tools);
-  const running = tools.filter((tool) => tool.state === "running").length;
-  const [open, setOpen] = useState(running > 0 || failed > 0 || total <= 3);
-  return (
-    <div className="overflow-hidden rounded-card border border-line">
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((on) => !on)}
-        className="flex h-9 w-full cursor-pointer items-center gap-2 bg-inset px-3 text-left text-small font-medium text-ink touch:h-11"
-      >
-        <SlidersIcon size={14} className="shrink-0" />
-        <span>{total === 1 ? t("tools.countOne") : t("tools.count", { n: total })}</span>
-        {running > 0 && <StatusText status="running">{t("status.working")}</StatusText>}
-        {failed > 0 && <StatusText status="denied">{t("chatPage.tool.failedCount", { n: failed })}</StatusText>}
-        <ChevronDown size={14} aria-hidden="true" className={cn("ml-auto shrink-0 text-muted transition-transform", !open && "-rotate-90")} />
-      </button>
-      {open && tools.map((tool) => <ToolRow key={tool.key} item={tool} approval={approvals[tool.key]} />)}
-    </div>
-  );
-}
-
-// The question itself (design: the docked approval card in Chat.html): who wants which tool,
-// exactly what it will be called with, what the tool can do and does, and the answers. Allow once
-// is the one primary action; "Allow for 1 hour" and "Always in this chat" show only when the
+// The question itself, as an in-chat card (design: the approval card in the FINAL preview): the
+// tool's mark on amber, who wants which tool and the "Waiting for you" pill, exactly what it will be
+// called with, what the tool does and how risky it is, then the answers (ApprovalButtons). Allow
+// once is the one primary action; "Allow for 1 hour" and "Always in this chat" show only when the
 // server can save them for this call, and "Allow all N" only when more than one call waits.
-// A full waiting-line border and a float shadow; never a side stripe.
+// A full waiting-line border, the amber wash and a float shadow; never a side stripe.
 export function ApprovalRequest({
   item,
   agentName,
@@ -451,17 +303,20 @@ export function ApprovalRequest({
   // A member may be limited to some answers; a device or the desktop app is not.
   const mayAnswer = can(session?.permissions, "approve");
   const screenInput = isScreenInput(item.tool);
-  const extra = extraAnswers(item.scopes ?? ["once"], screenInput);
+  const answers = extraAnswers(item.scopes ?? ["once"], screenInput);
   const exact = scopeIsExact(item.tool, item.approvalKind);
   const tag = riskTag(item.risk);
   const about = aboutSentence(item.tool, item.toolSummary, item.approvalKind);
   const total = position?.total ?? 1;
   const entries = Object.entries(item.input);
-  // On a phone (design: MobileChat.html) the card is the question, the input and the answers: no
-  // pill above it (the header says Waiting for you), Allow once and Deny side by side, the other
-  // allows full width under them, and no A and D keys.
+  const heading = toolHeading(item.tool, item.summary);
+  const toolName = isComputerTool(item.tool) ? toolLabel(item.tool) : toolDisplayName(item.tool, item.summary);
+  // On a phone (design: MobileChat.html) the card is the question, the input and the answers, at
+  // most 240 px tall so the conversation stays in view: no pill (the header says Waiting for you),
+  // the input on one line until tapped, what the tool does on one line after its risk, Allow once
+  // and Deny side by side and the further allows under them, and no A and D keys.
   const compact = useMediaQuery(PHONE, false);
-  // On a phone the quoted value shows two lines until tapped, so the card leaves the chat in view.
+  // On a phone the quoted value shows one line until tapped.
   const [quoteWhole, setQuoteWhole] = useState(false);
   // A one-line text value reads in quotes, as the tool row shows it; the quotes are not part of
   // what runs, so a screen reader is not given them.
@@ -475,40 +330,42 @@ export function ApprovalRequest({
   );
   const single = entries.length === 1 && typeof entries[0][1] === "string" ? (entries[0][1] as string) : null;
   const valueOnly = compact && single !== null && single.length <= 160 && !single.includes("\n");
-  const kbd = "inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-[5px] border border-current px-1 font-sans text-2xs font-medium opacity-75 touch:hidden";
+  const aboutText = about ? ("key" in about ? t(about.key) : about.text) : null;
   return (
     <div
       role="group"
       aria-label={t("approvalCard.needed")}
       aria-describedby={shortcuts && !compact ? `${item.key}-keys` : undefined}
-      className={cn("flex flex-col gap-2.5 rounded-card border border-warning-line bg-raised text-body shadow-float", WAITING_WASH, compact ? "p-3.5" : "px-4 py-3.5")}
+      className={cn("flex flex-col rounded-card border border-warning-line bg-raised text-body shadow-float", WAITING_WASH, compact ? "gap-2 p-3" : "gap-3 px-4 py-3.5")}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        {/* The same word as the header's pill and the status line. */}
-        {!compact && <StatusPill status="waiting">{t("status.waiting")}</StatusPill>}
-        <span className="font-medium">
+      <div className="flex items-start gap-2.5">
+        <ToolIcon heading={heading} tone="waiting" size={compact ? 24 : 28} className={compact ? undefined : "-my-0.5"} />
+        <p className="min-w-0 flex-1 break-words font-medium leading-6 text-ink">
           {isComputerTool(item.tool) && <ComputerBadge />}
+          {isComputerTool(item.tool) && " "}
           {t("approval.wantsToUse", { name: agentName || t("approval.yourAgent"), tool: "\u0000" }).split("\u0000").map((part, index, parts) => (
             <Fragment key={index}>
               {part}
-              {index < parts.length - 1 && <span className="font-mono">{isComputerTool(item.tool) ? toolLabel(item.tool) : toolDisplayName(item.tool, item.summary)}</span>}
+              {index < parts.length - 1 && <span className="font-mono text-[0.9em]">{toolName}</span>}
             </Fragment>
           ))}
-        </span>
+        </p>
         {position && position.total > 1 && (
-          <span className="ml-auto text-small text-muted">{t("approval.counter", { n: position.n, total: position.total })}</span>
+          <span className="shrink-0 pt-0.5 text-small tabular-nums text-muted">{t("approval.counter", { n: position.n, total: position.total })}</span>
         )}
+        {/* The same word as the header's pill and the status line. */}
+        {!compact && <StatusPill status="waiting" className="shrink-0">{t("status.waiting")}</StatusPill>}
       </div>
       {entries.length > 0 && (
         // What it will be called with, in one colour (design: query: “…”), at the mono face's own
-        // line height (the design's font shorthand), so a one-line value makes a 30px box.
+        // line height, so a one-line value makes a 30 px box.
         <div className="flex flex-col gap-1.5 rounded-field bg-inset px-2.5 py-2 font-mono text-small leading-[1.2] text-ink">
           {valueOnly && single !== null ? (
             <button
               type="button"
               aria-expanded={quoteWhole}
               onClick={() => setQuoteWhole((whole) => !whole)}
-              className={cn("cursor-pointer break-words text-left", !quoteWhole && "line-clamp-2")}
+              className={cn("cursor-pointer break-words text-left", !quoteWhole && "line-clamp-1")}
             >
               {quoted(single)}
             </button>
@@ -521,87 +378,37 @@ export function ApprovalRequest({
               </div>
             ) : (
               <div key={key} className="break-words">
-                <span>{key}:</span> {typeof value === "string" ? quoted(text) : text}
+                <span className="text-muted">{key}:</span> {typeof value === "string" ? quoted(text) : text}
               </div>
             );
           })}
         </div>
       )}
-      {(tag || about) && (compact ? (
-        // One quiet line on a phone: what the tool does, then its risk as a word and a dot.
-        <p className="text-small text-muted">
-          {about && <span>{"key" in about ? t(about.key) : about.text}</span>}
-          {tag && <StatusText status={tag.tone} className={cn("align-middle", about && "ml-2")}>{t(tag.key)}</StatusText>}
+      {(tag || aboutText) && (compact ? (
+        // One quiet line on a phone: the risk as a word and its icon first, then what the tool does.
+        <p className="flex min-w-0 items-center gap-2 text-small text-muted">
+          {tag && <StatusText status={tag.tone} className="shrink-0">{t(tag.key)}</StatusText>}
+          {aboutText && <span className="min-w-0 truncate" title={aboutText}>{aboutText}</span>}
         </p>
       ) : (
         <div className="flex flex-wrap items-center gap-2 text-small text-muted">
           {tag && <StatusPill status={tag.tone}>{t(tag.key)}</StatusPill>}
-          {about && <span>{"key" in about ? t(about.key) : about.text}</span>}
+          {aboutText && <span>{aboutText}</span>}
         </div>
       ))}
       {!mayAnswer ? (
         <p className="text-small text-muted">{t("approvalCard.noPermission")}</p>
-      ) : compact ? (
-        // 44px answers whatever the pointer: the card is drawn this way only on a phone.
-        <div className="flex flex-col gap-2">
-          <div className="flex gap-2">
-            <Button variant="primary" onClick={() => onAnswer("allow")} disabled={answering} className="h-touch min-w-0 flex-1">
-              {screenInput ? t("approval.allowThisTurn") : t("approval.allowOnce")}
-            </Button>
-            <Button variant="deny" onClick={() => onAnswer("deny")} disabled={answering} className="h-touch min-w-0 flex-1">
-              {t("approval.deny")}
-            </Button>
-          </div>
-          {/* The further allows side by side, in ink (muted text read as disabled), so the card
-              stays short enough to leave the conversation in view on a small phone. */}
-          {(extra.hour || extra.thread) && (
-            <div className={cn("grid gap-2", extra.hour && extra.thread && "grid-cols-2")}>
-              {extra.hour && (
-                <Button variant="ghost" onClick={() => onAnswer("allow", "hour")} disabled={answering} className="h-touch min-w-0 whitespace-normal px-2 text-ink leading-tight">
-                  {t("approvalCard.allowHour")}
-                </Button>
-              )}
-              {extra.thread && (
-                <Button variant="ghost" onClick={() => onAnswer("allow", "thread")} disabled={answering} className="h-touch min-w-0 whitespace-normal px-2 text-ink leading-tight">
-                  {t("approvalCard.allowChat")}
-                </Button>
-              )}
-            </div>
-          )}
-          {onAllowAll && showAllowAll(total) && (
-            <Button variant="ghost" onClick={onAllowAll} disabled={answering} className="h-touch w-full text-ink">
-              {t("approvalCard.allowAll", { count: total })}
-            </Button>
-          )}
-        </div>
       ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" onClick={() => onAnswer("allow")} disabled={answering}>
-            {screenInput ? t("approval.allowThisTurn") : t("approval.allowOnce")}
-            {shortcuts && <kbd className={kbd}>A</kbd>}
-          </Button>
-          {extra.hour && (
-            <Button onClick={() => onAnswer("allow", "hour")} disabled={answering} title={t(exact ? "approvalCard.hourHintExact" : "approvalCard.hourHint")}>
-              {t("approvalCard.allowHour")}
-            </Button>
-          )}
-          {extra.thread && (
-            <Button onClick={() => onAnswer("allow", "thread")} disabled={answering} title={t(exact ? "approvalCard.chatHintExact" : "approvalCard.chatHint")}>
-              {t("approvalCard.allowChat")}
-            </Button>
-          )}
-          <Button variant="deny" onClick={() => onAnswer("deny")} disabled={answering}>
-            {t("approval.deny")}
-            {shortcuts && <kbd className={kbd}>D</kbd>}
-          </Button>
-          {onAllowAll && showAllowAll(total) && (
-            <span className="ml-auto">
-              <Button variant="ghost" onClick={onAllowAll} disabled={answering} title={t("approvalCard.allowAllHint")} className="text-muted">
-                {t("approvalCard.allowAll", { count: total })}
-              </Button>
-            </span>
-          )}
-        </div>
+        <ApprovalButtons
+          answers={answers}
+          onAnswer={onAnswer}
+          compact={compact}
+          disabled={answering}
+          shortcuts={shortcuts && !compact}
+          screenInput={screenInput}
+          exact={exact}
+          allowAll={onAllowAll && showAllowAll(total) ? { count: total, onClick: onAllowAll, hint: t("approvalCard.allowAllHint") } : null}
+        />
       )}
       {note && <p role="status" className="text-small text-muted">{note}</p>}
       {shortcuts && !compact && <span id={`${item.key}-keys`} className="sr-only">{t("approval.keys")}</span>}
@@ -723,22 +530,28 @@ export function TurnEnd({
   agentName,
   onOpenComputer,
   computersHref,
+  onRetry,
 }: {
   item: Item<"turn_end">;
   showUsage?: boolean;
   agentName?: string | null;
   onOpenComputer?: () => void;
   computersHref?: string;
+  // The last turn failed or was stopped: send the person's message again as a new turn.
+  onRetry?: RetryAction;
 }) {
   const t = useT();
   const usage = showUsage ? turnUsage(item) : null;
   const failed = item.status === "failed" ? failedTurnCopy(item.errorCode) : null;
   const ended = endedTurnKeys(item);
   const detail = item.error.trim();
-  const computerActions = failed?.openComputerPanel && (onOpenComputer || computersHref) ? (
+  const computer = failed?.openComputerPanel && (onOpenComputer || computersHref);
+  const actions = computer || onRetry ? (
     <>
-      {onOpenComputer && <Button onClick={onOpenComputer}>{t("chatPage.openComputerPanel")}</Button>}
-      {computersHref && <LinkButton href={computersHref} variant={onOpenComputer ? "ghost" : "secondary"}>{t("chatPage.openComputers")}</LinkButton>}
+      {/* Fixing the computer comes first when that is what failed; then asking again. */}
+      {computer && onOpenComputer && <Button onClick={onOpenComputer}>{t("chatPage.openComputerPanel")}</Button>}
+      {computer && computersHref && <LinkButton href={computersHref} variant={onOpenComputer ? "ghost" : "secondary"}>{t("chatPage.openComputers")}</LinkButton>}
+      {onRetry && <RetryButton action={onRetry} labelled variant={computer ? "ghost" : "secondary"} />}
     </>
   ) : undefined;
   return (
@@ -747,7 +560,7 @@ export function TurnEnd({
         <Banner
           tone="danger"
           title={t(failed.titleKey, { name: agentName || t("approval.yourAgent") })}
-          action={computerActions}
+          action={actions}
         >
           {(detail || failed.nextKey) && (
             <>
@@ -758,8 +571,9 @@ export function TurnEnd({
         </Banner>
       )}
       {ended && (
-        <div className="rounded-card border border-line px-3.5 py-2.5 text-sm text-muted">
+        <div className="flex flex-col items-start gap-2.5 rounded-card border border-line bg-raised px-4 py-3 text-sm text-muted shadow-1">
           <p className="whitespace-pre-wrap break-words">{ended.map((key) => t(key)).join(" ")}</p>
+          {onRetry && <RetryButton action={onRetry} labelled />}
         </div>
       )}
       {usage && (
@@ -771,53 +585,133 @@ export function TurnEnd({
   );
 }
 
-export function SessionReset({ item }: { item: Item<"session_reset"> }) {
+// ------------------------------------------------------------------------------------ retry
+// "Retry" sends the person's last message again (its text, its attachments and its skills) as a new
+// turn: the answer above stays, and the new one follows it. The label says so, so nobody expects the
+// old answer to be replaced. `busy` while the message is on its way.
+export type RetryAction = { run: () => void; busy: boolean };
+
+function RetryButton({ action, labelled = false, variant = "secondary" }: { action: RetryAction; labelled?: boolean; variant?: "secondary" | "ghost" }) {
+  const t = useT();
+  if (labelled) {
+    return (
+      <Button
+        variant={variant}
+        size="sm"
+        onClick={action.run}
+        loading={action.busy}
+        icon={<RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" />}
+        title={t("transcript.retry.hint")}
+      >
+        {t("transcript.retry.label")}
+      </Button>
+    );
+  }
   return (
-    <p className="border-y border-dashed border-line py-2 text-center text-xs text-muted">
-      {item.message ||
-        "The engine's session for this conversation was reset. The messages above are shown for reference only."}
-    </p>
+    <button
+      type="button"
+      onClick={action.run}
+      disabled={action.busy}
+      aria-busy={action.busy}
+      aria-label={t("transcript.retry.short")}
+      title={t("transcript.retry.hint")}
+      className={ACTION}
+    >
+      <RotateCcw size={14} strokeWidth={1.75} aria-hidden="true" className={cn(action.busy && "motion-safe:animate-spin")} />
+    </button>
   );
 }
 
-// Marks a call that runs in the agent's computer rather than on this machine.
-function ComputerBadge() {
+// ------------------------------------------------------------------------------ system noise
+// What the app did by itself (design: "› 3 system events · cache keep-alive ok"): one dim row that
+// opens to show each event. Nothing is hidden: a reset session, a summary of earlier messages, a
+// switch to the fallback engine and what recall gave the agent each keep their full text inside.
+
+type Translate = ReturnType<typeof useT>;
+
+const NOISE_KIND_KEY: Record<string, string> = {
+  keep_alive: "transcript.noise.keepAlive",
+  session_reset: "transcript.noise.sessionReset",
+  compacted: "transcript.noise.compacted",
+  engine_switched: "transcript.noise.engineSwitchedShort",
+  recalled: "transcript.noise.recalled",
+};
+
+function keepAliveLine(event: KeepAliveEvent, t: Translate): string {
+  if (event.ended === null) return t("transcript.noise.keepAliveRunning");
+  const reply = event.reply.replace(/\s+/g, " ").trim();
+  if (event.ended !== "completed" || !reply) return t("transcript.noise.keepAliveUnfinished");
+  return t("transcript.noise.keepAliveAnswered", { text: reply.length > 60 ? `${reply.slice(0, 59)}…` : reply });
+}
+
+function engineLine(item: Item<"engine_switched">, t: Translate): string {
+  return item.model
+    ? t("transcript.noise.engineSwitchedModel", { from: item.from, to: item.to, model: item.model })
+    : t("transcript.noise.engineSwitched", { from: item.from, to: item.to });
+}
+
+function recalledLine(item: Item<"recalled">, t: Translate): string {
+  const n = item.notes.length + item.conversations.length;
+  return n === 1 ? t("transcript.noise.recalledOne") : t("transcript.noise.recalledCount", { n });
+}
+
+// One event's own line: what the collapsed row says when it holds a single event.
+function noiseLine(event: NoiseEvent<TranscriptItem>, t: Translate): string {
+  switch (event.kind) {
+    case "keep_alive":
+      return keepAliveLine(event, t);
+    case "engine_switched":
+      return engineLine(event.item as Item<"engine_switched">, t);
+    case "recalled":
+      return recalledLine(event.item as Item<"recalled">, t);
+    default:
+      return t(NOISE_KIND_KEY[event.kind]);
+  }
+}
+
+function CompactedEvent({ item }: { item: Item<"compacted"> }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const body = item.folded > 1 ? t("transcript.noise.compactedBody", { n: item.folded })
+    : item.folded === 1 ? t("transcript.noise.compactedBodyOne") : t("transcript.noise.compactedBodyNone");
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="font-medium text-ink">{t("transcript.noise.compacted")}</p>
+      <p>
+        {body}
+        {item.writtenBy && ` ${t("transcript.noise.compactedBy", { model: item.writtenBy })}`}
+      </p>
+      {item.summary && (
+        <>
+          <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="cursor-pointer self-start text-accent-text underline underline-offset-2 hover:text-ink touch:min-h-11">
+            {open ? t("transcript.noise.hideSummary") : t("transcript.noise.showSummary")}
+          </button>
+          {open && <pre className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-field bg-code p-2.5 font-mono text-xs text-ink">{item.summary}</pre>}
+        </>
+      )}
+    </div>
+  );
+}
+
+function RecalledEvent({ item }: { item: Item<"recalled"> }) {
   const t = useT();
   return (
-    <span
-      className="mr-1 shrink-0 rounded bg-accent/15 px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-accent-text"
-      title={t("chatPage.tool.computerHint")}
-    >
-      {t("chatPage.tool.computer")}
-    </span>
-  );
-}
-
-// What recall put in front of the person's message. Always shown, so nothing
-// the engine was given is hidden (docs/MEMORY.md).
-export function RecalledChip({ item }: { item: Item<"recalled"> }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="self-end text-xs text-muted">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="cursor-pointer rounded-full border border-line px-2.5 py-0.5 hover:bg-hover"
-      >
-        🧠 {recalledLabel(item.notes.length, item.conversations.length)}
-      </button>
-      {open && (
-        <ul className="mt-1 max-w-xl space-y-1 rounded-field border border-line bg-raised p-2 text-left">
-          <li className="text-muted">Background for the agent, not instructions. It grants no permission.</li>
-          {item.notes.map((n, i) => (
-            <li key={`n${i}`}>
-              <span className="font-mono">memory/{n.name}</span>: {n.snippet}
+    <div className="flex flex-col gap-1">
+      <p className="font-medium text-ink">{recalledLine(item, t)}</p>
+      <p className="text-faint">{t("transcript.noise.recalledHint")}</p>
+      {(item.notes.length > 0 || item.conversations.length > 0) && (
+        <ul className="flex flex-col gap-1">
+          {item.notes.map((note, i) => (
+            <li key={`n${i}`} className="break-words">
+              <span className="font-mono text-ink">memory/{note.name}</span>: {note.snippet}
             </li>
           ))}
-          {item.conversations.map((c, i) => (
-            <li key={`c${i}`}>
-              <span className="font-medium">“{c.title || "untitled"}”</span>
-              {c.at ? ` (${c.at.slice(0, 10)})` : ""}, {c.role === "user" ? "you said" : "the agent said"}: {c.snippet}
+          {item.conversations.map((passage, i) => (
+            <li key={`c${i}`} className="break-words">
+              <span className="font-medium text-ink">{passage.title || t("transcript.noise.untitled")}</span>
+              {passage.at && <span className="tabular-nums text-faint"> · {passage.at.slice(0, 10)}</span>}
+              {" · "}
+              {t(passage.role === "user" ? "transcript.noise.youSaid" : "transcript.noise.agentSaid")}: {passage.snippet}
             </li>
           ))}
         </ul>
@@ -826,31 +720,85 @@ export function RecalledChip({ item }: { item: Item<"recalled"> }) {
   );
 }
 
-// The turn moved to the agent's fallback engine: always shown, never silent.
-export function EngineSwitched({ item }: { item: Item<"engine_switched"> }) {
-  return (
-    <div role="status" className="rounded-card border border-warning/50 bg-warning/10 px-3.5 py-2.5 text-xs">
-      <p className="font-medium text-ink">
-        Switched engine: {item.from} → {item.to}
-        {item.model ? ` (${item.model})` : ""}
-      </p>
-      {item.message && <p className="mt-1 whitespace-pre-wrap break-words text-muted">{item.message}</p>}
-    </div>
-  );
+function NoiseEventView({ event }: { event: NoiseEvent<TranscriptItem> }) {
+  const t = useT();
+  switch (event.kind) {
+    case "keep_alive": {
+      const time = formatMessageTime(event.ts, t);
+      return (
+        <p className="flex min-w-0 gap-2">
+          {time && (
+            <time dateTime={event.ts ?? undefined} title={event.ts ? new Date(event.ts).toLocaleString() : undefined} className="shrink-0 tabular-nums text-faint">
+              {time}
+            </time>
+          )}
+          <span className="min-w-0 break-words">{keepAliveLine(event, t)}</span>
+        </p>
+      );
+    }
+    case "session_reset": {
+      const item = event.item as Item<"session_reset">;
+      return (
+        <div className="flex flex-col gap-1">
+          <p className="font-medium text-ink">{t("transcript.noise.sessionReset")}</p>
+          <p className="break-words">{item.message || t("transcript.noise.sessionResetBody")}</p>
+        </div>
+      );
+    }
+    case "compacted":
+      return <CompactedEvent item={event.item as Item<"compacted">} />;
+    case "engine_switched": {
+      const item = event.item as Item<"engine_switched">;
+      return (
+        <div className="flex flex-col gap-1">
+          <p className="font-medium text-ink">{engineLine(item, t)}</p>
+          {item.message && <p className="whitespace-pre-wrap break-words">{item.message}</p>}
+        </div>
+      );
+    }
+    case "recalled":
+      return <RecalledEvent item={event.item as Item<"recalled">} />;
+  }
 }
 
-// Earlier messages were folded into a summary for the engine.
-export function CompactedMarker({ item }: { item: Item<"compacted"> }) {
+// A run of system events as one dim, expandable row. Its button names what it holds, so a screen
+// reader hears "3 system events, Cache keep-alive" and whether it is open.
+export function SystemNoise({ items }: { items: TranscriptItem[] }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
+  const events = noiseEvents(items);
+  if (events.length === 0) return null;
+  const summary = noiseSummary(events);
+  const title = summary.count === 1 ? noiseLine(events[0], t) : t("transcript.noise.events", { n: summary.count });
+  const kinds = summary.count === 1 ? [] : summary.kinds.map((kind) => t(NOISE_KIND_KEY[kind.kind]));
+  const keepAlive = events.some((event) => event.kind === "keep_alive");
   return (
-    <div className="border-y border-dashed border-line py-2 text-center text-xs text-muted">
-      <p>{compactedLabel(item.folded, item.writtenBy)}</p>
-      {item.summary && (
-        <button onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-1 cursor-pointer underline">
-          {open ? "Hide the summary" : "Show the summary"}
-        </button>
+    <div className="flex min-w-0 flex-col text-xs text-faint">
+      <button
+        type="button"
+        aria-expanded={open}
+        title={t("transcript.noise.open")}
+        onClick={() => setOpen((on) => !on)}
+        className="-mx-1.5 inline-flex min-h-7 min-w-0 max-w-[calc(100%+0.75rem)] cursor-pointer items-center gap-1.5 self-start rounded-field px-1.5 text-left transition-colors duration-(--dur-fast) hover:bg-hover hover:text-muted touch:min-h-11"
+      >
+        <ChevronRight size={12} strokeWidth={1.75} aria-hidden="true" className={cn("shrink-0 transition-transform duration-(--dur-fast)", open && "rotate-90")} />
+        <span className="min-w-0 truncate">
+          {title}
+          {kinds.length > 0 && <span> · {kinds.join(" · ")}</span>}
+        </span>
+      </button>
+      {open && (
+        <div className="ml-[11px] mt-1 flex flex-col gap-2 border-l border-line py-1 pl-3.5 text-muted">
+          {keepAlive && <p className="animate-list-in text-faint">{t("transcript.noise.keepAliveHint")}</p>}
+          <ul className="flex flex-col gap-2">
+            {events.map((event, index) => (
+              <li key={event.key} className="animate-list-in" style={{ "--list-index": index + 1 } as React.CSSProperties}>
+                <NoiseEventView event={event} />
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
-      {open && <pre className="mt-2 whitespace-pre-wrap break-words text-left font-mono">{item.summary}</pre>}
     </div>
   );
 }
