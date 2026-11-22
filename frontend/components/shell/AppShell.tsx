@@ -358,7 +358,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     title={t("sidebar.waitingLabel", { n: pillCount })}
                     className="inline-flex h-touch items-center rounded-field px-1"
                   >
-                    <span className="inline-flex h-7 items-center rounded-full bg-warning-bg px-2.5 text-[12px] font-semibold text-warning-on">
+                    <span className="inline-flex h-7 items-center rounded-full bg-warning-bg px-2.5 text-2xs font-semibold text-warning-on tabular-nums">
                       {t("today.waiting.count", { count: pillCount })}
                     </span>
                   </Link>

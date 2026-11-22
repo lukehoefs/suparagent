@@ -405,6 +405,7 @@ function GroupRow({
     counts.waiting > 0 ? t("groups.waitingCount", { n: counts.waiting }) : null,
     counts.working > 0 ? t("groups.workingCount", { n: counts.working }) : null,
     counts.error > 0 ? t("agentStatus.errorCount", { n: counts.error }) : null,
+    unread > 0 ? t("agentRow.unread", { n: unread }) : null,
   ].filter(Boolean).join(", ");
   // The line: the most urgent status with how many members share it, else the members' names.
   const line = shown === "waiting" ? <StatusText status="waiting" className="font-medium">{t("agentList.groupWaiting", { n: counts.waiting })}</StatusText>

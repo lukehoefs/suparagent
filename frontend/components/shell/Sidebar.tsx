@@ -75,7 +75,7 @@ const SHEET_TILE =
   "flex h-touch w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-field bg-inset px-3 text-body font-medium text-ink transition-colors duration-(--dur-fast) hover:bg-hover";
 
 // A notice beside a nav label ("Update"): accent-bg with its word, and the sentence for screen readers.
-const NOTICE = "ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-bg px-1.5 text-[11px] font-semibold leading-[18px] text-accent-text";
+const NOTICE = "ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-accent-bg px-1.5 text-2xs font-semibold leading-[18px] text-accent-text";
 
 // `notice`: a short word shown beside the label (a dot in the rail) and the sentence it stands for.
 // `page:<id>` is a custom page an agent made (lib/ui-config.ts).
