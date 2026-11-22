@@ -4,15 +4,23 @@
 // Open chat and the More menu, then the Profile, Soul, Skills, Tools, Memory and Computer tabs.
 // Tabs that hold drafts stay mounted once opened (hidden when inactive), so switching tabs never
 // loses typing; leaving the page with unsaved work asks first.
+// The page opens at once from what is already known (this agent's last read, kept by the client
+// cache, or the sidebar's agent list) and reads the agent again in the background; when that read
+// finds a newer edit and nothing is unsaved, the tabs open again from it. Archive, pin and delete
+// say they worked in a toast (archive and pin with Undo).
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Ellipsis, MessageSquare } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from "react";
+import { useCallback, useMemo, useState, type MouseEvent } from "react";
 import { api, ApiError, type Agent, type Engine } from "@/lib/api";
 import { AGENT_TABS, AGENTS_HREF, agentChatHref, editAgentHref, parseAgentId, parseAgentTab, type AgentTab } from "@/lib/agent-pages";
-import { anyDirty, openTab, visibleTabs } from "@/lib/agent-settings";
+import { agentVersion, anyDirty, openTab, visibleTabs } from "@/lib/agent-settings";
 import { cn } from "@/lib/cn";
+import { shellOwner } from "@/lib/shell-keys";
+import { cacheKey } from "@/lib/swr";
+import { useSwr } from "@/lib/use-swr";
 import { useT } from "@/lib/use-i18n";
+import { useSession } from "@/components/AuthGate";
 import { useAppShell, useLeaveGuard } from "@/components/shell/AppShell";
 import { Avatar } from "@/components/ui/Avatar";
 import { forgetAgentPicture } from "@/components/ui/AvatarPictures";
@@ -22,8 +30,10 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
 import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
-import { Skeleton, SkeletonList } from "@/components/ui/Skeleton";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Card } from "@/components/ui/Surface";
 import { Tab, TabList, TabPanel, Tabs } from "@/components/ui/Tabs";
+import { useToast } from "@/components/ui/Toast";
 import { SkillsPanel } from "@/components/chat/SkillsPanel";
 import { SoulPanel } from "@/components/chat/SoulPanel";
 import { ComputerTab } from "./settings/ComputerTab";
@@ -52,6 +62,43 @@ export function AgentSettingsPage() {
   return <AgentSettings key={id} agentId={id} tab={tab} />;
 }
 
+// The page while nothing about the agent is known yet (a first visit before the sidebar's list
+// arrives): the header, the tab strip and the Profile tab's two cards, where they will be.
+function SettingsSkeleton({ tabs }: { tabs: number }) {
+  const t = useT();
+  return (
+    <div className={PAGE} role="status" aria-busy="true">
+      <span className="sr-only">{t("common.loading")}</span>
+      <div aria-hidden="true" className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Skeleton className="size-10 rounded-full" />
+          <div className="flex flex-col gap-1.5">
+            <Skeleton className="h-6 w-36" />
+            <Skeleton className="h-4 w-44" />
+          </div>
+        </div>
+        <Skeleton className="h-control w-28 rounded-field" />
+      </div>
+      <div aria-hidden="true" className="flex gap-1 overflow-hidden border-b border-line">
+        {Array.from({ length: tabs }, (_, i) => <Skeleton key={i} className="mx-3 mb-2.5 mt-2 h-4 w-14 shrink-0" />)}
+      </div>
+      <div aria-hidden="true" className="grid max-w-[1100px] gap-4 lg:grid-cols-2">
+        {[0, 1].map((card) => (
+          <Card key={card} className="flex flex-col gap-4">
+            <Skeleton className="h-4 w-32" />
+            {[0, 1, 2].map((row) => (
+              <div key={row} className="flex flex-col gap-1.5">
+                <Skeleton className="h-3.5 w-24" />
+                <Skeleton className="h-control w-full rounded-field" />
+              </div>
+            ))}
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Missing() {
   const t = useT();
   return (
@@ -68,19 +115,37 @@ function Missing() {
 function AgentSettings({ agentId, tab: asked }: { agentId: number; tab: AgentTab }) {
   const t = useT();
   const router = useRouter();
+  const toast = useToast();
+  const { session } = useSession();
   const { agents, threads, refreshAgents, refreshThreads, refreshTeam, isAdmin, mayManageAgents } = useAppShell();
   // Admins manage every part of an agent; anyone else who may manage agents can only change the
   // agent's own fields (Profile and the memory switches): the other tabs' routes are admin-only.
   const canManage = mayManageAgents || isAdmin;
   const tabs = visibleTabs(AGENT_TABS, isAdmin);
   const tab = openTab(asked, tabs);
-  const [agent, setAgent] = useState<Agent | null>(null);
-  const [missing, setMissing] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [loadTick, setLoadTick] = useState(0);
-  const [engines, setEngines] = useState<Engine[] | null>(null);
-  const [enginesFailed, setEnginesFailed] = useState(false);
-  const [enginesTick, setEnginesTick] = useState(0);
+  const owner = shellOwner(session);
+  // The agent (null: there is none, a 404) and the engines, through the client cache.
+  const agentRead = useSwr<Agent | null>(cacheKey(owner, `/agents/${agentId}`), async () => {
+    try {
+      return await api.getAgent(agentId);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    }
+  });
+  const enginesRead = useSwr<Engine[]>(cacheKey(owner, "/engines"), () => api.getEngines());
+  const fresh = agentRead.data;
+  // Until this visit's read lands, the copy the sidebar's list holds (the same fields as GET
+  // /agents/{id}), so the page draws at once even on a first visit.
+  const listed = agents?.find((item) => item.id === agentId) ?? null;
+  const agent: Agent | null = fresh === undefined ? listed : fresh;
+  const missing = fresh === null;
+  const loadError = agent === null && agentRead.failed
+    ? (agentRead.error instanceof Error && agentRead.error.message ? agentRead.error.message : t("agentSettings.loadFailed"))
+    : null;
+  const engines = enginesRead.data ?? (enginesRead.failed ? [] : null);
+  const enginesFailed = enginesRead.failed && enginesRead.data === undefined;
+  const mutateAgent = agentRead.mutate;
   const [dirty, setDirty] = useState<Record<AgentTab, boolean>>(CLEAN);
   // Tabs opened so far: they stay mounted, so their drafts survive a switch.
   const [visited, setVisited] = useState<AgentTab[]>([tab]);
@@ -90,31 +155,21 @@ function AgentSettings({ agentId, tab: asked }: { agentId: number; tab: AgentTab
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   // The More menu's Duplicate, Export and History dialogs.
   const [extra, setExtra] = useState<"duplicate" | "export" | "history" | null>(null);
-  // Bumped by a restore from History: the tabs mount again from the restored agent (nothing in them
-  // is unsaved then, since a restore waits for that).
+  // Bumped by a restore from History, and when a fresh read finds a newer edit than the tabs opened
+  // with: the tabs mount again from that agent (only while nothing in them is unsaved).
   const [restored, setRestored] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    api.getAgent(agentId)
-      .then((value) => { if (live) { setAgent(value); setLoadError(null); } })
-      .catch((err: unknown) => {
-        if (!live) return;
-        if (err instanceof ApiError && err.status === 404) setMissing(true);
-        else setLoadError(err instanceof Error ? err.message : t("agentSettings.loadFailed"));
-      });
-    return () => { live = false; };
-  }, [agentId, loadTick, t]);
-
-  useEffect(() => {
-    let live = true;
-    api.getEngines()
-      .then((value) => { if (live) { setEngines(value); setEnginesFailed(false); } })
-      .catch(() => { if (live) { setEngines([]); setEnginesFailed(true); } });
-    return () => { live = false; };
-  }, [enginesTick]);
+  // The edit of the agent the tabs opened with (lib/agent-settings.ts agentVersion); null: take the
+  // current one without opening the tabs again (after this page's own saves).
+  const [opened, setOpened] = useState<string | null>(null);
 
   const unsaved = anyDirty(dirty);
+  const version = agent ? agentVersion(agent) : null;
+  if (version !== null && opened === null) {
+    setOpened(version);
+  } else if (fresh && version !== null && version !== opened && !unsaved) {
+    setOpened(version);
+    setRestored((n) => n + 1);
+  }
   // The shell asks before the browser or any other link (the sidebar too) leaves unsaved work.
   useLeaveGuard(unsaved);
 
@@ -127,15 +182,24 @@ function AgentSettings({ agentId, tab: asked }: { agentId: number; tab: AgentTab
     [],
   );
 
-  const mergeAgent = useCallback((patch: Partial<Agent>) => setAgent((current) => (current ? { ...current, ...patch } : current)), []);
+  // This page's own changes: the tabs keep what they show (they made the change).
+  const mergeAgent = useCallback((patch: Partial<Agent>) => {
+    setOpened(null);
+    mutateAgent((current) => {
+      const base = current ?? listed;
+      return base ? { ...base, ...patch } : current;
+    });
+  }, [mutateAgent, listed]);
   const agentSaved = useCallback((next: Agent) => {
-    setAgent(next);
+    setOpened(null);
+    mutateAgent(next);
     refreshAgents();
-  }, [refreshAgents]);
+  }, [mutateAgent, refreshAgents]);
+  const reloadAgent = agentRead.reload;
   const computerChanged = useCallback(() => {
-    setLoadTick((n) => n + 1);
+    void reloadAgent();
     refreshAgents();
-  }, [refreshAgents]);
+  }, [reloadAgent, refreshAgents]);
 
   const changeTab = (value: string) => {
     const next = openTab(parseAgentTab(value), tabs);
@@ -170,17 +234,29 @@ function AgentSettings({ agentId, tab: asked }: { agentId: number; tab: AgentTab
     }
   };
 
-  const setArchived = (archived: boolean) => act(async () => {
+  const setArchived = (archived: boolean): Promise<void> => act(async () => {
     if (!agent) return;
-    agentSaved(await api.updateAgent(agent.id, { archived }));
+    const saved = await api.updateAgent(agent.id, { archived });
+    agentSaved(saved);
     // Archiving also takes the agent off the team.
     refreshTeam();
     setConfirming(null);
+    toast(
+      t(archived ? "agentSettings.toast.archived" : "agentSettings.toast.restored", { name: saved.name }),
+      "success",
+      archived ? { action: { label: t("common.undo"), onClick: () => void setArchived(false) } } : undefined,
+    );
   });
 
-  const togglePin = () => act(async () => {
+  const setPinned = (pinned: boolean): Promise<void> => act(async () => {
     if (!agent) return;
-    agentSaved(await api.updateAgent(agent.id, { pinned: !agent.pinned }));
+    const saved = await api.updateAgent(agent.id, { pinned });
+    agentSaved(saved);
+    toast(
+      t(pinned ? "agentSettings.toast.pinned" : "agentSettings.toast.unpinned", { name: saved.name }),
+      "success",
+      { action: { label: t("common.undo"), onClick: () => void setPinned(!pinned) } },
+    );
   });
 
   const remove = () => act(async () => {
@@ -193,32 +269,20 @@ function AgentSettings({ agentId, tab: asked }: { agentId: number; tab: AgentTab
     setConfirming(null);
     refreshAgents();
     refreshThreads();
+    toast(t("agentSettings.toast.deleted", { name: agent.name }), "success");
     router.push(AGENTS_HREF);
   });
 
   if (missing) return <Missing />;
 
   if (agent === null) {
-    return (
+    return loadError ? (
       <div className={PAGE}>
-        {loadError ? (
-          <Banner tone="danger" action={<Button size="sm" onClick={() => { setLoadError(null); setLoadTick((n) => n + 1); }}>{t("agentSettings.retry")}</Button>}>
-            {loadError}
-          </Banner>
-        ) : (
-          <>
-            <div className="flex items-center gap-3">
-              <Skeleton className="size-10 rounded-full" />
-              <div className="flex flex-col gap-1.5">
-                <Skeleton className="h-5 w-40" />
-                <Skeleton className="h-3.5 w-28" />
-              </div>
-            </div>
-            <SkeletonList rows={5} />
-          </>
-        )}
+        <Banner tone="danger" action={<Button size="sm" onClick={() => void reloadAgent()}>{t("agentSettings.retry")}</Button>}>
+          {loadError}
+        </Banner>
       </div>
-    );
+    ) : <SettingsSkeleton tabs={tabs.length} />;
   }
 
   const archived = agent.archived_at !== null;
@@ -231,7 +295,7 @@ function AgentSettings({ agentId, tab: asked }: { agentId: number; tab: AgentTab
         <div className="flex min-w-0 items-center gap-3">
           <Avatar agentId={agent.id} name={agent.name} size="lg" className="size-10" />
           <div className="min-w-0">
-            <h1 className="truncate text-h2 font-semibold tracking-[-0.01em] text-ink">{agent.name}</h1>
+            <h1 className="truncate text-h2 text-ink">{agent.name}</h1>
             <p className="truncate text-small text-muted">
               {agent.title?.trim() && <>{agent.title} · </>}
               <Link href={AGENTS_HREF} onClick={guard(AGENTS_HREF)} data-own-leave-guard="" className="text-accent-text underline-offset-2 hover:underline">
@@ -250,7 +314,7 @@ function AgentSettings({ agentId, tab: asked }: { agentId: number; tab: AgentTab
           {canManage && (
             <Menu trigger={<IconButton label={t("agentSettings.more", { name: agent.name })} disabled={busy}><Ellipsis size={18} aria-hidden="true" /></IconButton>}>
               {canPin && (
-                <MenuItem onSelect={() => void togglePin()}>{agent.pinned ? t("agentSettings.menu.unpin") : t("agentSettings.menu.pin")}</MenuItem>
+                <MenuItem onSelect={() => void setPinned(!agent.pinned)}>{agent.pinned ? t("agentSettings.menu.unpin") : t("agentSettings.menu.pin")}</MenuItem>
               )}
               {!archived && <MenuItem onSelect={() => setExtra("duplicate")}>{t("agentProfile.menu.duplicate")}</MenuItem>}
               {isAdmin && <MenuItem onSelect={() => setExtra("export")}>{t("agentProfile.menu.export")}</MenuItem>}
@@ -313,7 +377,7 @@ function AgentSettings({ agentId, tab: asked }: { agentId: number; tab: AgentTab
                 agents={agents}
                 engines={engines}
                 enginesFailed={enginesFailed}
-                onRetryEngines={() => setEnginesTick((n) => n + 1)}
+                onRetryEngines={() => void enginesRead.reload()}
                 isAdmin={isAdmin}
                 onSaved={agentSaved}
                 onTeamChanged={() => { refreshTeam(); refreshAgents(); }}

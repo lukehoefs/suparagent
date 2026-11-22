@@ -3,7 +3,8 @@
 // One agent's routines: name, schedule in words, state, the last run and what it came to, with
 // Run now and Pause/Resume. Editing and creating happen on the Routines page (/routines/): New
 // routine opens its new-routine form with this agent chosen (?new=1&agent=), Edit opens that
-// routine's editor (?id=) and All runs its runs (?tab=runs).
+// routine's editor (?id=) and All runs its runs (?tab=runs). The list starts from the last one the
+// client cache holds and is read again at once; Run now, Pause and Resume say they worked in a toast.
 import Link from "next/link";
 import { CalendarClock, Plus } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
@@ -22,16 +23,18 @@ import {
   scheduleWords,
 } from "@/lib/agent-automation";
 import { browserTimezone, isActiveRun } from "@/lib/routines";
+import { LIST_IN, listIndex } from "@/lib/list-in";
 import { routineHref, routinesHref } from "@/lib/routines-page";
+import { swr } from "@/lib/swr";
 import { useT } from "@/lib/use-i18n";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LinkButton } from "@/components/ui/LinkButton";
-import { SkeletonList } from "@/components/ui/Skeleton";
 import { StatusText } from "@/components/ui/StatusPill";
 import { Card } from "@/components/ui/Surface";
-import { LoadFailed, SectionHeader, useErrorText, useLocale } from "./shared";
+import { useToast } from "@/components/ui/Toast";
+import { LoadFailed, RowsSkeleton, SectionHeader, useCacheKey, useErrorText, useLocale } from "./shared";
 
 // While a run is queued, running or waiting, the list reads again this long after the last read
 // settles (the Routines view reads every 5 s too).
@@ -41,7 +44,13 @@ export function AgentRoutinesSection({ agent }: { agent: Agent }) {
   const t = useT();
   const headingId = useId();
   const errorText = useErrorText();
-  const [routines, setRoutines] = useState<Routine[] | null>(null);
+  const toast = useToast();
+  // Every routine (GET /routines), kept for the next visit; this section shows the agent's own.
+  const cacheId = useCacheKey("/routines");
+  const [routines, setRoutines] = useState<Routine[] | null>(() => {
+    const all = swr.peek<Routine[]>(cacheId)?.data;
+    return all ? agentRoutines(all, agent.id) : null;
+  });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -56,11 +65,15 @@ export function AgentRoutinesSection({ agent }: { agent: Agent }) {
     const id = mine.replies.start();
     try {
       const all = await api.listRoutines();
-      if (order.current === mine && mine.replies.settle(id)) { setRoutines(agentRoutines(all, agentId)); setLoadError(null); }
+      if (order.current === mine && mine.replies.settle(id)) {
+        setRoutines(agentRoutines(all, agentId));
+        setLoadError(null);
+        swr.mutate(cacheId, all);
+      }
     } catch (err) {
       if (order.current === mine && mine.replies.settle(id)) setLoadError(errorText(err));
     }
-  }, [agent.id, errorText]);
+  }, [agent.id, errorText, cacheId]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -72,11 +85,12 @@ export function AgentRoutinesSection({ agent }: { agent: Agent }) {
   const running = routines?.some((routine) => isActiveRun(routine.latest_run)) ?? false;
   useEffect(() => (running ? pollAfterSettle(read, REFRESH_MS) : undefined), [running, read]);
 
-  const act = async (routine: Routine, work: () => Promise<Routine | unknown>) => {
+  const act = async (routine: Routine, work: () => Promise<Routine | unknown>, doneKey: string) => {
     setBusy(routine.id);
     setActionError(null);
     try {
       const result = await work();
+      toast(t(doneKey, { name: routine.name }), "success");
       // Pause and Resume answer with the routine itself: show it straight away. It counts as the
       // newest reply, so a read that started before the action can't put the old state back.
       if (result && typeof result === "object" && "schedule_kind" in result) {
@@ -109,7 +123,7 @@ export function AgentRoutinesSection({ agent }: { agent: Agent }) {
       {actionError && <Banner tone="danger" onDismiss={() => setActionError(null)}>{actionError}</Banner>}
       {loadError && <LoadFailed message={loadError} onRetry={() => { setLoadError(null); void read(); }} />}
       {routines === null ? (
-        !loadError && <SkeletonList rows={3} />
+        !loadError && <RowsSkeleton kind="routine" />
       ) : routines.length === 0 ? (
         <Card className="p-0">
           <EmptyState
@@ -121,14 +135,15 @@ export function AgentRoutinesSection({ agent }: { agent: Agent }) {
       ) : (
         <Card className="p-0">
           <ul className="divide-y divide-line">
-            {routines.map((routine) => (
+            {routines.map((routine, index) => (
               <RoutineRow
                 key={routine.id}
+                index={index}
                 routine={routine}
                 busy={busy === routine.id}
                 disabled={busy !== null || agent.archived_at !== null}
-                onRun={() => void act(routine, () => api.runRoutineNow(routine.id))}
-                onPause={(pause) => void act(routine, () => (pause ? api.pauseRoutine(routine.id) : api.resumeRoutine(routine.id)))}
+                onRun={() => void act(routine, () => api.runRoutineNow(routine.id), "routines.toast.started")}
+                onPause={(pause) => void act(routine, () => (pause ? api.pauseRoutine(routine.id) : api.resumeRoutine(routine.id)), pause ? "routines.toast.paused" : "routines.toast.resumed")}
               />
             ))}
           </ul>
@@ -139,12 +154,15 @@ export function AgentRoutinesSection({ agent }: { agent: Agent }) {
 }
 
 function RoutineRow({
+  index,
   routine,
   busy,
   disabled,
   onRun,
   onPause,
 }: {
+  // Its place in the list (the stagger as the list arrives).
+  index: number;
   routine: Routine;
   busy: boolean;
   disabled: boolean;
@@ -166,7 +184,7 @@ function RoutineRow({
   ].filter(Boolean);
 
   return (
-    <li className="flex flex-col gap-2 px-4 py-3" aria-label={routine.name}>
+    <li className={`flex flex-col gap-2 px-4 py-3 ${LIST_IN}`} style={listIndex(index)} aria-label={routine.name}>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <p className="min-w-0 truncate text-label font-medium text-ink">{routine.name}</p>
         <StatusText status={stateWords.tone}>{t(stateWords.key)}</StatusText>

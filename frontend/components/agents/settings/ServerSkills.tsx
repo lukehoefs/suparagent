@@ -52,7 +52,7 @@ export function ServerSkills({ connectionId, agentName }: { connectionId: string
           {skills.map((skill) => (
             <li key={`${skill.app ?? ""}:${skill.name}`} className="flex flex-col gap-0.5 px-3 py-2">
               <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                <span className="break-all font-mono text-[12px] text-ink">{skill.name}</span>
+                <span className="break-all font-mono text-2xs text-ink">{skill.name}</span>
                 {skill.app ? <span className="text-small text-muted">{skill.app}</span> : null}
               </span>
               {skill.description ? <span className="line-clamp-2 text-small text-muted" title={skill.description}>{skill.description}</span> : null}

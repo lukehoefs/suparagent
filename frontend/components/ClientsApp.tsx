@@ -6,6 +6,7 @@ import { ExternalLink, Monitor, Plus, RotateCw, Smartphone, Tablet, Trash2, User
 import { api, type Agent, type ClientsResponse, type PortalClient } from "@/lib/api";
 import { CLIENT_SWATCHES, swatchFor } from "@/lib/client-swatches";
 import { cn } from "@/lib/cn";
+import { LIST_IN, listIndex } from "@/lib/list-in";
 import { Badge } from "@/components/ui/Badge";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
@@ -87,11 +88,11 @@ export function ClientsApp() {
             <Button size="sm" variant="ghost" icon={<Plus size={14} />} onClick={add}>Add</Button>
           </div>
           <ul className="space-y-0.5">
-            {draft.map((c) => (
-              <li key={c.id}>
+            {draft.map((c, index) => (
+              <li key={c.id} className={LIST_IN} style={listIndex(index)}>
                 <button type="button" onClick={() => setSelected(c.id)}
-                  className={cn("flex w-full items-center gap-2.5 rounded-field px-2 py-1.5 text-left text-sm transition-colors", c.id === selected ? "bg-hover font-medium" : "hover:bg-hover/60")}>
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md text-[11px] font-semibold text-white" style={{ background: c.color }}>{initials(c.name)}</span>
+                  className={cn("press flex w-full items-center gap-2.5 rounded-field px-2 py-1.5 text-left text-sm", c.id === selected ? "bg-hover font-medium" : "hover:bg-hover/60")}>
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md text-2xs font-semibold text-white" style={{ background: c.color }}>{initials(c.name)}</span>
                   <span className="min-w-0 flex-1 truncate">{c.name}</span>
                   {c.agent_ids.length > 0 && <span className="text-xs text-muted">{c.agent_ids.length}</span>}
                 </button>
@@ -138,7 +139,7 @@ function ClientDetail({ client, agents, origins, onChange, onRemove }: {
       <div className="ml-auto inline-flex rounded-field border border-line p-0.5 text-sm" role="tablist">
         {(["view", "details"] as const).map((id) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={cn("rounded-[calc(var(--radius-field)-2px)] px-3 py-1 transition-colors", tab === id ? "bg-ink text-surface" : "text-muted hover:text-ink")}>
+            className={cn("rounded-lg px-3 py-1 transition-colors duration-(--dur-fast)", tab === id ? "bg-ink text-surface" : "text-muted hover:text-ink")}>
             {id === "view" ? "Client view" : "Details"}
           </button>
         ))}
@@ -152,7 +153,7 @@ function ClientDetail({ client, agents, origins, onChange, onRemove }: {
           <div className="ml-auto inline-flex rounded-field border border-line p-0.5">
             {DEVICES.map(({ id, label, icon: Icon }) => (
               <button key={id} type="button" title={label} aria-label={label} aria-pressed={device === id} onClick={() => setDevice(id)}
-                className={cn("rounded-[calc(var(--radius-field)-2px)] p-1.5 transition-colors", device === id ? "bg-hover text-ink" : "text-muted hover:text-ink")}>
+                className={cn("rounded-lg p-1.5 transition-colors duration-(--dur-fast)", device === id ? "bg-hover text-ink" : "text-muted hover:text-ink")}>
                 <Icon size={15} />
               </button>
             ))}
@@ -163,10 +164,10 @@ function ClientDetail({ client, agents, origins, onChange, onRemove }: {
           </a>
         </div>
         <div className="min-h-0 flex-1 bg-inset/60 p-4">
-          <div className="mx-auto flex h-full min-h-[560px] flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-lg transition-[max-width] duration-300" style={{ maxWidth: width }}>
+          <div className="mx-auto flex h-full min-h-[560px] flex-col overflow-hidden rounded-card border border-line bg-surface shadow-2 transition-[max-width] duration-(--dur-base) ease-(--ease-ui)" style={{ maxWidth: width }}>
             <div className="flex h-8 shrink-0 items-center gap-1.5 border-b border-line px-3">
               <span className="size-2.5 rounded-full bg-line-strong" /><span className="size-2.5 rounded-full bg-line-strong" /><span className="size-2.5 rounded-full bg-line-strong" />
-              <span className="mx-auto truncate rounded-md bg-inset px-3 py-0.5 text-[11px] text-muted">{portalUrl.replace("https://", "")}</span>
+              <span className="mx-auto truncate rounded-md bg-inset px-3 py-0.5 text-2xs text-muted">{portalUrl.replace("https://", "")}</span>
             </div>
             <iframe key={`${previewUrl}-${reload}`} src={previewUrl} title={`${client.name} portal (client view)`}
               className="min-h-0 w-full flex-1 bg-surface" referrerPolicy="no-referrer" />

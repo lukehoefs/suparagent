@@ -164,7 +164,7 @@ export function NotesEditor({
             value={text}
             onChange={(event) => { setText(event.target.value); setSaved(null); }}
             placeholder={t("agentSettings.notes.placeholder")}
-            className="block min-h-48 w-full resize-y border-0 bg-transparent p-4 font-mono text-[13px] leading-[1.7] text-ink outline-none placeholder:text-faint focus-visible:bg-inset/40 touch:text-base"
+            className="block min-h-48 w-full resize-y border-0 bg-transparent p-4 font-mono text-xs leading-[1.7] text-ink outline-none placeholder:text-faint focus-visible:bg-inset/40 touch:text-base"
           />
         </Card>
       )}

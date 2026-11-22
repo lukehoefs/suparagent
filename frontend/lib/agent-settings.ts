@@ -109,3 +109,14 @@ export function visibleTabs<T extends string>(all: readonly T[], admin: boolean)
 export function openTab<T extends string>(asked: T, shown: readonly T[]): T {
   return shown.includes(asked) || shown.length === 0 ? asked : shown[0];
 }
+
+/**
+ * Which edit of the agent this is, so the settings page can tell whether a fresh read differs from
+ * the copy its tabs opened with (the cached or listed one): its updated_at, or, from a backend that
+ * sends none, the fields themselves. The computers' states are left out: they change on their own
+ * and are not anything a tab edits.
+ */
+export function agentVersion(agent: { updated_at?: string | null }): string {
+  if (agent.updated_at) return agent.updated_at;
+  return JSON.stringify(agent, (key, value) => (key === "computer" || key === "remote_computer" ? undefined : value));
+}

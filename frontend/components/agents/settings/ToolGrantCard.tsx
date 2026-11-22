@@ -7,8 +7,10 @@ import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { StatusText, type Status } from "@/components/ui/StatusPill";
 import { cn } from "@/lib/cn";
+import { LIST_IN, listIndex } from "@/lib/list-in";
 import { appOf, groupByApp } from "@/lib/tool-groups";
 import { useT } from "@/lib/use-i18n";
 
@@ -18,7 +20,31 @@ export function matchesFilter(tool: GrantTool, q: string): boolean {
   return !q || tool.name.toLowerCase().includes(q) || tool.description.toLowerCase().includes(q) || appOf(tool.name).toLowerCase().includes(q);
 }
 
+// The cards while the servers or plugins are first read: closed cards with a name, a count and the
+// two buttons, where the real ones will be. `label` is what a screen reader hears.
+export function ToolGrantCardSkeleton({ rows = 2, label }: { rows?: number; label: string }) {
+  return (
+    <div role="status" aria-busy="true">
+      <span className="sr-only">{label}</span>
+      <ul aria-hidden="true" className="flex flex-col gap-2">
+        {Array.from({ length: rows }, (_, i) => (
+          <li key={i} className="flex items-center gap-2 rounded-field border border-line bg-raised px-3 py-2.5">
+            <Skeleton className="size-3.5" />
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-3.5 w-10" />
+            <span className="ml-auto flex items-center gap-2">
+              <Skeleton className="h-control-md w-16 rounded-field" />
+              <Skeleton className="h-control-md w-14 rounded-field" />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function ToolGrantCard({
+  index,
   id,
   name,
   meta,
@@ -37,6 +63,8 @@ export function ToolGrantCard({
   note,
   children,
 }: {
+  // Its place in the list, for the stagger as the list arrives; without one it does not animate.
+  index?: number;
   id: string;
   name: string;
   // Small facts after the name, such as the plugin's version.
@@ -75,7 +103,7 @@ export function ToolGrantCard({
   };
 
   return (
-    <li className="rounded-field border border-line bg-raised">
+    <li className={cn("rounded-field border border-line bg-raised", index !== undefined && LIST_IN)} style={index !== undefined ? listIndex(index) : undefined}>
       <div className="flex flex-wrap items-center gap-2 px-3 py-1.5">
         <button
           type="button"
@@ -138,7 +166,7 @@ export function ToolGrantCard({
                               disabled={disabled}
                               checked={picked.has(tool.name)}
                               onChange={() => toggle([tool.name], !picked.has(tool.name))}
-                              label={<span className="break-all font-mono text-[12px]">{tool.name}</span>}
+                              label={<span className="break-all font-mono text-2xs">{tool.name}</span>}
                               description={tool.description ? <span className="line-clamp-2" title={tool.description}>{tool.description}</span> : undefined}
                             />
                           </li>

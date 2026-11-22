@@ -4,41 +4,40 @@
 // picks them (GET /approval-rules?agent_id=): rules tied to a folder its conversations work in, and
 // rules with no folder, which apply to every agent. Remove asks first and says who else it affects.
 // Adding rules stays in Settings → Approvals (the approval card now offers allows for one
-// conversation instead, which are not listed here).
+// conversation instead, which are not listed here). The list comes from the client cache at once
+// and is read again; a removal says so in a toast.
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { api, type Agent, type ApprovalRule } from "@/lib/api";
 import { APPROVALS_SETTINGS_HREF, sortRules } from "@/lib/agent-automation";
+import { LIST_IN, listIndex } from "@/lib/list-in";
+import { useSwr } from "@/lib/use-swr";
 import { useT } from "@/lib/use-i18n";
 import { Banner } from "@/components/ui/Banner";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { SkeletonList } from "@/components/ui/Skeleton";
 import { Card } from "@/components/ui/Surface";
-import { LoadFailed, SectionHeader, useErrorText } from "./shared";
+import { useToast } from "@/components/ui/Toast";
+import { LoadFailed, RowsSkeleton, SectionHeader, useCacheKey, useErrorText } from "./shared";
 
 export function AlwaysAllowedSection({ agent }: { agent: Agent }) {
   const t = useT();
   const headingId = useId();
   const errorText = useErrorText();
-  const [rules, setRules] = useState<ApprovalRule[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const toast = useToast();
+  const read = useSwr<ApprovalRule[]>(useCacheKey(`/approval-rules?agent_id=${agent.id}`), async () => sortRules(await api.listAgentApprovalRules(agent.id)));
+  const rules = read.data ?? null;
+  const loadError = read.failed && read.data === undefined ? errorText(read.error) : null;
   const [actionError, setActionError] = useState<string | null>(null);
   // The rule the dialog asks about stays set while the dialog closes, so its text does not change.
   const [removing, setRemoving] = useState<ApprovalRule | null>(null);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [tick, setTick] = useState(0);
 
-  useEffect(() => {
-    let live = true;
-    api.listAgentApprovalRules(agent.id)
-      .then((list) => { if (live) { setRules(sortRules(list)); setLoadError(null); } })
-      .catch((err: unknown) => { if (live) setLoadError(errorText(err)); });
-    return () => { live = false; };
-  }, [agent.id, tick, errorText]);
+  // A prefix rule covers every command that starts with its words: the dialog says so.
+  const named = (rule: ApprovalRule | null) => (rule ? (rule.match === "prefix" ? `${rule.command} …` : rule.command) : "");
 
   const remove = async () => {
     const rule = removing;
@@ -47,18 +46,16 @@ export function AlwaysAllowedSection({ agent }: { agent: Agent }) {
     setActionError(null);
     try {
       await api.deleteApprovalRule(rule.id);
-      setRules((current) => current?.filter((item) => item.id !== rule.id) ?? current);
+      read.mutate((current) => current?.filter((item) => item.id !== rule.id) ?? current);
+      toast(t("agentSettings.toast.ruleRemoved", { command: named(rule) }), "success");
     } catch (err) {
       setActionError(errorText(err));
     } finally {
       setAsking(false);
       setBusy(false);
-      setTick((n) => n + 1);
+      void read.reload();
     }
   };
-
-  // A prefix rule covers every command that starts with its words: the dialog says so.
-  const named = (rule: ApprovalRule | null) => (rule ? (rule.match === "prefix" ? `${rule.command} …` : rule.command) : "");
 
   return (
     <section aria-labelledby={headingId} className="flex flex-col gap-4">
@@ -68,9 +65,9 @@ export function AlwaysAllowedSection({ agent }: { agent: Agent }) {
         subtitle={t("agentAutomation.allowed.subtitle", { name: agent.name })}
       />
       {actionError && <Banner tone="danger" onDismiss={() => setActionError(null)}>{actionError}</Banner>}
-      {loadError && <LoadFailed message={loadError} onRetry={() => { setLoadError(null); setTick((n) => n + 1); }} />}
+      {loadError && <LoadFailed message={loadError} onRetry={() => void read.reload()} />}
       {rules === null ? (
-        !loadError && <SkeletonList rows={2} />
+        !loadError && <RowsSkeleton kind="rule" />
       ) : rules.length === 0 ? (
         <Card className="p-0">
           <EmptyState
@@ -82,8 +79,8 @@ export function AlwaysAllowedSection({ agent }: { agent: Agent }) {
       ) : (
         <Card className="p-0">
           <ul className="divide-y divide-line">
-            {rules.map((rule) => (
-              <li key={rule.id} className="flex items-start gap-3 px-4 py-3">
+            {rules.map((rule, index) => (
+              <li key={rule.id} className={`flex items-start gap-3 px-4 py-3 ${LIST_IN}`} style={listIndex(index)}>
                 <div className="min-w-0 flex-1">
                   <p className="break-all font-mono text-label text-ink">{rule.command}</p>
                   <p className="mt-0.5 break-all text-small text-muted">

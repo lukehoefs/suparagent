@@ -69,7 +69,7 @@ export const LiveViewSection = forwardRef<HTMLHeadingElement, {
   const label = inControl ? t("computers.live.canvasControl", { name: computer.name }) : t("computers.live.canvasWatching", { name: computer.name });
 
   return (
-    <section aria-label={t("computers.live.label", { name: computer.name })} className="overflow-hidden rounded-card border border-line bg-raised">
+    <section aria-label={t("computers.live.label", { name: computer.name })} className="overflow-hidden rounded-card border border-line bg-raised motion-safe:animate-page-in">
       <div className="relative flex flex-wrap items-center gap-3 border-b border-line px-3.5 py-2.5">
         <h2 ref={heading} tabIndex={-1} className="flex min-w-0 items-center gap-2 text-body font-medium text-ink focus-visible:outline-none">
           {computer.agent_id !== null ? (
